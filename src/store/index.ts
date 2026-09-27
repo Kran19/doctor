@@ -602,16 +602,31 @@ interface PatientState {
   getPatientById: (id: string) => Patient | undefined;
 }
 
+const computeNextMrd = (patientsList: Patient[]): string => {
+  let maxSeq = 0;
+  for (const p of patientsList || []) {
+    const parts = (p.mrdNumber || '').split('-');
+    if (parts.length >= 3) {
+      const seq = parseInt(parts[2], 10);
+      if (!isNaN(seq) && seq > maxSeq) {
+        maxSeq = seq;
+      }
+    }
+  }
+  return `MRD-2026-${String(maxSeq + 1).padStart(4, '0')}`;
+};
+
 export const usePatientStore = create<PatientState>()(
   persist(
     (set, get) => ({
       patients: PATIENTS,
       searchResults: PATIENTS,
       selectedPatient: null,
-      nextMrd: 'MRD-2026-0001',
+      nextMrd: computeNextMrd(PATIENTS),
       searchQuery: '',
       addPatient: (data) => {
-        const currentMrd = get().nextMrd || 'MRD-2026-0001';
+        const existingList = get().patients?.length ? get().patients : PATIENTS;
+        const currentMrd = computeNextMrd(existingList);
         const newPatient: Patient = {
           ...data,
           id: `pat-${Date.now()}`,
@@ -620,13 +635,10 @@ export const usePatientStore = create<PatientState>()(
         };
         set(s => {
           const updated = [newPatient, ...s.patients];
-          const parts = (s.nextMrd || 'MRD-2026-0001').split('-');
-          const seq = parseInt(parts[2] || '1', 10);
-          const nextSeq = isNaN(seq) ? 2 : seq + 1;
           return {
             patients: updated,
             searchResults: updated,
-            nextMrd: `MRD-2026-${String(nextSeq).padStart(4, '0')}`
+            nextMrd: computeNextMrd(updated)
           };
         });
         notifyTabSync('doctor-patients');
@@ -727,6 +739,7 @@ export const usePatientStore = create<PatientState>()(
             state.patients = PATIENTS;
           }
           state.searchResults = state.patients;
+          state.nextMrd = computeNextMrd(state.patients);
         }
       }
     }

@@ -18,7 +18,6 @@ export default function RegisterPage() {
 
   const [tab, setTab] = useState<'patient' | 'mr'>('patient');
   const [successToast, setSuccessToast] = useState<{ message: string; patientId?: string; caseNumber?: string } | null>(null);
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('doc-1');
 
   // Patient Form State
   const [firstName, setFirstName] = useState('');
@@ -114,7 +113,7 @@ export default function RegisterPage() {
     setSelectedTags([]);
   };
 
-  const savePatient = (afterAction: 'profile' | 'book' | 'checkin' | 'send_to_doctor' = 'profile') => {
+  const savePatient = (afterAction: 'profile' | 'book' | 'checkin' = 'profile') => {
     if (!firstName.trim() || !lastName.trim() || !mobile.trim()) {
       alert('Please enter First Name, Last Name, and Mobile Number.');
       return;
@@ -145,46 +144,6 @@ export default function RegisterPage() {
         tags: selectedTags,
         isNew: true
       });
-
-      if (afterAction === 'send_to_doctor') {
-        const doc = doctors.find(d => d.id === selectedDoctorId) || doctors[0];
-        const tokenIndex = queue.length + 1;
-        const tokenCode = `C${String(tokenIndex).padStart(3, '0')}`;
-        const caseNumber = `${tokenCode}-001-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`;
-        const timeNow = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-
-        addToQueue({
-          caseNumber,
-          tokenDisplay: tokenCode,
-          patientId: created.id,
-          patientName: `${created.firstName} ${created.lastName}`,
-          doctorId: doc.id,
-          doctorName: doc.name,
-          visitType: 'Consultation',
-          appointmentTime: timeNow,
-          checkInTime: timeNow,
-          age: created.age,
-          gender: created.gender,
-          city: created.city || 'Surat',
-          billingStatus: 'PENDING',
-          status: 'WAITING',
-          stage: 'NURSING',
-          vitalsRecorded: false,
-          complaintsRecorded: false
-        });
-
-        addNotification({
-          type: 'success',
-          message: `Ready in Doctor panel! Token ${tokenCode} assigned to ${doc.name}`
-        });
-
-        setSuccessToast({
-          message: `Ready in Doctor panel! Assigned to ${doc.name}`,
-          patientId: created.id,
-          caseNumber
-        });
-        return;
-      }
 
       addNotification({
         type: 'success',
@@ -597,121 +556,18 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              {/* Row 4: Medical Flags & Tags */}
-              <div style={{ background: '#FAFBFD', padding: 18, borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: 12, letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Tag size={13} /> 4. Patient Category & Medical Tags
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-                  {AVAILABLE_TAGS.map(t => {
-                    const active = selectedTags.includes(t);
-                    return (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => toggleTag(t)}
-                        className="badge"
-                        style={{
-                          cursor: 'pointer',
-                          padding: '7px 14px',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          borderRadius: 20,
-                          background: active ? 'linear-gradient(135deg, var(--primary), var(--primary-dark))' : '#FFFFFF',
-                          color: active ? '#FFFFFF' : 'var(--text-secondary)',
-                          border: active ? 'none' : '1px solid var(--border)',
-                          boxShadow: active ? '0 2px 8px rgba(99,102,241,0.25)' : 'none',
-                          transition: 'var(--transition)'
-                        }}
-                      >
-                        <Tag size={12} style={{ marginRight: 4 }} />
-                        {t}
-                      </button>
-                    );
-                  })}
-                </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                  <div className="form-group">
-                    <label htmlFor="allergies" className="form-label" style={{ fontWeight: 700 }}>Known Drug / Food Allergies</label>
-                    <input
-                      id="allergies"
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Sulfa, Penicillin, NSAIDs, Dust"
-                      value={allergies}
-                      onChange={e => setAllergies(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="specialNotes" className="form-label" style={{ fontWeight: 700 }}>Clinical Intake Remarks</label>
-                    <input
-                      id="specialNotes"
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Wheelchair assistance required, corporate referral"
-                      value={specialNotes}
-                      onChange={e => setSpecialNotes(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Row 5: Consulting Doctor Routing Selection */}
-              <div style={{
-                padding: '16px 20px',
-                background: 'linear-gradient(135deg, rgba(3, 109, 146, 0.06), rgba(99, 102, 241, 0.08))',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid rgba(3, 109, 146, 0.25)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <label htmlFor="doctorSelect" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, margin: 0, color: 'var(--primary)' }}>
-                    <Stethoscope size={16} /> Assign Consulting Doctor (Direct OPD Routing)
-                  </label>
-                  <span className="badge badge-info" style={{ fontSize: 11, fontWeight: 700 }}>Fast Handshake</span>
-                </div>
-                <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <select
-                    id="doctorSelect"
-                    value={selectedDoctorId}
-                    onChange={e => setSelectedDoctorId(e.target.value)}
-                    className="form-select"
-                    style={{ flex: 1, minWidth: 280, fontWeight: 700, background: '#FFFFFF', padding: '10px 14px' }}
-                  >
-                    {doctors.map(d => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} ({d.specialization} — {d.room})
-                      </option>
-                    ))}
-                  </select>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    Auto-generates encounter token and transfers directly to doctor's active cockpit
-                  </span>
-                </div>
-              </div>
 
               {/* Action Buttons Toolbar */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
+                justifyContent: 'flex-end',
                 paddingTop: 18,
                 borderTop: '1px solid var(--border)',
                 flexWrap: 'wrap',
                 gap: 12
               }}>
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="btn btn-ghost"
-                  style={{ fontWeight: 600, color: 'var(--text-muted)' }}
-                >
-                  <RotateCcw size={15} /> Clear Fields
-                </button>
-
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
@@ -723,36 +579,11 @@ export default function RegisterPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => savePatient('book')}
-                    className="btn btn-ghost"
-                    style={{ borderColor: 'var(--primary)', color: 'var(--primary)', fontWeight: 700 }}
-                  >
-                    Save & Book Appt
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => savePatient('checkin')}
                     className="btn btn-success"
                     style={{ fontWeight: 700, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 6 }}
                   >
                     Save & Check-In Directly <ArrowRight size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => savePatient('send_to_doctor')}
-                    className="btn btn-primary"
-                    style={{
-                      background: 'linear-gradient(135deg, #036d92 0%, #0284C7 100%)',
-                      borderColor: '#036d92',
-                      boxShadow: '0 4px 14px rgba(3, 109, 146, 0.35)',
-                      fontWeight: 800,
-                      padding: '10px 20px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8
-                    }}
-                  >
-                    <Stethoscope size={16} /> Save & Send to Doctor Queue
                   </button>
                 </div>
               </div>
@@ -837,7 +668,7 @@ export default function RegisterPage() {
               <ul style={{ paddingLeft: 18, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
                 <li>Always confirm 10-digit mobile for SMS appointment reminders.</li>
                 <li>Tag senior citizens & wheelchair patients for priority cabin assistance.</li>
-                <li>Save & Send directly routes to cabin without nursing queue hold.</li>
+                <li>Direct check-in routes to nursing triage and active OPD queue.</li>
               </ul>
             </div>
           </div>

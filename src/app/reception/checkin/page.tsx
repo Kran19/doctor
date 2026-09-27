@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  SquareCheckBig, User, Search, Stethoscope, Clock,
+  SquareCheckBig, User, Search, Stethoscope, Clock, Calendar,
   CreditCard, Activity, CheckCircle2, AlertCircle, Heart,
   Printer, ArrowRight, ShieldAlert, Sparkles, Tag, X, QrCode,
   Users, UserPlus, RotateCcw, Check, ChevronRight, FileText
@@ -15,7 +15,6 @@ import {
 } from '@/store';
 import { checkIn, generateClientId, type Tender } from '@/store/workflow';
 import { atomic } from '@/store/persistence';
-import PaymentModal from '@/components/PaymentModal';
 
 function CheckInContent() {
   const router = useRouter();
@@ -30,7 +29,6 @@ function CheckInContent() {
   const { settings } = useAdminStore();
   const { appointments } = useAppointmentStore();
 
-  const requestRef = useRef(generateClientId());
   const lockRef = useRef(false);
 
   // Selected Patient State with reliable initial patient fallback
@@ -40,13 +38,31 @@ function CheckInContent() {
     }
     return patients[0] || PATIENTS[0] || null;
   });
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
 
   // Check-In Form Fields
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || 'doc-1');
-  const [visitType, setVisitType] = useState<VisitType>('Consultation');
+  const [visitType] = useState<VisitType>('Consultation');
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<string>(preselectedAppointmentId || '');
+
+  // Date & Time Selection State
+  const [checkInDate, setCheckInDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(() => {
+    const now = new Date();
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+  });
+
+  const format12HourTime = (time24: string) => {
+    if (!time24) return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const [hStr, mStr] = time24.split(':');
+    const h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    if (isNaN(h) || isNaN(m)) return time24;
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+  };
 
   // Billing Options
   const [feeAmount, setFeeAmount] = useState<number>(500);
@@ -55,69 +71,17 @@ function CheckInContent() {
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentProvider, setPaymentProvider] = useState('');
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentDone, setPaymentDone] = useState(false);
 
-  // Vitals State
-  const [recordVitals, setRecordVitals] = useState(true);
-  const [bp, setBp] = useState('120/80');
-  const [pulse, setPulse] = useState('76');
-  const [temp, setTemp] = useState('98.6');
-  const [weight, setWeight] = useState('68');
-  const [spo2, setSpo2] = useState('99');
-
-  // Complaints State
-  const [recordComplaints, setRecordComplaints] = useState(true);
-  const [selectedComplaints, setSelectedComplaints] = useState<string[]>(['Fever']);
-  const [complaintNotes, setComplaintNotes] = useState('');
-
-  // Generated Token Receipt Modal State
-  const [generatedToken, setGeneratedToken] = useState<{
-    token: string;
-    caseNumber: string;
-    patient: Patient;
-    doctor: Doctor;
-    time: string;
-    queueAhead: number;
-    billingStatus: BillingStatus;
-  } | null>(null);
-
-  const COMPLAINT_TAGS = [
-    'Fever', 'Cough & Cold', 'Headache', 'Severe Pain', 'Skin Rash',
-    'Abdominal Cramp', 'Dizziness', 'Follow-Up Review', 'Routine Health Check'
-  ];
-
-  // Auto-select if patientId passed via query string or fallback
+  // Whichever patient was registered is automatically selected for check-in
   useEffect(() => {
     if (preselectedPatientId) {
       const p = getPatientById(preselectedPatientId) || patients.find(x => x.id === preselectedPatientId);
       if (p) setSelectedPatient(p);
-    } else if (!selectedPatient) {
-      const defaultPat = patients[0] || PATIENTS[0];
-      if (defaultPat) setSelectedPatient(defaultPat);
+    } else {
+      const latest = patients[0] || PATIENTS[0];
+      if (latest) setSelectedPatient(latest);
     }
-  }, [preselectedPatientId, patients, selectedPatient, getPatientById]);
-
-  // Adjust fee based on visit type or admin settings
-  useEffect(() => {
-    if (visitType === 'Follow-Up') {
-      setFeeAmount(settings?.followUpFee ?? 300);
-    } else if (visitType === 'Consultation') {
-      setFeeAmount(settings?.consultationFee ?? 500);
-    } else if (visitType === 'Procedure') {
-      setFeeAmount(1500);
-    } else if (visitType === 'Emergency') {
-      setFeeAmount(800);
-    } else if (visitType === 'MR Visit') {
-      setFeeAmount(0);
-    }
-  }, [visitType, settings]);
-
-  const toggleComplaint = (tag: string) => {
-    setSelectedComplaints(prev =>
-      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-    );
-  };
+  }, [preselectedPatientId, patients, getPatientById]);
 
   const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) || doctors[0];
 
@@ -128,21 +92,19 @@ function CheckInContent() {
 
   const handleGenerateToken = () => {
     if (!selectedPatient) {
-      alert('Please select or search a patient.');
+      alert('Please select a patient.');
       return;
     }
-
-    if (billingChoice === 'PAY_NOW' && !paymentDone && feeAmount > 0 && paymentMode === 'UPI') {
-      setShowPaymentModal(true);
-      return;
-    }
-
+    // Direct open file without any payment slip or modal
     executeCheckIn();
   };
 
   const executeCheckIn = () => {
     const effectivePatient = selectedPatient || patients[0] || PATIENTS[0];
-    if (!effectivePatient) return;
+    if (!effectivePatient) {
+      alert('Please select a patient.');
+      return;
+    }
     if (lockRef.current) return;
     lockRef.current = true;
 
@@ -150,9 +112,9 @@ function CheckInContent() {
       // Generate Encounter Case ID with 'C' prefix for clinical consistency
       const tokenIndex = queue.length + 1;
       const tokenCode = `C${String(tokenIndex).padStart(3, '0')}`;
-      const todayFormatted = new Date().toISOString().slice(0, 10).replaceAll('-', '');
-      const caseNumber = `${tokenCode}-001-${todayFormatted}`;
-      const checkInTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+      const dateFormatted = (checkInDate || new Date().toISOString().slice(0, 10)).replaceAll('-', '');
+      const caseNumber = `${tokenCode}-001-${dateFormatted}`;
+      const checkInTime = format12HourTime(selectedTimeSlot);
 
       let finalBilling: BillingStatus = 'PENDING';
       if (billingChoice === 'PAY_NOW' || feeAmount === 0) finalBilling = 'PAID';
@@ -181,45 +143,29 @@ function CheckInContent() {
         billingStatus: finalBilling,
         status: 'WAITING',
         stage: 'NURSING',
-        vitalsRecorded: recordVitals,
-        complaintsRecorded: recordComplaints,
-        complaints: recordComplaints ? selectedComplaints : undefined,
-        complaintNotes: recordComplaints ? (complaintNotes.trim() || selectedComplaints.join(', ')) : undefined,
+        vitalsRecorded: false,
+        complaintsRecorded: false,
         isFoc: billingChoice === 'FOC',
-        consultationFee: feeAmount,
-        vitals: recordVitals ? {
-          temperature: parseFloat(temp) || 98.6,
-          pulse: parseInt(pulse) || 76,
-          bloodPressure: bp || '120/80',
-          weight: parseFloat(weight) || 68,
-          spo2: parseInt(spo2) || 99,
-          recordedAt: checkInTime,
-          recordedBy: 'Reception Desk'
-        } : undefined
+        consultationFee: feeAmount
       };
+
+      const freshRequestId = generateClientId();
 
       // Atomic checkIn handles addToQueue, generateBill, and payment recording
       atomic(() => {
-        checkIn(newEntry, tenders, requestRef.current);
+        checkIn(newEntry, tenders, freshRequestId);
         if (selectedAppointmentId) {
           useAppointmentStore.getState().updateAppointment(selectedAppointmentId, { status: 'ARRIVED' });
         }
       });
 
       addNotification({
-        type: 'info',
-        message: `Checked in: ${effectivePatient.firstName} ${effectivePatient.lastName} → Token ${tokenCode} (${selectedDoctor.name})`
+        type: 'success',
+        message: `Checked in: ${effectivePatient.firstName} ${effectivePatient.lastName} → Token ${tokenCode} (${selectedDoctor.name}). Opening patient file...`
       });
 
-      setGeneratedToken({
-        token: tokenCode,
-        caseNumber,
-        patient: effectivePatient,
-        doctor: selectedDoctor,
-        time: checkInTime,
-        queueAhead: doctorWaitingCount,
-        billingStatus: finalBilling
-      });
+      // Direct open patient file and auto-scroll to vitals section - NO payment slip
+      router.push(`/reception/patients/${effectivePatient.id}#vitals`);
     } catch (err: any) {
       console.error('CHECKIN_ERROR_DETAILS:', err?.message, err?.stack || err);
       alert(err instanceof Error ? err.message : 'Check-in failed.');
@@ -228,96 +174,20 @@ function CheckInContent() {
     }
   };
 
-  // Filtered patients for dropdown search
-  const searchResults = searchQuery.trim()
-    ? patients.filter(p =>
-      p.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.lastName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.mrdNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.mobile.includes(searchQuery)
-    )
-    : [];
-
   return (
     <div className="page-container" style={{ maxWidth: 1400, margin: '0 auto', paddingBottom: 60 }}>
-      {/* Top Breadcrumb & Status */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: 'var(--primary)', letterSpacing: '0.05em' }}>
-          <span style={{ padding: '3px 8px', background: 'var(--primary-light)', borderRadius: 6 }}>FRONT DESK RECEPTION</span>
-          <span style={{ color: 'var(--text-disabled)' }}>/</span>
-          <span style={{ color: 'var(--text-muted)' }}>RAPID CHECK-IN COUNTER</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }} />
-          OPD Queue Engine Synchronized
-        </div>
-      </div>
-
       {/* Main Header */}
       <div className="page-header" style={{ marginBottom: 20 }}>
         <div>
-          <h1 className="page-title" style={{ fontSize: 26, fontWeight: 800 }}>
+          <h1 className="page-title" style={{ fontSize: 24, fontWeight: 800 }}>
             Walk-In Management & Check-In Counter
           </h1>
-          <p className="page-subtitle" style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 4 }}>
-            30-second rapid intake: select patient, assign consulting doctor, verify consultation fee, record vitals, and dispense queue token.
-          </p>
         </div>
         <Link href="/reception/register">
           <button className="btn btn-outline" style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, background: '#FFF' }}>
             <UserPlus size={16} /> + Register New Patient
           </button>
         </Link>
-      </div>
-
-      {/* Live KPIs Strip */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-        gap: 14,
-        marginBottom: 24
-      }}>
-        <div className="card" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
-            <Stethoscope size={20} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Active Cabins</div>
-            <div style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)' }}>{doctors.length} Doctors on Shift</div>
-          </div>
-        </div>
-
-        <div className="card" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(16, 185, 129, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--success)' }}>
-            <Users size={20} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Waiting Queue</div>
-            <div style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)' }}>
-              {queue.filter(q => q.status === 'WAITING').length} Patients Waiting
-            </div>
-          </div>
-        </div>
-
-        <div className="card" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(245, 158, 11, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--warning)' }}>
-            <Clock size={20} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avg Wait Time</div>
-            <div style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)' }}>~12 Mins / Patient</div>
-          </div>
-        </div>
-
-        <div className="card" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(99, 102, 241, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
-            <CreditCard size={20} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Consultation Fee</div>
-            <div style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)' }}>₹{feeAmount}.00</div>
-          </div>
-        </div>
       </div>
 
       {/* Main 2-Column Responsive Layout */}
@@ -341,67 +211,6 @@ function CheckInContent() {
             </div>
 
             <div className="card-body" style={{ padding: 20 }}>
-              {/* Search Bar with live autocomplete */}
-              <div style={{ position: 'relative', marginBottom: 16 }}>
-                <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-disabled)' }} />
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ paddingLeft: 40, height: 44, fontWeight: 600 }}
-                  placeholder="Search existing patient by Name, MRD #, or Mobile..."
-                  value={searchQuery}
-                  onChange={e => {
-                    setSearchQuery(e.target.value);
-                    setShowSearchDropdown(true);
-                  }}
-                  onFocus={() => setShowSearchDropdown(true)}
-                />
-
-                {/* Dropdown list */}
-                {showSearchDropdown && searchResults.length > 0 && (
-                  <div style={{
-                    position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0,
-                    background: '#FFFFFF', border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-md)', boxShadow: '0 10px 30px rgba(0,0,0,0.12)',
-                    zIndex: 200, maxHeight: 260, overflowY: 'auto'
-                  }}>
-                    {searchResults.map(p => (
-                      <div
-                        key={p.id}
-                        onClick={() => {
-                          setSelectedPatient(p);
-                          setShowSearchDropdown(false);
-                          setSearchQuery('');
-                        }}
-                        style={{
-                          padding: '12px 16px',
-                          borderBottom: '1px solid var(--border)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          transition: 'background 0.15s ease'
-                        }}
-                        className="hover:bg-slate-50"
-                      >
-                        <div>
-                          <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14 }}>
-                            {p.firstName} {p.lastName}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 700, marginTop: 2 }}>
-                            MRD: {p.mrdNumber}
-                          </div>
-                        </div>
-                        <div style={{ textAlign: 'right', fontSize: 12, color: 'var(--text-muted)' }}>
-                          <div>{p.age} Yrs • {p.gender === 'M' ? 'Male' : 'Female'}</div>
-                          <div style={{ fontWeight: 600 }}>Mob: {p.mobile}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               {/* Selected Patient Banner */}
               {selectedPatient ? (
                 <div style={{
@@ -463,14 +272,14 @@ function CheckInContent() {
             </div>
           </div>
 
-          {/* Consulting Doctor & Visit Type */}
+          {/* Consulting Doctor & Schedule Assignment */}
           <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
             <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
               <span className="card-title" style={{ fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                   <Stethoscope size={17} />
                 </div>
-                2. Consulting Doctor & Department Assignment
+                2. Consulting Doctor & Appointment Schedule (Date & Time)
               </span>
             </div>
 
@@ -530,144 +339,51 @@ function CheckInContent() {
                 </div>
               </div>
 
-              {/* Visit Type */}
-              <div className="form-group">
-                <label className="form-label required" style={{ fontWeight: 700, marginBottom: 10 }}>Visit Type</label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {(['Consultation', 'Follow-Up', 'Procedure', 'Emergency', 'MR Visit'] as VisitType[]).map(vt => (
-                    <button
-                      key={vt}
-                      type="button"
-                      onClick={() => setVisitType(vt)}
-                      className={`btn btn-sm ${visitType === vt ? (vt === 'Emergency' ? 'btn-danger' : 'btn-primary') : 'btn-ghost'}`}
-                      style={{
-                        padding: '8px 16px',
-                        fontWeight: visitType === vt ? 800 : 600,
-                        borderRadius: 20
-                      }}
-                    >
-                      {vt === 'Emergency' && <ShieldAlert size={14} style={{ marginRight: 4 }} />}
-                      {vt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Vitals & Complaints Fast Strip */}
-          <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
-            <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-              <span className="card-title" style={{ fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--danger-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--danger)' }}>
-                  <Heart size={17} />
-                </div>
-                3. Triage Vitals & Chief Complaints
-              </span>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', fontWeight: 600 }}>
-                <input
-                  type="checkbox"
-                  checked={recordVitals}
-                  onChange={e => setRecordVitals(e.target.checked)}
-                />
-                <span>Record at Reception</span>
-              </label>
-            </div>
-
-            {recordVitals && (
-              <div className="card-body" style={{ padding: 20 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>BP (mmHg)</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      style={{ padding: '8px 10px', fontSize: 13, fontWeight: 600 }}
-                      value={bp}
-                      onChange={e => setBp(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>Pulse (bpm)</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      style={{ padding: '8px 10px', fontSize: 13, fontWeight: 600 }}
-                      value={pulse}
-                      onChange={e => setPulse(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>Temp (°F)</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      style={{ padding: '8px 10px', fontSize: 13, fontWeight: 600 }}
-                      value={temp}
-                      onChange={e => setTemp(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>Weight (kg)</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      style={{ padding: '8px 10px', fontSize: 13, fontWeight: 600 }}
-                      value={weight}
-                      onChange={e => setWeight(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>SpO2 (%)</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      style={{ padding: '8px 10px', fontSize: 13, fontWeight: 600 }}
-                      value={spo2}
-                      onChange={e => setSpo2(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {/* Chief complaints */}
-                <div style={{ marginTop: 16 }}>
-                  <label className="form-label" style={{ fontWeight: 700, marginBottom: 8, display: 'block' }}>Chief Complaint Tags</label>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                    {COMPLAINT_TAGS.map(tag => {
-                      const active = selectedComplaints.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleComplaint(tag)}
-                          className="badge"
-                          style={{
-                            cursor: 'pointer',
-                            padding: '6px 12px',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            borderRadius: 16,
-                            background: active ? 'linear-gradient(135deg, var(--primary), var(--primary-dark))' : '#FFFFFF',
-                            color: active ? '#FFFFFF' : 'var(--text-secondary)',
-                            border: active ? 'none' : '1px solid var(--border)'
-                          }}
-                        >
-                          {tag}
-                        </button>
-                      );
-                    })}
-                  </div>
-
+              {/* Date & Time Selection */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+                <div className="form-group">
+                  <label className="form-label required" style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Calendar size={15} color="var(--primary)" /> Date Selection
+                  </label>
                   <input
-                    type="text"
+                    type="date"
                     className="form-input"
-                    placeholder="e.g. Fever, persistent headache and acute throat discomfort..."
-                    value={complaintNotes}
-                    onChange={e => setComplaintNotes(e.target.value)}
+                    style={{ fontWeight: 700, padding: '10px 14px', background: '#FFFFFF' }}
+                    value={checkInDate}
+                    onChange={e => setCheckInDate(e.target.value)}
                   />
                 </div>
+
+                <div className="form-group">
+                  <label className="form-label required" style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Clock size={15} color="var(--primary)" /> Time Selection
+                  </label>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input
+                      type="time"
+                      className="form-input"
+                      style={{ fontWeight: 700, padding: '10px 14px', background: '#FFFFFF', flex: 1 }}
+                      value={selectedTimeSlot}
+                      onChange={e => setSelectedTimeSlot(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ fontWeight: 700, height: 42, whiteSpace: 'nowrap' }}
+                      onClick={() => {
+                        const now = new Date();
+                        const hours = String(now.getHours()).padStart(2, '0');
+                        const minutes = String(now.getMinutes()).padStart(2, '0');
+                        setSelectedTimeSlot(`${hours}:${minutes}`);
+                        setCheckInDate(now.toISOString().slice(0, 10));
+                      }}
+                    >
+                      Now
+                    </button>
+                  </div>
+                </div>
               </div>
-            )}
+            </div>
           </div>
         </div>
 
@@ -680,7 +396,7 @@ function CheckInContent() {
                 <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                   <CreditCard size={17} />
                 </div>
-                4. Consultation Fee & Billing Settlement
+                3. Consultation Fee & Billing Settlement
               </span>
               <span className="badge badge-primary" style={{ fontSize: 14, fontWeight: 900, padding: '4px 12px' }}>
                 ₹{feeAmount}.00
@@ -797,19 +513,8 @@ function CheckInContent() {
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)', fontWeight: 700, marginTop: 4 }}>
                     <span>Counter Settlement:</span>
-                    <span>{paymentDone ? '✓ Verified' : 'Ready at Token Issue'}</span>
+                    <span>Ready at Token Issue</span>
                   </div>
-
-                  {!paymentDone && paymentMode === 'UPI' && (
-                    <button
-                      type="button"
-                      onClick={() => setShowPaymentModal(true)}
-                      className="btn btn-outline btn-sm"
-                      style={{ marginTop: 10, width: '100%', justifyContent: 'center', background: '#FFF', fontWeight: 700 }}
-                    >
-                      <QrCode size={14} /> Open UPI QR Scanner Modal
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -849,18 +554,6 @@ function CheckInContent() {
                 >
                   <SquareCheckBig size={18} /> Generate Token & Check-In
                 </button>
-                <button
-                  type="button"
-                  onClick={handleGenerateToken}
-                  className="btn btn-primary"
-                  style={{
-                    padding: '14px 18px',
-                    fontSize: 13,
-                    fontWeight: 700
-                  }}
-                >
-                  Complete check-in
-                </button>
               </div>
             </div>
           </div>
@@ -892,122 +585,6 @@ function CheckInContent() {
           </div>
         </div>
       </div>
-
-      {/* Payment Modal Integration */}
-      {showPaymentModal && selectedPatient && (
-        <PaymentModal
-          patient={selectedPatient}
-          doctorName={selectedDoctor.name}
-          fee={feeAmount}
-          onSuccess={() => {
-            setShowPaymentModal(false);
-            setPaymentDone(true);
-            executeCheckIn();
-          }}
-          onClose={() => setShowPaymentModal(false)}
-        />
-      )}
-
-      {/* Token Dispensed Modal */}
-      {generatedToken && (
-        <div className="modal-overlay" onClick={() => setGeneratedToken(null)}>
-          <div className="modal modal-sm" onClick={e => e.stopPropagation()} style={{ borderRadius: 'var(--radius-lg)', maxWidth: 440 }}>
-            <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-              <span className="modal-title" style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 16 }}>
-                <CheckCircle2 size={20} /> Token Dispensed Successfully
-              </span>
-              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setGeneratedToken(null)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="modal-body" style={{ padding: 20 }}>
-              {/* Thermal Token Slip look */}
-              <div style={{
-                background: '#FFFFFF',
-                border: '2px solid #0F172A',
-                borderRadius: 10,
-                padding: 18,
-                fontFamily: 'monospace',
-                textAlign: 'center',
-                boxShadow: '0 6px 24px rgba(0,0,0,0.08)'
-              }}>
-                <div style={{ fontWeight: 900, fontSize: 14, letterSpacing: '0.05em' }}>MEDFLOW OPD CLINIC</div>
-                <div style={{ fontSize: 10, color: '#64748B' }}>Surat Main Branch • OPD Token Receipt</div>
-
-                <div style={{
-                  fontSize: 48,
-                  fontWeight: 900,
-                  color: 'var(--primary)',
-                  margin: '12px 0 6px',
-                  letterSpacing: '0.05em'
-                }}>
-                  {generatedToken.token}
-                </div>
-
-                <div style={{ fontWeight: 900, fontSize: 15, color: '#0F172A' }}>
-                  {generatedToken.patient.firstName} {generatedToken.patient.lastName}
-                </div>
-                <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
-                  MRD: {generatedToken.patient.mrdNumber} • {generatedToken.patient.age}Y/{generatedToken.patient.gender}
-                </div>
-
-                <div style={{ margin: '12px 0', borderTop: '1px dashed #CBD5E1', borderBottom: '1px dashed #CBD5E1', padding: '10px 0' }}>
-                  <div style={{ fontWeight: 800, fontSize: 13 }}>{generatedToken.doctor.name}</div>
-                  <div style={{ fontSize: 11, color: '#4338CA', fontWeight: 700, marginTop: 2 }}>
-                    {generatedToken.doctor.room} ({generatedToken.doctor.specialization})
-                  </div>
-                  <div style={{ fontSize: 10, color: '#64748B', marginTop: 4 }}>
-                    {generatedToken.queueAhead === 0 ? 'Proceed directly to room' : `${generatedToken.queueAhead} patients ahead in queue`}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#64748B' }}>
-                  <span>Time: {generatedToken.time}</span>
-                  <span style={{ fontWeight: 800, color: generatedToken.billingStatus === 'PAID' ? '#059669' : '#D97706' }}>
-                    {generatedToken.billingStatus}
-                  </span>
-                </div>
-
-                <div style={{ marginTop: 10, fontSize: 11, color: '#4338CA', fontWeight: 800, textAlign: 'center', paddingTop: 8, borderTop: '1px solid #F1F5F9' }}>
-                  Case ID: <span data-testid="generated-case-id">{generatedToken.caseNumber}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer" style={{ padding: '14px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, justifyContent: 'space-between' }}>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  setGeneratedToken(null);
-                  router.push('/reception/queue');
-                }}
-              >
-                Queue Board
-              </button>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="btn btn-outline btn-sm"
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Printer size={14} /> Print
-                </button>
-                <Link
-                  href={`/nursing/vitals?caseId=${generatedToken.caseNumber}`}
-                  className="btn btn-primary btn-sm"
-                  onClick={() => setGeneratedToken(null)}
-                  style={{ fontWeight: 700 }}
-                >
-                  Proceed to Nursing Triage →
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

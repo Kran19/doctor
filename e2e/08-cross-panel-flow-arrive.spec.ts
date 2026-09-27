@@ -14,23 +14,19 @@ test.describe('Cross-Panel Real-Time Flow and "Arrived" Actions Verification', (
     await page.fill('input[placeholder="e.g. Patel"]', uniqueLastName);
     await page.fill('input[placeholder="10-digit mobile"]', '9898765432');
 
-    // 3. Verify Doctor Assignment Selector exists
-    const doctorSelect = page.locator('select').filter({ hasText: 'Dr. Raj Valaki' });
-    await expect(doctorSelect).toBeVisible();
+    // 3. Click "Save & Check-In Directly"
+    const checkinBtn = page.getByRole('button', { name: 'Save & Check-In Directly' });
+    await expect(checkinBtn).toBeVisible();
+    await checkinBtn.click();
 
-    // 4. Click "Save & Send to Doctor Queue"
-    const sendToDocBtn = page.getByRole('button', { name: 'Save & Send to Doctor Queue' });
-    await expect(sendToDocBtn).toBeVisible();
-    await sendToDocBtn.click();
+    // 4. Navigates to checkin page
+    await page.waitForURL('**/reception/checkin**');
+    const genTokenBtn = page.getByRole('button', { name: /Generate Token & Check-In/i });
+    await expect(genTokenBtn).toBeVisible();
+    await genTokenBtn.click();
 
-    // 5. Verify Success Toast with Action Link
-    await expect(page.locator('text=Ready in Doctor panel!')).toBeVisible({ timeout: 5000 });
-    const openDoctorBtn = page.getByRole('button', { name: 'Open Doctor Cockpit →' });
-    await expect(openDoctorBtn).toBeVisible();
-
-    // 6. Navigate directly to Doctor Cockpit
-    await openDoctorBtn.click();
-    await page.waitForURL('**/doctor/dashboard');
+    // 5. Navigate to Doctor Cockpit
+    await page.goto('/doctor/dashboard');
 
     // 7. Verify the patient is immediately visible in Doctor Cockpit Waiting list!
     await expect(page.locator(`text=${uniqueFirstName} ${uniqueLastName}`).first()).toBeVisible({ timeout: 5000 });
