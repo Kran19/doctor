@@ -111,14 +111,14 @@ function sanitizeProceduresImages(procs: ClinicalProcedure[]): { procedures: Cli
   };
 
   procs.forEach(p => {
-    p.sessions?.forEach(s => {
+    p.sessions?.forEach((s: any) => {
       s.beforeImages?.forEach(processImg);
       s.afterImages?.forEach(processImg);
-      s.subSections?.forEach(sub => sub.images?.forEach(processImg));
-      s.sections?.forEach(sec => {
-        sec.beforeImages?.forEach(processImg);
-        sec.afterImages?.forEach(processImg);
-        sec.subSections?.forEach(sub => sub.images?.forEach(processImg));
+      s.subSections?.forEach((sub: any) => sub?.images?.forEach(processImg));
+      s.sections?.forEach((sec: any) => {
+        sec?.beforeImages?.forEach(processImg);
+        sec?.afterImages?.forEach(processImg);
+        sec?.subSections?.forEach((sub: any) => sub?.images?.forEach(processImg));
       });
     });
   });
@@ -833,14 +833,15 @@ export async function POST(
       }
     }
 
-    sanitizeProceduresImages(procs);
-    proceduresCache.set(caseId, procs);
-    fs.writeFileSync(filePath, JSON.stringify(procs, null, 2), 'utf8');
+    const safeProcs = procs || [];
+    sanitizeProceduresImages(safeProcs);
+    proceduresCache.set(caseId, safeProcs);
+    fs.writeFileSync(filePath, JSON.stringify(safeProcs, null, 2), 'utf8');
 
     return NextResponse.json({
       success: true,
       caseId,
-      procedures: procs
+      procedures: safeProcs
     });
   } catch (err: any) {
     return NextResponse.json(

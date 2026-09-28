@@ -6,7 +6,8 @@ import {
   Users, Stethoscope, PhoneCall, Play, CheckCircle2,
   AlertCircle, XCircle, RotateCcw, Tv, Search, Filter,
   Clock, ShieldAlert, CreditCard, Heart, ArrowUpRight,
-  Sparkles, BellRing, Volume2, UserCheck, X, Wallet, Lock
+  Sparkles, BellRing, Volume2, UserCheck, X, Wallet, Lock,
+  Activity, Calendar, ChevronDown, Check
 } from 'lucide-react';
 import {
   useQueueStore, usePatientStore, useUIStore,
@@ -15,59 +16,143 @@ import {
 import QueueStatusBadge from '@/components/QueueStatusBadge';
 import PaymentModal from '@/components/PaymentModal';
 
+type SortField = 'caseNumber' | 'appointmentTime' | 'checkInTime' | 'patientName' | 'visitType' | 'doctorName' | 'age' | 'gender' | 'status';
+type SortOrder = 'asc' | 'desc';
+
 export default function OPDQueuePage() {
   const router = useRouter();
   const { queue, doctors, updateStatus, updateQueueEntry, updateVitals, updateComplaints, cancelEntry } = useQueueStore();
   const { patients } = usePatientStore();
   const { addNotification } = useUIStore();
 
-  // Filters
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('ACTIVE');
+  // Top Bar Search & Dropdown Filters (matching screenshot)
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDate, setSelectedDate] = useState('2026-09-27');
+  const [purposeFilter, setPurposeFilter] = useState('All');
+  const [statusDropdown, setStatusDropdown] = useState('All');
+  const [ageFilter, setAgeFilter] = useState('All');
 
-  // Payment modal for fee collection
+  // Checkbox Pills Filter Row (matching screenshot)
+  const [filterWaiting, setFilterWaiting] = useState(false);
+  const [filterInProgress, setFilterInProgress] = useState(false);
+  const [filterCompleted, setFilterCompleted] = useState(false);
+  const [filterCancelled, setFilterCancelled] = useState(false);
+  const [filterNewPatient, setFilterNewPatient] = useState(false);
+  const [filterFoc, setFilterFoc] = useState(false);
+
+  // Sorting
+  const [sortField, setSortField] = useState<SortField>('appointmentTime');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
+
+  // Modals
   const [payingEntry, setPayingEntry] = useState<QueueEntry | null>(null);
-
-  // Cancel entry modal
   const [cancellingEntry, setCancellingEntry] = useState<QueueEntry | null>(null);
   const [cancelReason, setCancelReason] = useState('Patient Left Without Consultation');
 
-  // Currently calling entry
+  // Active audio call entry
   const callingEntry = queue.find(q => q.status === 'CALLING');
 
-  // Filtered queue
+  // Reset all filters
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedDate('2026-09-27');
+    setPurposeFilter('All');
+    setStatusDropdown('All');
+    setAgeFilter('All');
+    setFilterWaiting(false);
+    setFilterInProgress(false);
+    setFilterCompleted(false);
+    setFilterCancelled(false);
+    setFilterNewPatient(false);
+    setFilterFoc(false);
+    setSortField('appointmentTime');
+    setSortOrder('asc');
+  };
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+  };
+
+  // Filtered & Sorted Queue
   const filteredQueue = useMemo(() => {
-    return queue.filter(item => {
-      // Doctor filter
-      if (selectedDoctorId !== 'ALL' && item.doctorId !== selectedDoctorId) return false;
-
-      // Status filter
-      if (statusFilter === 'ACTIVE') {
-        if (item.status === 'COMPLETED' || item.status === 'CANCELLED') return false;
-      } else if (statusFilter !== 'ALL') {
-        if (item.status !== statusFilter) return false;
-      }
-
-      // Search filter
+    let result = queue.filter(item => {
+      // 1. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return (
+        const match =
           item.patientName.toLowerCase().includes(q) ||
-          item.tokenDisplay.toLowerCase().includes(q) ||
           item.caseNumber.toLowerCase().includes(q) ||
-          item.doctorName.toLowerCase().includes(q)
-        );
+          item.tokenDisplay.toLowerCase().includes(q) ||
+          item.doctorName.toLowerCase().includes(q) ||
+          (item.city && item.city.toLowerCase().includes(q));
+        if (!match) return false;
+      }
+
+      // 2. Purpose Dropdown
+      if (purposeFilter !== 'All') {
+        if (item.visitType?.toLowerCase() !== purposeFilter.toLowerCase()) return false;
+      }
+
+      // 3. Status Dropdown
+      if (statusDropdown !== 'All') {
+        if (statusDropdown === 'WAITING' && item.status !== 'WAITING') return false;
+        if (statusDropdown === 'IN PROGRESS' && item.status !== 'IN_SESSION' && item.status !== 'CALLING') return false;
+        if (statusDropdown === 'COMPLETED' && item.status !== 'COMPLETED') return false;
+        if (statusDropdown === 'CANCELLED' && item.status !== 'CANCELLED') return false;
+      }
+
+      // 4. Age Dropdown
+      if (ageFilter !== 'All') {
+        const age = item.age || 0;
+        if (ageFilter === '0-18' && (age < 0 || age > 18)) return false;
+        if (ageFilter === '19-35' && (age < 19 || age > 35)) return false;
+        if (ageFilter === '36-50' && (age < 36 || age > 50)) return false;
+        if (ageFilter === '51+' && age < 51) return false;
+      }
+
+      // 5. Checkbox Filter Pills (if any is active, entry must match at least one)
+      const anyCheckboxActive =
+        filterWaiting || filterInProgress || filterCompleted ||
+        filterCancelled || filterNewPatient || filterFoc;
+
+      if (anyCheckboxActive) {
+        let matchAny = false;
+        if (filterWaiting && item.status === 'WAITING') matchAny = true;
+        if (filterInProgress && (item.status === 'IN_SESSION' || item.status === 'CALLING')) matchAny = true;
+        if (filterCompleted && item.status === 'COMPLETED') matchAny = true;
+        if (filterCancelled && item.status === 'CANCELLED') matchAny = true;
+        if (filterNewPatient && item.isNew) matchAny = true;
+        if (filterFoc && (item.billingStatus === 'FOC' || item.isFoc)) matchAny = true;
+        if (!matchAny) return false;
       }
 
       return true;
     });
-  }, [queue, selectedDoctorId, statusFilter, searchQuery]);
 
-  // Statistics
-  const totalWaiting = queue.filter(q => q.status === 'WAITING').length;
-  const totalInSession = queue.filter(q => q.status === 'IN_SESSION').length;
-  const totalCompleted = queue.filter(q => q.status === 'COMPLETED').length;
+    // Sorting
+    result.sort((a, b) => {
+      let valA: any = a[sortField as keyof QueueEntry] || '';
+      let valB: any = b[sortField as keyof QueueEntry] || '';
+
+      if (typeof valA === 'string') valA = valA.toLowerCase();
+      if (typeof valB === 'string') valB = valB.toLowerCase();
+
+      if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
+      if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    return result;
+  }, [
+    queue, searchQuery, purposeFilter, statusDropdown, ageFilter,
+    filterWaiting, filterInProgress, filterCompleted, filterCancelled, filterNewPatient, filterFoc,
+    sortField, sortOrder
+  ]);
 
   const handleCallPatient = (entry: QueueEntry) => {
     updateStatus(entry.id, 'CALLING');
@@ -81,7 +166,7 @@ export default function OPDQueuePage() {
     updateStatus(entry.id, 'IN_SESSION');
     addNotification({
       type: 'success',
-      message: `${entry.patientName} entered Consultation with ${entry.doctorName}`
+      message: `${entry.patientName} entered Consultation Room with ${entry.doctorName}`
     });
   };
 
@@ -89,15 +174,7 @@ export default function OPDQueuePage() {
     updateStatus(entry.id, 'COMPLETED');
     addNotification({
       type: 'info',
-      message: `Completed visit: ${entry.patientName} (${entry.tokenDisplay})`
-    });
-  };
-
-  const handleMarkMissed = (entry: QueueEntry) => {
-    updateStatus(entry.id, 'MISSED');
-    addNotification({
-      type: 'warning',
-      message: `Marked missed: ${entry.patientName} (${entry.tokenDisplay})`
+      message: `Completed visit for ${entry.patientName} (${entry.tokenDisplay})`
     });
   };
 
@@ -106,408 +183,1011 @@ export default function OPDQueuePage() {
     cancelEntry(cancellingEntry.id, cancelReason);
     addNotification({
       type: 'warning',
-      message: `Cancelled Token ${cancellingEntry.tokenDisplay} for ${cancellingEntry.patientName}`
+      message: `Cancelled visit for ${cancellingEntry.patientName}`
     });
     setCancellingEntry(null);
   };
 
   return (
-    <div className="page-container">
-      {/* Page Header */}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">OPD Queue Control & Live Board</h1>
-          <p className="page-subtitle">Real-time patient flow supervisor: manage tokens, broadcast audio chimes to waiting halls, and coordinate consulting rooms.</p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          <Link href="/waiting-screen" target="_blank">
-            <button className="btn btn-ghost" style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}>
-              <Tv size={16} /> Open Waiting Room TV Display <ArrowUpRight size={14} />
-            </button>
-          </Link>
-          <Link href="/reception/checkin">
-            <button className="btn btn-primary">
-              + Issue New Token
-            </button>
-          </Link>
-        </div>
-      </div>
-
-      {/* Hero Calling Banner if someone is being called */}
+    <div style={{ maxWidth: 1440, margin: '0 auto', padding: '16px 20px', fontFamily: 'inherit' }}>
+      {/* Top Floating Notification or Calling Banner */}
       {callingEntry && (
-        <div className="alert-banner danger" style={{ padding: '16px 20px', borderRadius: 'var(--radius-lg)' }}>
-          <Volume2 size={24} style={{ animation: 'bounce 1s infinite' }} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 800 }}>
-              NOW CALLING PATIENT TO CONSULTATION ROOM
+        <div style={{
+          marginBottom: 16,
+          background: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)',
+          border: '1px solid #FECDD3',
+          borderRadius: 12,
+          padding: '12px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          boxShadow: '0 4px 12px rgba(225, 29, 72, 0.08)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{
+              width: 36, height: 36, borderRadius: '50%',
+              background: '#E11D48', color: '#FFFFFF',
+              display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+              <Volume2 size={20} style={{ animation: 'bounce 1s infinite' }} />
             </div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2 }}>
-              Token {callingEntry.tokenDisplay}: {callingEntry.patientName} → Proceeding to {callingEntry.doctorName}
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 900, color: '#BE123C', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                Active Audio Broadcast • Consultation Room Call
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#881337', marginTop: 2 }}>
+                Token {callingEntry.tokenDisplay}: {callingEntry.patientName} → {callingEntry.doctorName}
+              </div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={() => handleStartConsultation(callingEntry)}
-              className="btn btn-success btn-sm"
+              style={{
+                background: '#16A34A', color: '#FFFFFF', border: 'none',
+                borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 800,
+                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6
+              }}
             >
-              <Play size={14} /> Patient Entered Room
+              <Play size={14} /> Entered Room
             </button>
             <button
-              onClick={() => handleMarkMissed(callingEntry)}
-              className="btn btn-ghost btn-sm"
-              style={{ color: '#991B1B' }}
+              onClick={() => updateStatus(callingEntry.id, 'WAITING')}
+              style={{
+                background: '#FFFFFF', color: '#475569', border: '1px solid #CBD5E1',
+                borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700,
+                cursor: 'pointer'
+              }}
             >
-              Mark Not Responding
+              Recall / Hold
             </button>
           </div>
         </div>
       )}
 
-      {/* Metrics Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <div className="stat-card primary">
-          <div className="stat-label">Currently Waiting</div>
-          <div className="stat-value">{totalWaiting}</div>
-          <div className="stat-sub">Patients in waiting lounge</div>
+      {/* Main OPD Queue Control Header Card (Exact Replica of Screenshot) */}
+      <div style={{
+        background: '#FFFFFF',
+        borderRadius: 16,
+        border: '1px solid #E2E8F0',
+        padding: '16px 20px',
+        boxShadow: '0 1px 4px rgba(0,0,0,0.03)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: 16
+      }}>
+        {/* Left: Orange Pulse Icon + Title */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{
+            width: 48,
+            height: 48,
+            borderRadius: 12,
+            background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: '0 4px 14px rgba(234, 88, 12, 0.35)',
+            flexShrink: 0
+          }}>
+            <Activity size={26} color="#FFFFFF" strokeWidth={2.8} />
+          </div>
+          <div>
+            <h1 style={{
+              margin: 0,
+              fontSize: 20,
+              fontWeight: 900,
+              color: '#0F172A',
+              letterSpacing: '0.04em',
+              lineHeight: 1.15
+            }}>
+              OPD QUEUE CONTROL
+            </h1>
+            <p style={{
+              margin: 0,
+              marginTop: 3,
+              fontSize: 10.5,
+              fontWeight: 800,
+              color: '#94A3B8',
+              letterSpacing: '0.22em',
+              textTransform: 'uppercase'
+            }}>
+              DAILY VISIT MANAGEMENT
+            </p>
+          </div>
         </div>
-        <div className="stat-card warning">
-          <div className="stat-label">Calling Right Now</div>
-          <div className="stat-value">{callingEntry ? 1 : 0}</div>
-          <div className="stat-sub">{callingEntry ? `Token ${callingEntry.tokenDisplay}` : 'No active call'}</div>
-        </div>
-        <div className="stat-card success">
-          <div className="stat-label">In Active Session</div>
-          <div className="stat-value">{totalInSession}</div>
-          <div className="stat-sub">Inside doctor rooms</div>
-        </div>
-        <div className="stat-card purple">
-          <div className="stat-label">Completed Today</div>
-          <div className="stat-value">{totalCompleted}</div>
-          <div className="stat-sub">Consultations closed</div>
-        </div>
-      </div>
 
-      {/* Doctor Tabs Filter Bar */}
-      <div className="card" style={{ marginBottom: 20 }}>
+        {/* Right: Enclosed Filter Bar */}
         <div style={{
-          display: 'flex', gap: 8, padding: '14px 16px', overflowX: 'auto',
-          borderBottom: '1px solid var(--border)', background: 'var(--bg-muted)'
+          background: '#F8FAFC',
+          borderRadius: 12,
+          padding: '8px 12px',
+          border: '1px solid #E2E8F0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          flexWrap: 'wrap'
         }}>
-          <button
-            onClick={() => setSelectedDoctorId('ALL')}
-            className={`btn ${selectedDoctorId === 'ALL' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ borderRadius: 'var(--radius-full)', padding: '6px 16px' }}
-          >
-            All Consulting Rooms ({queue.length})
-          </button>
-          {doctors.map(doc => {
-            const active = selectedDoctorId === doc.id;
-            const waitingCount = queue.filter(q => q.doctorId === doc.id && q.status === 'WAITING').length;
-            const inRoomCount = queue.filter(q => q.doctorId === doc.id && q.status === 'IN_SESSION').length;
-            return (
-              <button
-                key={doc.id}
-                onClick={() => setSelectedDoctorId(doc.id)}
-                className={`btn ${active ? 'btn-primary' : 'btn-ghost'}`}
-                style={{
-                  borderRadius: 'var(--radius-full)', padding: '6px 14px',
-                  display: 'flex', alignItems: 'center', gap: 8
-                }}
-              >
-                <span>{doc.name}</span>
-                <span className="badge" style={{
-                  background: active ? 'rgba(255,255,255,0.25)' : 'var(--bg-card)',
-                  color: active ? 'white' : 'var(--text-secondary)',
-                  fontSize: 10
-                }}>
-                  {waitingCount} wait / {inRoomCount} in
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Search & Status Filters */}
-        <div className="filters-bar">
-          <div className="search-input-wrap">
-            <Search className="search-icon" size={16} />
+          {/* Search Patient */}
+          <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 8,
+            padding: '5px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            minWidth: 160
+          }}>
+            <Search size={14} color="#94A3B8" />
             <input
               type="text"
-              className="form-input"
-              placeholder="Search token #, patient name, doctor..."
+              placeholder="Search patient..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
+              style={{
+                border: 'none',
+                outline: 'none',
+                fontSize: 12,
+                color: '#334155',
+                width: '100%',
+                background: 'transparent'
+              }}
             />
           </div>
 
-          <div style={{ display: 'flex', gap: 6 }}>
-            {[
-              { label: 'Active Queue', value: 'ACTIVE' },
-              { label: 'Waiting', value: 'WAITING' },
-              { label: 'Calling', value: 'CALLING' },
-              { label: 'In Session', value: 'IN_SESSION' },
-              { label: 'Completed', value: 'COMPLETED' },
-              { label: 'All', value: 'ALL' },
-            ].map(f => (
-              <button
-                key={f.value}
-                onClick={() => setStatusFilter(f.value)}
-                className={`badge ${statusFilter === f.value ? 'badge-primary' : 'badge-muted'}`}
-                style={{ cursor: 'pointer', padding: '6px 12px', fontSize: 12 }}
-              >
-                {f.label}
-              </button>
-            ))}
+          {/* Date Indicator / Picker */}
+          <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 8,
+            padding: '5px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 800,
+            color: '#334155'
+          }}>
+            <span style={{ color: '#64748B', fontWeight: 800, fontSize: 11 }}>DATE:</span>
+            <span>27-09-2026</span>
+            <Calendar size={14} color="#64748B" style={{ marginLeft: 2 }} />
           </div>
-        </div>
 
-        {/* Live Queue Table */}
-        <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
-          <table>
+          {/* Purpose Dropdown */}
+          <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 8,
+            padding: '5px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4
+          }}>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#64748B' }}>PURPOSE:</span>
+            <select
+              value={purposeFilter}
+              onChange={e => setPurposeFilter(e.target.value)}
+              style={{
+                border: 'none',
+                outline: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#334155',
+                background: 'transparent',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All</option>
+              <option value="Consultation">Consultation</option>
+              <option value="Follow-Up">Follow-Up</option>
+              <option value="Procedure">Procedure</option>
+              <option value="Emergency">Emergency</option>
+              <option value="MR Visit">MR Visit</option>
+            </select>
+          </div>
+
+          {/* Status Dropdown */}
+          <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 8,
+            padding: '5px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4
+          }}>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#64748B' }}>STATUS:</span>
+            <select
+              value={statusDropdown}
+              onChange={e => setStatusDropdown(e.target.value)}
+              style={{
+                border: 'none',
+                outline: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#334155',
+                background: 'transparent',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All</option>
+              <option value="WAITING">WAITING</option>
+              <option value="IN PROGRESS">IN PROGRESS</option>
+              <option value="COMPLETED">COMPLETED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+
+          {/* Age Dropdown */}
+          <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 8,
+            padding: '5px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4
+          }}>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#64748B' }}>AGE:</span>
+            <select
+              value={ageFilter}
+              onChange={e => setAgeFilter(e.target.value)}
+              style={{
+                border: 'none',
+                outline: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#334155',
+                background: 'transparent',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All</option>
+              <option value="0-18">0-18</option>
+              <option value="19-35">19-35</option>
+              <option value="36-50">36-50</option>
+              <option value="51+">51+</option>
+            </select>
+          </div>
+
+          {/* Reset Button */}
+          <button
+            onClick={handleResetFilters}
+            style={{
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: 8,
+              padding: '5px 12px',
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#475569',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <RotateCcw size={12} /> RESET
+          </button>
+        </div>
+      </div>
+
+      {/* Checkbox Filter Pills Row (Exact Replica of Screenshot) */}
+      <div style={{
+        marginTop: 14,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        flexWrap: 'wrap'
+      }}>
+        {/* WAITING */}
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 14px',
+          borderRadius: 10,
+          background: filterWaiting ? '#FEF3C7' : '#FFFFFF',
+          border: filterWaiting ? '1.5px solid #F59E0B' : '1px solid #E2E8F0',
+          color: filterWaiting ? '#92400E' : '#475569',
+          fontSize: 11.5,
+          fontWeight: 800,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          transition: 'all 0.15s ease'
+        }}>
+          <input
+            type="checkbox"
+            checked={filterWaiting}
+            onChange={e => setFilterWaiting(e.target.checked)}
+            style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#D97706' }}
+          />
+          <span>WAITING</span>
+        </label>
+
+        {/* IN PROGRESS (BLINKING) */}
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 14px',
+          borderRadius: 10,
+          background: filterInProgress ? '#DCFCE7' : '#FFFFFF',
+          border: filterInProgress ? '1.5px solid #16A34A' : '1px solid #E2E8F0',
+          color: filterInProgress ? '#166534' : '#475569',
+          fontSize: 11.5,
+          fontWeight: 800,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          transition: 'all 0.15s ease'
+        }}>
+          <input
+            type="checkbox"
+            checked={filterInProgress}
+            onChange={e => setFilterInProgress(e.target.checked)}
+            style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#16A34A' }}
+          />
+          <span>IN PROGRESS (BLINKING)</span>
+        </label>
+
+        {/* COMPLETED */}
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 14px',
+          borderRadius: 10,
+          background: filterCompleted ? '#F1F5F9' : '#FFFFFF',
+          border: filterCompleted ? '1.5px solid #64748B' : '1px solid #E2E8F0',
+          color: filterCompleted ? '#1E293B' : '#475569',
+          fontSize: 11.5,
+          fontWeight: 800,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          transition: 'all 0.15s ease'
+        }}>
+          <input
+            type="checkbox"
+            checked={filterCompleted}
+            onChange={e => setFilterCompleted(e.target.checked)}
+            style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#475569' }}
+          />
+          <span>COMPLETED</span>
+        </label>
+
+        {/* CANCELLED */}
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 14px',
+          borderRadius: 10,
+          background: filterCancelled ? '#FFE4E6' : '#FFFFFF',
+          border: filterCancelled ? '1.5px solid #E11D48' : '1px solid #E2E8F0',
+          color: filterCancelled ? '#9F1239' : '#475569',
+          fontSize: 11.5,
+          fontWeight: 800,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          transition: 'all 0.15s ease'
+        }}>
+          <input
+            type="checkbox"
+            checked={filterCancelled}
+            onChange={e => setFilterCancelled(e.target.checked)}
+            style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#E11D48' }}
+          />
+          <span>CANCELLED</span>
+        </label>
+
+        {/* NEW PATIENT */}
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 14px',
+          borderRadius: 10,
+          background: filterNewPatient ? '#EDE9FE' : '#FFFFFF',
+          border: filterNewPatient ? '1.5px solid #7C3AED' : '1px solid #E2E8F0',
+          color: filterNewPatient ? '#5B21B6' : '#475569',
+          fontSize: 11.5,
+          fontWeight: 800,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          transition: 'all 0.15s ease'
+        }}>
+          <input
+            type="checkbox"
+            checked={filterNewPatient}
+            onChange={e => setFilterNewPatient(e.target.checked)}
+            style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#7C3AED' }}
+          />
+          <span>NEW PATIENT</span>
+        </label>
+
+        {/* FOC */}
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 14px',
+          borderRadius: 10,
+          background: filterFoc ? '#E0F2FE' : '#FFFFFF',
+          border: filterFoc ? '1.5px solid #0284C7' : '1px solid #E2E8F0',
+          color: filterFoc ? '#0369A1' : '#475569',
+          fontSize: 11.5,
+          fontWeight: 800,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          transition: 'all 0.15s ease'
+        }}>
+          <input
+            type="checkbox"
+            checked={filterFoc}
+            onChange={e => setFilterFoc(e.target.checked)}
+            style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#0284C7' }}
+          />
+          <span>FOC</span>
+        </label>
+
+        {/* Quick Utility Links at Right of Pill Bar */}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Link href="/waiting-screen" target="_blank" style={{ textDecoration: 'none' }}>
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', gap: 5,
+              fontSize: 11.5, fontWeight: 700, color: '#0284C7',
+              background: '#F0F9FF', border: '1px solid #BAE6FD',
+              borderRadius: 8, padding: '5px 10px', cursor: 'pointer'
+            }}>
+              <Tv size={13} /> Waiting TV <ArrowUpRight size={11} />
+            </span>
+          </Link>
+          <Link href="/reception/appointments" style={{ textDecoration: 'none' }}>
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', gap: 5,
+              fontSize: 11.5, fontWeight: 800, color: '#FFFFFF',
+              background: '#0284C7', border: 'none',
+              borderRadius: 8, padding: '5px 12px', cursor: 'pointer'
+            }}>
+              + Book Visit
+            </span>
+          </Link>
+        </div>
+      </div>
+
+      {/* OPD Queue Table (Exact Replica of Screenshot) */}
+      <div style={{
+        marginTop: 14,
+        background: '#FFFFFF',
+        borderRadius: 16,
+        border: '1px solid #E2E8F0',
+        overflow: 'hidden',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+      }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr>
-                <th>Token</th>
-                <th>Patient Details</th>
-                <th>Doctor & Room</th>
-                <th>Visit Type</th>
-                <th>Check-In</th>
-                <th>Triage Status</th>
-                <th>Fee & Billing</th>
-                <th>Queue Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                <th
+                  onClick={() => handleSort('caseNumber')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  CASE NO <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('appointmentTime')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  APPT TIME <span style={{ color: '#0284C7', fontWeight: 900, fontSize: 11 }}>↑</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('checkInTime')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  CHECK IN <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('patientName')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  PATIENT NAME <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('visitType')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  VISIT FOR <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('doctorName')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  DOCTOR <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('age')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  AGE <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  onClick={() => handleSort('gender')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  SEX <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    textAlign: 'center', whiteSpace: 'nowrap'
+                  }}
+                >
+                  ADDRESS <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    textAlign: 'center', whiteSpace: 'nowrap'
+                  }}
+                >
+                  BILLING
+                </th>
+
+                <th
+                  onClick={() => handleSort('status')}
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}
+                >
+                  STATUS <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                </th>
+
+                <th
+                  style={{
+                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    textAlign: 'center', whiteSpace: 'nowrap'
+                  }}
+                >
+                  ACTION
+                </th>
               </tr>
             </thead>
+
             <tbody>
               {filteredQueue.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-                    <Users size={32} style={{ margin: '0 auto 10px', opacity: 0.4 }} />
-                    <p style={{ fontWeight: 600 }}>No queue entries match the current filter.</p>
+                  <td colSpan={12} style={{ textAlign: 'center', padding: '50px 20px', color: '#94A3B8' }}>
+                    <Users size={36} style={{ margin: '0 auto 10px', opacity: 0.4 }} />
+                    <p style={{ fontWeight: 700, fontSize: 14, margin: 0 }}>No queue entries match the current filter.</p>
+                    <button
+                      onClick={handleResetFilters}
+                      style={{
+                        marginTop: 10,
+                        background: '#0284C7', color: '#FFFFFF', border: 'none',
+                        borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Reset Filters
+                    </button>
                   </td>
                 </tr>
               ) : (
                 filteredQueue.map(item => {
-                  const isCalling = item.status === 'CALLING';
-                  const isInSession = item.status === 'IN_SESSION';
+                  const isWaiting = item.status === 'WAITING';
+                  const isInSession = item.status === 'IN_SESSION' || item.status === 'CALLING';
+                  const isCompleted = item.status === 'COMPLETED';
+                  const isCancelled = item.status === 'CANCELLED';
 
                   return (
                     <tr
                       key={item.id}
-                      className={isCalling ? 'row-calling' : isInSession ? 'row-insession' : ''}
+                      style={{
+                        borderBottom: '1px solid #F1F5F9',
+                        background: isInSession && filterInProgress ? '#F0FDF4' : '#FFFFFF',
+                        transition: 'background 0.15s ease'
+                      }}
                     >
-                      {/* Token */}
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{
-                            fontFamily: 'monospace', fontWeight: 900, fontSize: 18,
-                            color: isCalling ? 'var(--primary)' : 'var(--text-primary)',
-                            letterSpacing: '0.04em'
-                          }}>
-                            {item.tokenDisplay}
-                          </span>
-                          {item.priority === 'EMERGENCY' && (
-                            <span className="badge badge-danger" style={{ fontSize: 9, animation: 'pulse 1.2s infinite' }}>
-                              EMERGENCY 🚨
-                            </span>
-                          )}
-                          {item.isMR && (
-                            <span className="badge badge-purple" style={{ fontSize: 9 }}>
-                              MR
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{item.caseNumber}</div>
+                      {/* CASE NO */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 900,
+                        fontSize: 12.5,
+                        color: '#0F172A',
+                        letterSpacing: '-0.01em',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.caseNumber}
                       </td>
 
-                      {/* Patient */}
-                      <td>
-                        <Link href={`/reception/patients/${item.patientId}`} style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {/* APPT TIME */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 600,
+                        fontSize: 12.5,
+                        color: '#475569',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.appointmentTime || '--'}
+                      </td>
+
+                      {/* CHECK IN */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 600,
+                        fontSize: 12.5,
+                        color: '#475569',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.checkInTime || '--'}
+                      </td>
+
+                      {/* PATIENT NAME */}
+                      <td style={{ padding: '14px 14px', whiteSpace: 'nowrap' }}>
+                        <Link
+                          href={`/reception/patients/${item.patientId}`}
+                          style={{
+                            fontWeight: 900,
+                            fontSize: 12.5,
+                            color: '#0F172A',
+                            letterSpacing: '0.02em',
+                            textTransform: 'uppercase',
+                            textDecoration: 'none'
+                          }}
+                        >
                           {item.patientName}
                         </Link>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {item.age}Y • {item.gender === 'M' ? 'Male' : 'Female'} • {item.city}
+                      </td>
+
+                      {/* VISIT FOR */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 800,
+                        fontSize: 11.5,
+                        color: '#334155',
+                        letterSpacing: '0.04em',
+                        textTransform: 'uppercase',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.visitType || 'CONSULTATION'}
+                      </td>
+
+                      {/* DOCTOR */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 600,
+                        fontSize: 12.5,
+                        color: '#334155',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.doctorName}
+                      </td>
+
+                      {/* AGE */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 800,
+                        fontSize: 12.5,
+                        color: '#0F172A',
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.age !== undefined && item.age !== null ? item.age : '--'}
+                      </td>
+
+                      {/* SEX */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontWeight: 800,
+                        fontSize: 12.5,
+                        color: '#0F172A',
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.gender || '--'}
+                      </td>
+
+                      {/* ADDRESS */}
+                      <td style={{
+                        padding: '14px 14px',
+                        fontSize: 12.5,
+                        color: '#94A3B8',
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {item.city && item.city.trim() ? item.city : '--'}
+                      </td>
+
+                      {/* BILLING (Green Bar on Top + Bold PAID Text) */}
+                      <td style={{ padding: '14px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <div style={{
+                            height: 4.5,
+                            width: 44,
+                            borderRadius: 9999,
+                            marginBottom: 3,
+                            background: item.billingStatus === 'PAID' ? '#22C55E' :
+                                        item.billingStatus === 'FOC' ? '#3B82F6' :
+                                        item.billingStatus === 'PARTIAL' ? '#F59E0B' : '#EF4444'
+                          }} />
+                          <span style={{
+                            fontWeight: 900,
+                            fontSize: 11,
+                            letterSpacing: '0.04em',
+                            textTransform: 'uppercase',
+                            color: item.billingStatus === 'PAID' ? '#16A34A' :
+                                   item.billingStatus === 'FOC' ? '#2563EB' :
+                                   item.billingStatus === 'PARTIAL' ? '#D97706' : '#DC2626'
+                          }}>
+                            {item.billingStatus || 'PAID'}
+                          </span>
                         </div>
                       </td>
 
-                      {/* Doctor */}
-                      <td>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{item.doctorName}</div>
-                        <span className="badge badge-info" style={{ fontSize: 10, marginTop: 2 }}>
-                          {doctors.find(d => d.id === item.doctorId)?.room || 'Room 1'}
-                        </span>
-                      </td>
-
-                      {/* Visit Type */}
-                      <td>
-                        <span className="badge badge-purple">{item.visitType}</span>
-                      </td>
-
-                      {/* Check-In */}
-                      <td>
-                        <span style={{ fontSize: 12, fontWeight: 600 }}>{item.checkInTime || item.appointmentTime}</span>
-                      </td>
-
-                      {/* Triage */}
-                      <td>
-                        {isInSession ? (
-                          <span className="badge badge-warning" style={{ fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 3 }} title="Patient with Doctor. Clinical file locked.">
-                            <Lock size={10} /> Locked 🔒
+                      {/* STATUS (Amber WAITING Badge) */}
+                      <td style={{ padding: '14px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        {isWaiting ? (
+                          <span style={{
+                            display: 'inline-block',
+                            background: '#FEF3C7',
+                            color: '#B45309',
+                            border: '1px solid #FDE68A',
+                            padding: '3px 12px',
+                            borderRadius: 6,
+                            fontWeight: 900,
+                            fontSize: 11,
+                            letterSpacing: '0.06em',
+                            textTransform: 'uppercase'
+                          }}>
+                            WAITING
+                          </span>
+                        ) : isInSession ? (
+                          <span style={{
+                            display: 'inline-block',
+                            background: '#DCFCE7',
+                            color: '#15803D',
+                            border: '1px solid #86EFAC',
+                            padding: '3px 12px',
+                            borderRadius: 6,
+                            fontWeight: 900,
+                            fontSize: 11,
+                            letterSpacing: '0.06em',
+                            textTransform: 'uppercase',
+                            animation: filterInProgress ? 'pulse 1.2s infinite' : 'none'
+                          }}>
+                            {item.status === 'CALLING' ? 'CALLING' : 'IN PROGRESS'}
+                          </span>
+                        ) : isCompleted ? (
+                          <span style={{
+                            display: 'inline-block',
+                            background: '#F1F5F9',
+                            color: '#475569',
+                            border: '1px solid #CBD5E1',
+                            padding: '3px 12px',
+                            borderRadius: 6,
+                            fontWeight: 900,
+                            fontSize: 11,
+                            letterSpacing: '0.06em',
+                            textTransform: 'uppercase'
+                          }}>
+                            COMPLETED
+                          </span>
+                        ) : isCancelled ? (
+                          <span style={{
+                            display: 'inline-block',
+                            background: '#FFE4E6',
+                            color: '#BE123C',
+                            border: '1px solid #FECDD3',
+                            padding: '3px 12px',
+                            borderRadius: 6,
+                            fontWeight: 900,
+                            fontSize: 11,
+                            letterSpacing: '0.06em',
+                            textTransform: 'uppercase'
+                          }}>
+                            CANCELLED
                           </span>
                         ) : (
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            <button
-                              type="button"
-                              onClick={() => updateVitals(item.id, !item.vitalsRecorded)}
-                              title="Toggle Vitals Recorded"
-                              className={`badge ${item.vitalsRecorded ? 'badge-success' : 'badge-warning'}`}
-                              style={{ cursor: 'pointer', fontSize: 10 }}
-                            >
-                              <Heart size={10} /> {item.vitalsRecorded ? 'Vitals ✓' : 'Vitals ?'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateComplaints(item.id, !item.complaintsRecorded)}
-                              title="Toggle Complaint Recorded"
-                              className={`badge ${item.complaintsRecorded ? 'badge-success' : 'badge-muted'}`}
-                              style={{ cursor: 'pointer', fontSize: 10 }}
-                            >
-                              {item.complaintsRecorded ? 'Rx ✓' : 'Rx ?'}
-                            </button>
-                          </div>
+                          <QueueStatusBadge status={item.status} />
                         )}
                       </td>
 
-                      {/* Billing */}
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span className={`badge ${
-                            item.billingStatus === 'PAID' ? 'badge-success' :
-                            item.billingStatus === 'FOC' ? 'badge-info' :
-                            item.billingStatus === 'PARTIAL' ? 'badge-warning' : 'badge-danger'
-                          }`}>
-                            {item.billingStatus}
-                          </span>
-                          {item.billingStatus === 'PENDING' && (
-                            <button
-                              onClick={() => setPayingEntry(item)}
-                              className="btn btn-outline btn-sm"
-                              style={{ padding: '2px 6px', fontSize: 10 }}
-                              title="Collect Fee"
-                            >
-                              Collect
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      {/* ACTION (VIT ✗ and CMP ✗ Badges) */}
+                      <td style={{ padding: '14px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', justifyContent: 'center' }}>
+                          {/* VIT Button */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateVitals(item.id, !item.vitalsRecorded);
+                              addNotification({
+                                type: item.vitalsRecorded ? 'info' : 'success',
+                                message: `Vitals ${item.vitalsRecorded ? 'marked pending' : 'recorded'} for ${item.patientName}`
+                              });
+                            }}
+                            title="Toggle Vitals"
+                            style={{
+                              cursor: 'pointer',
+                              padding: '3px 8px',
+                              borderRadius: 6,
+                              fontWeight: 800,
+                              fontSize: 11,
+                              letterSpacing: '0.02em',
+                              border: item.vitalsRecorded ? '1px solid #BBF7D0' : '1px solid #FECDD3',
+                              background: item.vitalsRecorded ? '#F0FDF4' : '#FFF1F2',
+                              color: item.vitalsRecorded ? '#16A34A' : '#E11D48',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            {item.vitalsRecorded ? 'VIT ✓' : 'VIT ✗'}
+                          </button>
 
-                      {/* Status */}
-                      <td>
-                        <QueueStatusBadge status={item.status} />
-                      </td>
+                          {/* CMP Button */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateComplaints(item.id, !item.complaintsRecorded);
+                              addNotification({
+                                type: item.complaintsRecorded ? 'info' : 'success',
+                                message: `Complaints ${item.complaintsRecorded ? 'marked pending' : 'recorded'} for ${item.patientName}`
+                              });
+                            }}
+                            title="Toggle Complaints"
+                            style={{
+                              cursor: 'pointer',
+                              padding: '3px 8px',
+                              borderRadius: 6,
+                              fontWeight: 800,
+                              fontSize: 11,
+                              letterSpacing: '0.02em',
+                              border: item.complaintsRecorded ? '1px solid #BBF7D0' : '1px solid #FECDD3',
+                              background: item.complaintsRecorded ? '#F0FDF4' : '#FFF1F2',
+                              color: item.complaintsRecorded ? '#16A34A' : '#E11D48',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            {item.complaintsRecorded ? 'CMP ✓' : 'CMP ✗'}
+                          </button>
 
-                      {/* Action buttons */}
-                      <td>
-                        <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end', alignItems: 'center' }}>
-                          {!item.checkInTime && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && (
-                            <button
-                              onClick={() => {
-                                const time = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-                                updateQueueEntry(item.id, { checkInTime: time, status: 'WAITING' });
-                                addNotification({
-                                  type: 'success',
-                                  message: `${item.patientName} (${item.tokenDisplay}) marked Arrived at clinic.`
-                                });
-                              }}
-                              className="btn btn-success btn-sm"
-                              style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '3px 8px' }}
-                              title="Mark Patient Arrived"
-                            >
-                              <CheckCircle2 size={12} /> Arrived
-                            </button>
-                          )}
-
-                          {item.status === 'WAITING' && item.stage !== 'DOCTOR' && (
-                            <button
-                              onClick={() => {
-                                updateQueueEntry(item.id, { stage: 'DOCTOR' });
-                                addNotification({
-                                  type: 'success',
-                                  message: `${item.patientName} (${item.tokenDisplay}) sent to Doctor Queue.`
-                                });
-                              }}
-                              className="btn btn-outline btn-sm"
-                              style={{ borderColor: '#036d92', color: '#036d92', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '3px 8px' }}
-                              title="Send Directly to Doctor Queue"
-                            >
-                              <Stethoscope size={12} /> Send to Doctor
-                            </button>
-                          )}
-
+                          {/* Quick Workflow Action */}
                           {item.status === 'WAITING' && (
                             <button
                               onClick={() => handleCallPatient(item)}
-                              className="btn btn-primary btn-sm"
-                              title="Call Patient Now"
+                              title="Call to Doctor Room"
+                              style={{
+                                cursor: 'pointer',
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                fontWeight: 800,
+                                fontSize: 11,
+                                border: '1px solid #0284C7',
+                                background: '#F0F9FF',
+                                color: '#0284C7'
+                              }}
                             >
-                              <Volume2 size={13} /> Call
+                              Call
                             </button>
                           )}
 
                           {item.status === 'CALLING' && (
                             <button
                               onClick={() => handleStartConsultation(item)}
-                              className="btn btn-success btn-sm"
                               title="Patient Entered Room"
+                              style={{
+                                cursor: 'pointer',
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                fontWeight: 800,
+                                fontSize: 11,
+                                border: '1px solid #16A34A',
+                                background: '#F0FDF4',
+                                color: '#16A34A'
+                              }}
                             >
-                              <Play size={13} /> Start
+                              Start
                             </button>
                           )}
 
                           {item.status === 'IN_SESSION' && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#D97706', background: '#FEF3C7', padding: '3px 8px', borderRadius: 4, fontWeight: 700 }}>
-                                <Lock size={12} /> Locked 🔒
-                              </span>
-                              <button
-                                onClick={() => handleCompleteConsultation(item)}
-                                className="btn btn-success btn-sm"
-                                title="Mark Consultation Complete"
-                              >
-                                <CheckCircle2 size={13} /> Done
-                              </button>
-                            </div>
-                          )}
-
-                          {item.status === 'BILLING_PENDING' && (
                             <button
-                              onClick={() => router.push(`/reception/patients/${item.patientId}#billing`)}
-                              className="btn btn-primary btn-sm"
-                              style={{ background: '#EA580C', borderColor: '#EA580C', padding: '4px 10px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-                              title="Reconcile & Settle Bill"
+                              onClick={() => handleCompleteConsultation(item)}
+                              title="Complete Visit"
+                              style={{
+                                cursor: 'pointer',
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                fontWeight: 800,
+                                fontSize: 11,
+                                border: '1px solid #475569',
+                                background: '#F8FAFC',
+                                color: '#334155'
+                              }}
                             >
-                              <Wallet size={12} /> Settle Bill →
+                              Done
                             </button>
                           )}
 
-                          {item.status === 'MISSED' && (
+                          {/* Collect Fee if pending */}
+                          {item.billingStatus === 'PENDING' && (
                             <button
-                              onClick={() => handleCallPatient(item)}
-                              className="btn btn-warning btn-sm"
-                              title="Recall Patient"
+                              onClick={() => setPayingEntry(item)}
+                              title="Collect Consultation Fee"
+                              style={{
+                                cursor: 'pointer',
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                fontWeight: 800,
+                                fontSize: 11,
+                                border: '1px solid #EA580C',
+                                background: '#FFF7ED',
+                                color: '#EA580C'
+                              }}
                             >
-                              <RotateCcw size={13} /> Recall
-                            </button>
-                          )}
-
-                          {item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && (
-                            <button
-                              onClick={() => setCancellingEntry(item)}
-                              className="btn btn-ghost btn-sm"
-                              style={{ padding: '4px 8px', color: 'var(--danger)' }}
-                              title="Cancel Entry"
-                            >
-                              <X size={13} />
+                              Pay
                             </button>
                           )}
                         </div>
@@ -540,7 +1220,6 @@ export default function OPDQueuePage() {
           doctorName={payingEntry.doctorName}
           fee={500}
           onSuccess={() => {
-            // Update queue item billing status
             useQueueStore.setState(s => ({
               queue: s.queue.map(q => q.id === payingEntry.id ? { ...q, billingStatus: 'PAID' } : q)
             }));

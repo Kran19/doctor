@@ -261,7 +261,7 @@ export default function AdminPatientsPage() {
     const patientRecalls = followUpTasks.filter(t =>
       t.patientId === pid ||
       t.mrdNumber === mrd ||
-      caseIds.has(t.caseId) ||
+      Boolean(t.caseId && caseIds.has(t.caseId)) ||
       t.patientName.toLowerCase() === fullName
     );
 

@@ -1,16 +1,18 @@
 'use client';
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   SquareCheckBig, User, Search, Stethoscope, Clock, Calendar,
   CreditCard, Activity, CheckCircle2, AlertCircle, Heart,
   Printer, ArrowRight, ShieldAlert, Sparkles, Tag, X, QrCode,
-  Users, UserPlus, RotateCcw, Check, ChevronRight, FileText
+  Users, UserPlus, RotateCcw, Check, ChevronRight, FileText, Lock,
+  MapPin, Phone
 } from 'lucide-react';
 import {
-  usePatientStore, useQueueStore, useBillingStore, useUIStore, useAdminStore, useAppointmentStore, PATIENTS,
+  usePatientStore, useQueueStore, useBillingStore, useUIStore, useAdminStore,
+  useAppointmentStore, useDoctorStore, PATIENTS,
   type Patient, type Doctor, type VisitType, type BillingStatus, type QueueEntry, type PaymentMode
 } from '@/store';
 import { checkIn, generateClientId, type Tender } from '@/store/workflow';
@@ -23,7 +25,8 @@ function CheckInContent() {
   const preselectedAppointmentId = searchParams.get('appointmentId');
 
   const { patients, getPatientById } = usePatientStore();
-  const { queue, doctors } = useQueueStore();
+  const { queue } = useQueueStore();
+  const { doctors } = useDoctorStore();
   const { addBill } = useBillingStore();
   const { addNotification } = useUIStore();
   const { settings } = useAdminStore();
@@ -31,18 +34,66 @@ function CheckInContent() {
 
   const lockRef = useRef(false);
 
-  // Selected Patient State with reliable initial patient fallback
+  // Search input state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hasSearched, setHasSearched] = useState(false);
+
+  // Selected Patient State: STRICTLY NULL initially unless explicit patientId in URL query
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(() => {
     if (preselectedPatientId) {
       return getPatientById(preselectedPatientId) || patients.find(p => p.id === preselectedPatientId) || null;
     }
-    return patients[0] || PATIENTS[0] || null;
+    return null;
   });
 
+  // Only preselect patient if navigated with a specific patientId
+  useEffect(() => {
+    if (preselectedPatientId) {
+      const p = getPatientById(preselectedPatientId) || patients.find(x => x.id === preselectedPatientId);
+      if (p) setSelectedPatient(p);
+    }
+  }, [preselectedPatientId, patients, getPatientById]);
+
+  // Filtered patients for search or full list for all recent patients
+  const displayPatients = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) {
+      // Show newest/most recent registered patients first
+      return [...patients].reverse();
+    }
+    const cleanDigits = q.replace(/\D/g, '');
+    return patients.filter(p => {
+      const fullName = `${p.firstName} ${p.lastName}`.toLowerCase();
+      const mrd = (p.mrdNumber || '').toLowerCase();
+      const mob = (p.mobile || '').replace(/\D/g, '');
+      const altMob = (p.alternateMobile || '').replace(/\D/g, '');
+
+      return fullName.includes(q) ||
+        mrd.includes(q) ||
+        (cleanDigits.length >= 2 && (mob.includes(cleanDigits) || altMob.includes(cleanDigits)));
+    });
+  }, [patients, searchQuery]);
+
   // Check-In Form Fields
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || 'doc-1');
-  const [visitType] = useState<VisitType>('Consultation');
+  const defaultDoctor = doctors.find(d => d.id === 'doc-arvind') || doctors[0];
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(defaultDoctor?.id || 'doc-arvind');
+  const [visitPurpose, setVisitPurpose] = useState('CONSULTATION');
+  const [complaintRemarks, setComplaintRemarks] = useState('');
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<string>(preselectedAppointmentId || '');
+
+  // Sorted Doctors to place Dr. Arvind Shah, Dr. Test User, Dr. Sneha Mehta first (matches user screenshot)
+  const displayedDoctors = useMemo(() => {
+    const preferredIds = ['doc-arvind', 'doc-test', 'doc-sneha'];
+    return [...doctors].sort((a, b) => {
+      const aIdx = preferredIds.indexOf(a.id);
+      const bIdx = preferredIds.indexOf(b.id);
+      if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+      if (aIdx !== -1) return -1;
+      if (bIdx !== -1) return 1;
+      return 0;
+    });
+  }, [doctors]);
 
   // Date & Time Selection State
   const [checkInDate, setCheckInDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
@@ -52,6 +103,16 @@ function CheckInContent() {
     const minutes = String(now.getMinutes()).padStart(2, '0');
     return `${hours}:${minutes}`;
   });
+
+  const availableSlots = useMemo(() => {
+    try {
+      const getSlots = useAppointmentStore.getState().getAvailableSlots;
+      if (typeof getSlots === 'function') {
+        return getSlots(selectedDoctorId, checkInDate);
+      }
+    } catch {}
+    return [];
+  }, [selectedDoctorId, checkInDate]);
 
   const format12HourTime = (time24: string) => {
     if (!time24) return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
@@ -64,44 +125,49 @@ function CheckInContent() {
     return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
   };
 
+  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) || doctors[0];
+
   // Billing Options
-  const [feeAmount, setFeeAmount] = useState<number>(500);
+  const [feeAmount, setFeeAmount] = useState<number>(selectedDoctor?.consultationFee || 500);
   const [billingChoice, setBillingChoice] = useState<'PAY_NOW' | 'PAY_LATER' | 'FOC'>('PAY_NOW');
   const [focReason, setFocReason] = useState('Doctor Courtesy');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentProvider, setPaymentProvider] = useState('');
 
-  // Whichever patient was registered is automatically selected for check-in
+  // Synchronize fee amount when doctor selection changes
   useEffect(() => {
-    if (preselectedPatientId) {
-      const p = getPatientById(preselectedPatientId) || patients.find(x => x.id === preselectedPatientId);
-      if (p) setSelectedPatient(p);
-    } else {
-      const latest = patients[0] || PATIENTS[0];
-      if (latest) setSelectedPatient(latest);
+    if (selectedDoctor && selectedDoctor.consultationFee) {
+      setFeeAmount(selectedDoctor.consultationFee);
     }
-  }, [preselectedPatientId, patients, getPatientById]);
-
-  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) || doctors[0];
+  }, [selectedDoctorId, selectedDoctor]);
 
   // Doctor waiting count
   const doctorWaitingCount = queue.filter(
-    q => q.doctorId === selectedDoctor.id && (q.status === 'WAITING' || q.status === 'CALLING')
+    q => q.doctorId === selectedDoctor?.id && (q.status === 'WAITING' || q.status === 'CALLING')
   ).length;
+
+  const todayFormatted = new Date().toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setHasSearched(true);
+  };
 
   const handleGenerateToken = () => {
     if (!selectedPatient) {
-      alert('Please select a patient.');
+      alert('Please select or identify a patient first.');
       return;
     }
-    // Direct open file without any payment slip or modal
     executeCheckIn();
   };
 
   const executeCheckIn = () => {
-    const effectivePatient = selectedPatient || patients[0] || PATIENTS[0];
-    if (!effectivePatient) {
+    if (!selectedPatient) {
       alert('Please select a patient.');
       return;
     }
@@ -109,7 +175,6 @@ function CheckInContent() {
     lockRef.current = true;
 
     try {
-      // Generate Encounter Case ID with 'C' prefix for clinical consistency
       const tokenIndex = queue.length + 1;
       const tokenCode = `C${String(tokenIndex).padStart(3, '0')}`;
       const dateFormatted = (checkInDate || new Date().toISOString().slice(0, 10)).replaceAll('-', '');
@@ -127,22 +192,32 @@ function CheckInContent() {
         provider: paymentProvider || (paymentMode === 'UPI' ? 'BHIM-UPI' : paymentMode === 'CARD' ? 'HDFC-POS' : 'Cash Counter')
       }] : [];
 
+      const mappedVisitType: VisitType = 
+        visitPurpose === 'FOLLOW-UP' ? 'Follow-Up' :
+        visitPurpose === 'PROCEDURE' ? 'Procedure' :
+        visitPurpose === 'EMERGENCY' ? 'Emergency' :
+        visitPurpose === 'MR Visit' ? 'MR Visit' : 'Consultation';
+
       const newEntry: Omit<QueueEntry, 'id'> = {
         caseNumber,
         tokenDisplay: tokenCode,
-        patientId: effectivePatient.id,
-        patientName: `${effectivePatient.firstName} ${effectivePatient.lastName}`,
+        patientId: selectedPatient.id,
+        patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
         doctorId: selectedDoctor.id,
         doctorName: selectedDoctor.name,
-        visitType,
+        visitType: mappedVisitType,
         appointmentTime: checkInTime,
         checkInTime,
-        age: effectivePatient.age,
-        gender: effectivePatient.gender,
-        city: effectivePatient.city || 'Surat',
+        age: selectedPatient.age,
+        gender: selectedPatient.gender,
+        city: selectedPatient.city || 'Surat',
         billingStatus: finalBilling,
         status: 'WAITING',
         stage: 'NURSING',
+        bookingChannel: selectedAppointmentId ? 'ONLINE' : 'WALK_IN',
+        arrivalStatus: 'ARRIVED',
+        consultationStatus: 'NOT_STARTED',
+        overallVisitStatus: 'ACTIVE',
         vitalsRecorded: false,
         complaintsRecorded: false,
         isFoc: billingChoice === 'FOC',
@@ -151,7 +226,6 @@ function CheckInContent() {
 
       const freshRequestId = generateClientId();
 
-      // Atomic checkIn handles addToQueue, generateBill, and payment recording
       atomic(() => {
         checkIn(newEntry, tenders, freshRequestId);
         if (selectedAppointmentId) {
@@ -161,11 +235,10 @@ function CheckInContent() {
 
       addNotification({
         type: 'success',
-        message: `Checked in: ${effectivePatient.firstName} ${effectivePatient.lastName} → Token ${tokenCode} (${selectedDoctor.name}). Opening patient file...`
+        message: `Checked in: ${selectedPatient.firstName} ${selectedPatient.lastName} → Token ${tokenCode} (${selectedDoctor.name}). Opening patient file...`
       });
 
-      // Direct open patient file and auto-scroll to vitals section - NO payment slip
-      router.push(`/reception/patients/${effectivePatient.id}#vitals`);
+      router.push(`/reception/patients/${selectedPatient.id}#vitals`);
     } catch (err: any) {
       console.error('CHECKIN_ERROR_DETAILS:', err?.message, err?.stack || err);
       alert(err instanceof Error ? err.message : 'Check-in failed.');
@@ -175,310 +248,1029 @@ function CheckInContent() {
   };
 
   return (
-    <div className="page-container" style={{ maxWidth: 1400, margin: '0 auto', paddingBottom: 60 }}>
-      {/* Main Header */}
-      <div className="page-header" style={{ marginBottom: 20 }}>
-        <div>
-          <h1 className="page-title" style={{ fontSize: 24, fontWeight: 800 }}>
-            Walk-In Management & Check-In Counter
-          </h1>
+    <div className="checkin-container">
+      <style>{`
+        .checkin-container {
+          max-width: 1360px;
+          margin: 0 auto;
+          padding: 24px 28px 60px;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .checkin-topbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 14px;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        .checkin-header-wrap {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 14px;
+          margin-bottom: 22px;
+        }
+        .checkin-search-bar {
+          display: flex;
+          gap: 12px;
+          align-items: center;
+          width: 100%;
+          max-width: 1040px;
+        }
+        .checkin-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr);
+          gap: 24px;
+          align-items: start;
+          width: 100%;
+          max-width: 1040px;
+        }
+        .checkin-patient-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 16px 20px;
+          border-bottom: 1px solid var(--border);
+          cursor: pointer;
+          transition: background 0.15s ease;
+          background-color: var(--bg-card);
+          gap: 16px;
+        }
+        .checkin-patient-row:hover {
+          background-color: var(--bg-hover) !important;
+        }
+        .checkin-patient-row:last-child {
+          border-bottom: none;
+        }
+        .checkin-patient-actions {
+          flex-shrink: 0;
+        }
+        .checkin-doctor-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 12px;
+        }
+        .checkin-datetime-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px;
+        }
+        .checkin-payment-choices {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 10px;
+        }
+
+        @media (max-width: 1024px) {
+          .checkin-grid,
+          .checkin-exact-grid {
+            grid-template-columns: 1fr !important;
+            gap: 20px !important;
+          }
+        }
+
+        @media (max-width: 768px) {
+          .checkin-container {
+            padding: 16px 14px 60px !important;
+          }
+          .checkin-patient-row {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 14px !important;
+            padding: 14px 16px !important;
+          }
+          .checkin-patient-actions button {
+            width: 100% !important;
+            justify-content: center !important;
+          }
+          .checkin-datetime-grid {
+            grid-template-columns: 1fr !important;
+            gap: 12px !important;
+          }
+          .checkin-banner {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 14px !important;
+          }
+          .checkin-banner button {
+            width: 100% !important;
+            justify-content: center !important;
+          }
+        }
+
+        @media (max-width: 540px) {
+          .checkin-search-bar {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 10px !important;
+          }
+          .checkin-search-bar button[type="submit"] {
+            width: 100% !important;
+            height: 46px !important;
+          }
+          .checkin-doctor-grid {
+            grid-template-columns: 1fr !important;
+          }
+          .checkin-payment-choices {
+            grid-template-columns: 1fr !important;
+            gap: 8px !important;
+          }
+        }
+      `}</style>
+
+      {/* ======================================================== */}
+      {/* 1. TOP BREADCRUMB & STATUS (MedFlow Theme Standard)      */}
+      {/* ======================================================== */}
+      <div className="checkin-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: 'var(--primary)', letterSpacing: '0.05em' }}>
+          <span style={{ padding: '3px 8px', background: 'var(--primary-light)', borderRadius: 6 }}>RECEPTION</span>
+          <span style={{ color: 'var(--text-disabled)' }}>/</span>
+          <span style={{ color: 'var(--text-muted)' }}>WALK-IN CHECK-IN</span>
         </div>
-        <Link href="/reception/register">
-          <button className="btn btn-outline" style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, background: '#FFF' }}>
-            <UserPlus size={16} /> + Register New Patient
-          </button>
-        </Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }} />
+          Live OPD Queue Active • {doctorWaitingCount} Waiting for {selectedDoctor?.name || 'Doctor'}
+        </div>
       </div>
 
-      {/* Main 2-Column Responsive Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(360px, 1fr)', gap: 24, alignItems: 'start' }}>
-        {/* Left Column: Patient & Doctor Setup + Vitals */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Patient Selector Card */}
-          <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
-            <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-              <span className="card-title" style={{ fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
-                  <User size={17} />
+      {/* ======================================================== */}
+      {/* 2. MAIN HEADER                                           */}
+      {/* ======================================================== */}
+      <div className="checkin-header-wrap">
+        <div>
+          <h1 style={{ fontSize: 'clamp(22px, 2.5vw, 26px)', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em', margin: '0 0 4px 0', fontFamily: 'Outfit, sans-serif' }}>
+            Walk-In Management
+          </h1>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
+            Manage arriving patients, search medical records, and direct counter OPD check-in
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Link href="/reception/register?returnTo=/reception/checkin">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ fontWeight: 700, borderRadius: 'var(--radius-sm)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <UserPlus size={14} /> + New Patient Registration
+            </button>
+          </Link>
+          <Link href="/reception/queue">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontWeight: 700, borderRadius: 'var(--radius-sm)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Users size={14} /> Live Queue
+            </button>
+          </Link>
+        </div>
+      </div>
+
+      {/* ======================================================== */}
+      {/* 3. SEARCH BAR (Matches Screenshot UI + Theme Responsive) */}
+      {/* ======================================================== */}
+      <form onSubmit={handleSearchSubmit} className="checkin-search-bar">
+        <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', minWidth: 220 }}>
+          <Search size={18} style={{ position: 'absolute', left: 16, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+          <input
+            type="text"
+            placeholder="Search arriving patient by Name, Mobile Number, or MRD..."
+            value={searchQuery}
+            onChange={e => {
+              setSearchQuery(e.target.value);
+              setHasSearched(true);
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                setHasSearched(true);
+              }
+            }}
+            style={{
+              width: '100%',
+              height: 48,
+              paddingLeft: 44,
+              paddingRight: searchQuery ? 40 : 18,
+              fontSize: 14,
+              borderRadius: 'var(--radius-md)',
+              border: '1.5px solid var(--border)',
+              background: 'var(--bg-card)',
+              boxShadow: 'var(--shadow-xs)',
+              outline: 'none',
+              color: 'var(--text-primary)',
+              transition: 'var(--transition)'
+            }}
+            onFocus={e => {
+              e.target.style.borderColor = 'var(--primary)';
+              e.target.style.boxShadow = '0 0 0 3px var(--primary-glow)';
+            }}
+            onBlur={e => {
+              e.target.style.borderColor = 'var(--border)';
+              e.target.style.boxShadow = 'var(--shadow-xs)';
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setHasSearched(false);
+              }}
+              style={{
+                position: 'absolute',
+                right: 12,
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 4
+              }}
+              title="Clear search"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          style={{
+            height: 48,
+            padding: '0 28px',
+            background: '#0B132B', // Dark navy/slate from user screenshot
+            color: '#FFFFFF',
+            fontWeight: 700,
+            fontSize: 14,
+            borderRadius: 'var(--radius-md)',
+            border: 'none',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            transition: 'var(--transition)',
+            flexShrink: 0
+          }}
+          onMouseEnter={e => (e.currentTarget.style.background = '#1E293B')}
+          onMouseLeave={e => (e.currentTarget.style.background = '#0B132B')}
+        >
+          <Search size={16} /> Search
+        </button>
+      </form>
+
+      {/* ======================================================== */}
+      {/* 4. RECENT PATIENTS LIST & SEARCH RESULTS                  */}
+      {/* ======================================================== */}
+      {!selectedPatient && (
+        <div style={{ marginTop: 24, width: '100%', maxWidth: 1040 }}>
+          {displayPatients.length > 0 ? (
+            <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', overflow: 'hidden' }}>
+              {/* List Header */}
+              <div style={{
+                padding: '14px 20px',
+                background: 'var(--bg-muted)',
+                borderBottom: '1px solid var(--border)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Users size={18} style={{ color: 'var(--primary)' }} />
+                  <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'Outfit, sans-serif' }}>
+                    {searchQuery.trim() ? 'Matching Patients' : 'All Recent Patients'}
+                  </span>
+                  <span className="badge badge-primary" style={{ fontSize: 11, fontWeight: 700 }}>
+                    {displayPatients.length} {displayPatients.length === 1 ? 'Patient' : 'Patients'}
+                  </span>
                 </div>
-                1. Patient Identification & Selection
-              </span>
-              <Link href="/reception/register">
-                <button className="btn btn-ghost btn-sm" style={{ fontWeight: 700, color: 'var(--primary)' }}>
-                  + Register New
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {searchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setHasSearched(false);
+                      }}
+                      className="btn btn-ghost btn-sm"
+                      style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px' }}
+                    >
+                      Clear Filter
+                    </button>
+                  )}
+                  <Link href="/reception/register?returnTo=/reception/checkin">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{
+                        padding: '6px 14px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      <UserPlus size={13} /> + Register New Patient
+                    </button>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Patient Rows */}
+              <div>
+                {displayPatients.map((p) => (
+                  <div
+                    key={p.id}
+                    onClick={() => {
+                      setSelectedPatient(p);
+                      setSearchQuery('');
+                      setHasSearched(false);
+                    }}
+                    className="checkin-patient-row"
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, flex: 1 }}>
+                      <div style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: '50%',
+                        background: p.gender === 'F' ? 'linear-gradient(135deg, #EC4899, #F43F5E)' : 'linear-gradient(135deg, #6366F1, #3B82F6)',
+                        color: '#FFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 800,
+                        fontSize: 14,
+                        flexShrink: 0
+                      }}>
+                        {p.firstName?.[0] || 'P'}{p.lastName?.[0] || ''}
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary)' }}>
+                            {p.firstName} {p.middleName ? `${p.middleName} ` : ''}{p.lastName}
+                          </span>
+                          <span style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: 'var(--primary)',
+                            background: 'var(--primary-light)',
+                            padding: '2px 8px',
+                            borderRadius: 'var(--radius-sm)'
+                          }}>
+                            {p.mrdNumber}
+                          </span>
+                          {p.category && p.category !== 'Regular' && (
+                            <span className="badge badge-warning" style={{ fontSize: 10, fontWeight: 800, padding: '2px 6px' }}>
+                              {p.category}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span>{p.age} Yrs • {p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : 'Other'}</span>
+                          <span>•</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Phone size={12} style={{ color: 'var(--text-disabled)' }} />
+                            <strong style={{ color: 'var(--text-primary)' }}>{p.mobile}</strong>
+                          </span>
+                          {p.city && (
+                            <>
+                              <span>•</span>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <MapPin size={12} style={{ color: 'var(--text-disabled)' }} />
+                                {p.city}
+                              </span>
+                            </>
+                          )}
+                          {p.lastVisit && (
+                            <>
+                              <span>•</span>
+                              <span style={{ color: 'var(--text-disabled)' }}>Last: {p.lastVisit}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="checkin-patient-actions">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedPatient(p);
+                          setSearchQuery('');
+                          setHasSearched(false);
+                        }}
+                        style={{
+                          padding: '8px 18px',
+                          background: '#0B132B',
+                          color: '#FFF',
+                          fontWeight: 700,
+                          fontSize: 13,
+                          borderRadius: 'var(--radius-sm)',
+                          border: 'none',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          transition: 'var(--transition)'
+                        }}
+                        onMouseEnter={e => (e.currentTarget.style.background = '#1E293B')}
+                        onMouseLeave={e => (e.currentTarget.style.background = '#0B132B')}
+                      >
+                        Select & Check-In <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div style={{
+              padding: '36px 20px',
+              background: 'var(--bg-card)',
+              borderRadius: 'var(--radius-lg)',
+              border: '1.5px dashed var(--border)',
+              textAlign: 'center'
+            }}>
+              <div style={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                background: 'var(--bg-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--text-muted)',
+                marginBottom: 12
+              }}>
+                <Search size={22} />
+              </div>
+              <p style={{ margin: '0 0 6px 0', fontSize: 15, color: 'var(--text-primary)', fontWeight: 800 }}>
+                No patient found matching "{searchQuery}"
+              </p>
+              <p style={{ margin: '0 0 18px 0', fontSize: 13, color: 'var(--text-muted)', maxWidth: 440, marginLeft: 'auto', marginRight: 'auto' }}>
+                First-time visitor? Register the patient now to generate their digital MRD record and proceed with walk-in check-in.
+              </p>
+              <Link href="/reception/register?returnTo=/reception/checkin">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{
+                    padding: '10px 24px',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    borderRadius: 'var(--radius-md)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  <UserPlus size={16} /> + Register New Patient
                 </button>
               </Link>
             </div>
+          )}
+        </div>
+      )}
 
-            <div className="card-body" style={{ padding: 20 }}>
-              {/* Selected Patient Banner */}
-              {selectedPatient ? (
+      {/* ======================================================== */}
+      {/* 5. ONCE PATIENT IS SELECTED: USER'S EXACT 2-CARD UI       */}
+      {/* ======================================================== */}
+      {selectedPatient && (
+        <div style={{ marginTop: 24, animation: 'fadeIn 0.25s ease-in-out', width: '100%', maxWidth: 1160 }}>
+          
+          <div className="checkin-exact-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.38fr)', gap: 20, alignItems: 'stretch' }}>
+            
+            {/* ---------------------------------------------------- */}
+            {/* LEFT CARD: Appointment Details                       */}
+            {/* ---------------------------------------------------- */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 14,
+              border: '1px solid #E2E8F0',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+              padding: '22px 24px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16
+            }}>
+              {/* Header */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', margin: 0, fontFamily: 'Outfit, sans-serif' }}>
+                  Appointment Details
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: '#2563EB',
+                    background: '#EFF6FF',
+                    padding: '3px 12px',
+                    borderRadius: 20
+                  }}>
+                    Patient Found
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPatient(null);
+                      setSearchQuery('');
+                      setHasSearched(false);
+                    }}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#64748B',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textDecoration: 'underline'
+                    }}
+                  >
+                    Change
+                  </button>
+                </div>
+              </div>
+
+              {/* Patient Info Block */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                 <div style={{
-                  padding: 16,
-                  background: 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(6,182,212,0.05))',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1.5px solid rgba(99,102,241,0.25)',
+                  width: 44,
+                  height: 44,
+                  borderRadius: '50%',
+                  background: '#F1F5F9',
+                  color: '#475569',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12
+                  justifyContent: 'center',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  textTransform: 'lowercase',
+                  flexShrink: 0
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div className="avatar avatar-md" style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: '50%',
-                      background: selectedPatient.gender === 'F' ? 'linear-gradient(135deg, #EC4899, #F43F5E)' : 'linear-gradient(135deg, #6366F1, #3B82F6)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#FFF',
-                      fontWeight: 800,
-                      fontSize: 16
+                  {selectedPatient.firstName[0]?.toLowerCase()}{selectedPatient.lastName ? selectedPatient.lastName[0]?.toLowerCase() : ''}
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+                      {selectedPatient.firstName} {selectedPatient.lastName}
+                    </span>
+                    <span style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#64748B',
+                      background: '#F1F5F9',
+                      padding: '2px 8px',
+                      borderRadius: 6
                     }}>
-                      {selectedPatient.firstName[0]}{selectedPatient.lastName[0]}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 900, fontSize: 16, color: 'var(--text-primary)' }}>
-                        {selectedPatient.firstName} {selectedPatient.lastName}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 800, color: 'var(--primary)' }}>MRD: {selectedPatient.mrdNumber}</span>
-                        <span>•</span>
-                        <span>{selectedPatient.age} Yrs ({selectedPatient.gender === 'M' ? 'Male' : selectedPatient.gender === 'F' ? 'Female' : 'Other'})</span>
-                        <span>•</span>
-                        <span>Mob: {selectedPatient.mobile}</span>
-                        <span>•</span>
-                        <span>City: {selectedPatient.city || 'Surat'}</span>
-                      </div>
-                    </div>
+                      {selectedPatient.age}{selectedPatient.gender}
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {selectedPatient.tags && selectedPatient.tags.length > 0 ? (
-                      selectedPatient.tags.map(t => (
-                        <span key={t} className="badge badge-warning" style={{ fontSize: 11, fontWeight: 700 }}>{t}</span>
-                      ))
-                    ) : (
-                      <span className="badge badge-muted" style={{ fontSize: 11 }}>General OPD</span>
-                    )}
+                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                    MRD: {selectedPatient.mrdNumber}
                   </div>
                 </div>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '24px 16px', background: '#F8FAFC', borderRadius: 'var(--radius-md)', color: 'var(--text-muted)', border: '1px dashed var(--border)' }}>
-                  No patient selected. Type in the search box above or click + Register New.
-                </div>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {/* Consulting Doctor & Schedule Assignment */}
-          <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
-            <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-              <span className="card-title" style={{ fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
-                  <Stethoscope size={17} />
+              {/* Dual Status Boxes (CASE ID Pending & WALK-IN Select Doctor) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr', gap: 12 }}>
+                {/* Case ID Box */}
+                <div style={{
+                  background: '#F8FAFC',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 10,
+                  padding: '12px 14px'
+                }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', letterSpacing: '0.05em' }}>
+                    CASE ID
+                  </div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
+                    Pending
+                  </div>
                 </div>
-                2. Consulting Doctor & Appointment Schedule (Date & Time)
-              </span>
+
+                {/* Walk-In Box */}
+                <div style={{
+                  background: '#FFFBEB',
+                  border: '1px solid #FEF3C7',
+                  borderRadius: 10,
+                  padding: '12px 14px'
+                }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#D97706', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span>👆</span> WALK-IN
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#D97706', marginTop: 2 }}>
+                    Select Doctor & Slot →
+                  </div>
+                </div>
+              </div>
+
+              {/* Category & Billing line */}
+              <div style={{ fontSize: 12, color: '#64748B', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span>Category:</span>
+                <span style={{ background: '#FFFBEB', color: '#D97706', padding: '1px 6px', borderRadius: 4, fontWeight: 600, fontSize: 11 }}>
+                  {selectedPatient.category || 'N/A'}
+                </span>
+                <span>•</span>
+                <span>Billing:</span>
+                <span style={{ background: '#FFFBEB', color: '#D97706', padding: '1px 6px', borderRadius: 4, fontWeight: 600, fontSize: 11 }}>
+                  {billingChoice === 'PAY_NOW' ? `₹${feeAmount}` : billingChoice === 'FOC' ? 'FOC' : 'N/A'}
+                </span>
+              </div>
+
+              {/* Purpose of Visit & Complaint / Remarks inputs */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                    Purpose of Visit *
+                  </label>
+                  <select
+                    value={visitPurpose}
+                    onChange={e => setVisitPurpose(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: 42,
+                      padding: '0 12px',
+                      borderRadius: 8,
+                      border: '1px solid #E2E8F0',
+                      background: '#FFFFFF',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#0F172A',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="CONSULTATION">CONSULTATION</option>
+                    <option value="FOLLOW-UP">FOLLOW-UP</option>
+                    <option value="PROCEDURE">PROCEDURE</option>
+                    <option value="EMERGENCY">EMERGENCY</option>
+                    <option value="ROUTINE CHECKUP">ROUTINE CHECKUP</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                    Complaint / Remarks
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Brief details..."
+                    value={complaintRemarks}
+                    onChange={e => setComplaintRemarks(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: 42,
+                      padding: '0 12px',
+                      borderRadius: 8,
+                      border: '1px solid #E2E8F0',
+                      background: '#FFFFFF',
+                      fontSize: 13,
+                      color: '#0F172A',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="card-body" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div className="form-group">
-                <label className="form-label required" style={{ fontWeight: 700, marginBottom: 10 }}>Select Doctor</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-                  {doctors.map(doc => {
+            {/* ---------------------------------------------------- */}
+            {/* RIGHT CARD: Walk-In Clinical Details                 */}
+            {/* ---------------------------------------------------- */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 14,
+              border: '1px solid #E2E8F0',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+              padding: '22px 24px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16
+            }}>
+              {/* Header */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Stethoscope size={18} style={{ color: '#475569' }} />
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', margin: 0, fontFamily: 'Outfit, sans-serif' }}>
+                  Walk-In Clinical Details
+                </h3>
+              </div>
+
+              {/* Select Doctor Section */}
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', letterSpacing: '0.05em', marginBottom: 10 }}>
+                  SELECT DOCTOR *
+                </div>
+
+                {/* Horizontal Doctor Cards (matching user screenshot) */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                  {displayedDoctors.slice(0, 3).map(doc => {
                     const isSelected = selectedDoctorId === doc.id;
-                    const count = queue.filter(q => q.doctorId === doc.id && (q.status === 'WAITING' || q.status === 'CALLING')).length;
                     return (
                       <div
                         key={doc.id}
-                        onClick={() => setSelectedDoctorId(doc.id)}
+                        onClick={() => {
+                          setSelectedDoctorId(doc.id);
+                          setFeeAmount(doc.consultationFee || 500);
+                        }}
                         style={{
                           padding: '12px 14px',
-                          borderRadius: 'var(--radius-md)',
+                          borderRadius: 10,
                           cursor: 'pointer',
-                          border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
-                          background: isSelected ? 'var(--primary-light)' : '#FFFFFF',
+                          border: isSelected ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                          background: isSelected ? '#FFF7ED' : '#FFFFFF',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 12,
-                          transition: 'var(--transition)',
-                          boxShadow: isSelected ? '0 4px 12px rgba(99,102,241,0.15)' : 'none'
+                          gap: 10,
+                          transition: 'all 0.15s ease'
                         }}
                       >
-                        <div className="avatar avatar-md" style={{
-                          width: 40,
-                          height: 40,
+                        <div style={{
+                          width: 32,
+                          height: 32,
                           borderRadius: '50%',
-                          background: doc.avatarColor || 'linear-gradient(135deg, #036d92, #0284c7)',
+                          background: isSelected ? '#EA580C' : '#F1F5F9',
+                          color: isSelected ? '#FFFFFF' : '#64748B',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          color: '#FFF',
                           fontWeight: 800,
-                          fontSize: 13,
+                          fontSize: 12,
                           flexShrink: 0
                         }}>
-                          {doc.initials}
+                          D
                         </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 800, fontSize: 13, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {doc.name}
                           </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                            {doc.specialization} • {doc.room}
+                          <div style={{ fontSize: 11, color: '#64748B', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {doc.specialization}
                           </div>
                         </div>
-                        <span className={`badge ${count > 2 ? 'badge-warning' : 'badge-muted'}`} style={{ fontSize: 11, fontWeight: 700 }}>
-                          {count} in queue
-                        </span>
                       </div>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Date & Time Selection */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-                <div className="form-group">
-                  <label className="form-label required" style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Calendar size={15} color="var(--primary)" /> Date Selection
-                  </label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    style={{ fontWeight: 700, padding: '10px 14px', background: '#FFFFFF' }}
-                    value={checkInDate}
-                    onChange={e => setCheckInDate(e.target.value)}
-                  />
+              {/* Available Time Slots Section */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', letterSpacing: '0.05em' }}>
+                    AVAILABLE TIME SLOTS *
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#EA580C' }}>
+                    {availableSlots.length} SLOTS
+                  </span>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label required" style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Clock size={15} color="var(--primary)" /> Time Selection
-                  </label>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <input
-                      type="time"
-                      className="form-input"
-                      style={{ fontWeight: 700, padding: '10px 14px', background: '#FFFFFF', flex: 1 }}
-                      value={selectedTimeSlot}
-                      onChange={e => setSelectedTimeSlot(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      style={{ fontWeight: 700, height: 42, whiteSpace: 'nowrap' }}
-                      onClick={() => {
-                        const now = new Date();
-                        const hours = String(now.getHours()).padStart(2, '0');
-                        const minutes = String(now.getMinutes()).padStart(2, '0');
-                        setSelectedTimeSlot(`${hours}:${minutes}`);
-                        setCheckInDate(now.toISOString().slice(0, 10));
-                      }}
-                    >
-                      Now
-                    </button>
-                  </div>
+                <div style={{
+                  background: '#F8FAFC',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 10,
+                  padding: '16px',
+                  minHeight: 70,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  {availableSlots.length === 0 ? (
+                    <span style={{ fontSize: 13, color: '#64748B', fontStyle: 'italic' }}>
+                      No slots available for this doctor today.
+                    </span>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%' }}>
+                      {availableSlots.slice(0, 6).map(slot => (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSelectedTimeSlot(slot)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 6,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            border: selectedTimeSlot === slot ? '1.5px solid #EA580C' : '1px solid #CBD5E1',
+                            background: selectedTimeSlot === slot ? '#FFF7ED' : '#FFFFFF',
+                            color: selectedTimeSlot === slot ? '#EA580C' : '#334155',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {slot}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const now = new Date();
+                          const h = String(now.getHours()).padStart(2, '0');
+                          const m = String(now.getMinutes()).padStart(2, '0');
+                          setSelectedTimeSlot(`${h}:${m}`);
+                        }}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          border: '1px dashed #0284C7',
+                          background: '#F0F9FF',
+                          color: '#0284C7',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ⚡ Live ({format12HourTime(selectedTimeSlot)})
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
+
           </div>
-        </div>
 
-        {/* Right Column: Billing & Token Dispenser */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Consultation Fee & Billing Card */}
-          <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
-            <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-              <span className="card-title" style={{ fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
-                  <CreditCard size={17} />
-                </div>
-                3. Consultation Fee & Billing Settlement
-              </span>
-              <span className="badge badge-primary" style={{ fontSize: 14, fontWeight: 900, padding: '4px 12px' }}>
-                ₹{feeAmount}.00
-              </span>
+          {/* Bottom Action Button: Proceed to Payment & Check-In */}
+          <div style={{ marginTop: 22 }}>
+            <button
+              type="button"
+              onClick={() => setShowPaymentModal(true)}
+              style={{
+                background: '#EA580C', // Vibrant orange from user screenshot
+                color: '#FFFFFF',
+                fontWeight: 700,
+                fontSize: 15,
+                padding: '14px 32px',
+                borderRadius: 10,
+                border: 'none',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                boxShadow: '0 4px 14px rgba(234, 88, 12, 0.3)',
+                transition: 'background 0.2s ease'
+              }}
+              onMouseEnter={e => (e.currentTarget.style.background = '#C2410C')}
+              onMouseLeave={e => (e.currentTarget.style.background = '#EA580C')}
+            >
+              Proceed to Payment & Check-In →
+            </button>
+          </div>
+
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* 6. PAYMENT & CHECK-IN CONFIRMATION MODAL                 */}
+      {/* ======================================================== */}
+      {showPaymentModal && selectedPatient && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(15, 23, 42, 0.55)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: 16
+        }}>
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: 16,
+            maxWidth: 500,
+            width: '100%',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
+            overflow: 'hidden',
+            animation: 'fadeIn 0.2s ease'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '18px 22px',
+              borderBottom: '1px solid #E2E8F0',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              background: '#F8FAFC'
+            }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A', fontFamily: 'Outfit, sans-serif' }}>
+                  Confirm Payment & Walk-In Check-In
+                </h3>
+                <p style={{ margin: '2px 0 0 0', fontSize: 12, color: '#64748B' }}>
+                  {selectedPatient.firstName} {selectedPatient.lastName} • {selectedDoctor?.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#94A3B8' }}
+              >
+                <X size={20} />
+              </button>
             </div>
 
-            <div className="card-body" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }}>
-              {/* Payment Mode Choice */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                <div
-                  onClick={() => setBillingChoice('PAY_NOW')}
-                  style={{
-                    padding: '14px 10px',
-                    borderRadius: 'var(--radius-md)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    border: billingChoice === 'PAY_NOW' ? '2px solid var(--primary)' : '1px solid var(--border)',
-                    background: billingChoice === 'PAY_NOW' ? 'var(--primary-light)' : '#FFFFFF',
-                    transition: 'var(--transition)'
-                  }}
-                >
-                  <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--primary)' }}>Pay Now</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Advance Cash/UPI</div>
+            {/* Modal Body */}
+            <div style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Fee Banner */}
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '12px 16px',
+                background: '#FFF7ED',
+                border: '1.5px solid #FFEDD5',
+                borderRadius: 10
+              }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#EA580C', textTransform: 'uppercase' }}>
+                    Consultation Tariff
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                    {visitPurpose} • {selectedDoctor?.room || 'OPD Room'}
+                  </div>
                 </div>
-
-                <div
-                  onClick={() => setBillingChoice('PAY_LATER')}
-                  style={{
-                    padding: '14px 10px',
-                    borderRadius: 'var(--radius-md)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    border: billingChoice === 'PAY_LATER' ? '2px solid var(--warning)' : '1px solid var(--border)',
-                    background: billingChoice === 'PAY_LATER' ? 'var(--warning-light)' : '#FFFFFF',
-                    transition: 'var(--transition)'
-                  }}
-                >
-                  <div style={{ fontWeight: 800, fontSize: 13, color: '#D97706' }}>Pay Later</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Checkout Bill</div>
-                </div>
-
-                <div
-                  onClick={() => setBillingChoice('FOC')}
-                  style={{
-                    padding: '14px 10px',
-                    borderRadius: 'var(--radius-md)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    border: billingChoice === 'FOC' ? '2px solid var(--purple)' : '1px solid var(--border)',
-                    background: billingChoice === 'FOC' ? 'var(--purple-light)' : '#FFFFFF',
-                    transition: 'var(--transition)'
-                  }}
-                >
-                  <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--purple)' }}>FOC</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Doctor Courtesy</div>
+                <div style={{ fontSize: 22, fontWeight: 900, color: '#EA580C', fontFamily: 'Outfit, sans-serif' }}>
+                  ₹{feeAmount}.00
                 </div>
               </div>
 
-              {/* Checkbox for E2E persistent workflow compatibility */}
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', fontWeight: 600 }}>
-                <input
-                  type="checkbox"
-                  checked={billingChoice === 'PAY_NOW'}
-                  onChange={e => setBillingChoice(e.target.checked ? 'PAY_NOW' : 'PAY_LATER')}
-                />
-                <span>Advance collection (Pay now)</span>
-              </label>
-
-              {billingChoice === 'PAY_NOW' && (
-                <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', fontSize: 12 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Consultation Charges:</span>
-                    <span style={{ fontWeight: 800, fontSize: 14 }}>₹{feeAmount}.00</span>
+              {/* Settlement Preference */}
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
+                  Settlement Preference *
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                  <div
+                    onClick={() => setBillingChoice('PAY_NOW')}
+                    style={{
+                      padding: '12px 8px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      border: billingChoice === 'PAY_NOW' ? '2px solid #EA580C' : '1px solid #E2E8F0',
+                      background: billingChoice === 'PAY_NOW' ? '#FFF7ED' : '#FFFFFF'
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: 13, color: billingChoice === 'PAY_NOW' ? '#EA580C' : '#0F172A' }}>
+                      Pay Now
+                    </div>
+                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Counter Cash/UPI</div>
                   </div>
 
-                  <div className="form-group" style={{ marginBottom: 10 }}>
-                    <label className="form-label" style={{ fontWeight: 700, fontSize: 11 }}>Payment Mode</label>
+                  <div
+                    onClick={() => setBillingChoice('PAY_LATER')}
+                    style={{
+                      padding: '12px 8px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      border: billingChoice === 'PAY_LATER' ? '2px solid #D97706' : '1px solid #E2E8F0',
+                      background: billingChoice === 'PAY_LATER' ? '#FFFBEB' : '#FFFFFF'
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: 13, color: billingChoice === 'PAY_LATER' ? '#D97706' : '#0F172A' }}>
+                      Pay Later
+                    </div>
+                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Post-Visit Settle</div>
+                  </div>
+
+                  <div
+                    onClick={() => setBillingChoice('FOC')}
+                    style={{
+                      padding: '12px 8px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      border: billingChoice === 'FOC' ? '2px solid #8B5CF6' : '1px solid #E2E8F0',
+                      background: billingChoice === 'FOC' ? '#EDE9FE' : '#FFFFFF'
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: 13, color: billingChoice === 'FOC' ? '#8B5CF6' : '#0F172A' }}>
+                      FOC
+                    </div>
+                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Doctor Waiver</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pay Now Mode Selection */}
+              {billingChoice === 'PAY_NOW' && (
+                <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+                  <div style={{ marginBottom: 10 }}>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                      Payment Method
+                    </label>
                     <select
-                      className="form-select"
                       value={paymentMode}
                       onChange={e => setPaymentMode(e.target.value as PaymentMode)}
-                      style={{ height: 38 }}
+                      style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13, fontWeight: 600 }}
                     >
                       <option value="CASH">CASH (Physical Currency)</option>
                       <option value="UPI">UPI (QR Code / Dynamic Handshake)</option>
@@ -487,44 +1279,46 @@ function CheckInContent() {
                   </div>
 
                   {paymentMode !== 'CASH' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
-                      <div className="form-group">
-                        <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>Reference</label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>
+                          Reference / Txn ID
+                        </label>
                         <input
                           type="text"
-                          className="form-input"
-                          placeholder="Txn ID"
+                          placeholder="e.g. UPI Ref"
                           value={paymentReference}
                           onChange={e => setPaymentReference(e.target.value)}
+                          style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                         />
                       </div>
-                      <div className="form-group">
-                        <label className="form-label" style={{ fontSize: 11, fontWeight: 700 }}>Provider</label>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>
+                          Provider
+                        </label>
                         <input
                           type="text"
-                          className="form-input"
-                          placeholder="e.g. HDFC / GPay"
+                          placeholder="e.g. GPay / HDFC"
                           value={paymentProvider}
                           onChange={e => setPaymentProvider(e.target.value)}
+                          style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                         />
                       </div>
                     </div>
                   )}
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)', fontWeight: 700, marginTop: 4 }}>
-                    <span>Counter Settlement:</span>
-                    <span>Ready at Token Issue</span>
-                  </div>
                 </div>
               )}
 
+              {/* FOC Reason */}
               {billingChoice === 'FOC' && (
-                <div className="form-group">
-                  <label className="form-label required" style={{ fontWeight: 700 }}>FOC Authorization Reason</label>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                    FOC Reason
+                  </label>
                   <select
-                    className="form-select"
                     value={focReason}
                     onChange={e => setFocReason(e.target.value)}
+                    style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
                   >
                     <option value="Doctor Courtesy">Doctor Courtesy / Personal Referral</option>
                     <option value="Review within 3 days">Follow-up Review within 3 Days</option>
@@ -533,58 +1327,58 @@ function CheckInContent() {
                   </select>
                 </div>
               )}
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
-                <button
-                  type="button"
-                  onClick={handleGenerateToken}
-                  className="btn btn-success btn-lg"
-                  style={{
-                    flex: 1,
-                    justifyContent: 'center',
-                    padding: '14px 20px',
-                    fontSize: 15,
-                    fontWeight: 800,
-                    boxShadow: '0 4px 16px rgba(16, 185, 129, 0.3)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8
-                  }}
-                >
-                  <SquareCheckBig size={18} /> Generate Token & Check-In
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Doctor Live Queue Status Card */}
-          <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
-            <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
-              <span className="card-title" style={{ fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Clock size={16} color="var(--primary)" />
-                {selectedDoctor.name}'s Live Queue
-              </span>
-              <span className="badge badge-muted" style={{ fontWeight: 700 }}>{selectedDoctor.room}</span>
             </div>
 
-            <div className="card-body" style={{ padding: '16px 18px', fontSize: 13 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Patients currently waiting:</span>
-                <span style={{ fontWeight: 800, color: 'var(--text-primary)' }}>{doctorWaitingCount} patients</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Estimated waiting period:</span>
-                <span style={{ fontWeight: 800, color: 'var(--primary)' }}>~{doctorWaitingCount * 12} mins</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Consultation Pace:</span>
-                <span style={{ fontWeight: 700, color: 'var(--success)' }}>On Schedule (10-12m)</span>
-              </div>
+            {/* Modal Footer */}
+            <div style={{
+              padding: '16px 22px',
+              background: '#F8FAFC',
+              borderTop: '1px solid #E2E8F0',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 12
+            }}>
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                style={{
+                  padding: '9px 18px',
+                  background: '#FFFFFF',
+                  color: '#475569',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: 8,
+                  fontWeight: 600,
+                  fontSize: 13,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeCheckIn}
+                style={{
+                  padding: '10px 22px',
+                  background: '#EA580C',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 8,
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  boxShadow: '0 2px 8px rgba(234, 88, 12, 0.3)'
+                }}
+              >
+                <SquareCheckBig size={16} /> Confirm Check-In & Issue Token →
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
+
     </div>
   );
 }
@@ -592,10 +1386,8 @@ function CheckInContent() {
 export default function CheckInPage() {
   return (
     <Suspense fallback={
-      <div className="page-container" style={{ padding: 40, textAlign: 'center' }}>
-        <div className="card" style={{ padding: 30, display: 'inline-block' }}>
-          <div style={{ fontWeight: 700, color: 'var(--primary)' }}>Loading Walk-In Management...</div>
-        </div>
+      <div style={{ padding: 40, textAlign: 'center' }}>
+        <div style={{ fontWeight: 700, color: 'var(--primary)' }}>Loading Walk-In Management...</div>
       </div>
     }>
       <CheckInContent />

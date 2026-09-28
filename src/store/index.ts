@@ -118,12 +118,12 @@ export const CURRENT_TAB_ID = isClient ? `tab_${Date.now()}_${Math.random().toSt
 
 export const safeStorage = createJSONStorage(() => (isClient ? safeLocalStorage : dummyStorage));
 
-export const notifyTabSync = (storeKey: string) => {
+export const notifyTabSync = (storeKey: string, eventData?: any) => {
   if (typeof window === 'undefined') return;
   try {
     if (typeof BroadcastChannel !== 'undefined') {
       const bc = new BroadcastChannel('doctor_medflow_sync');
-      bc.postMessage({ key: storeKey, tabId: CURRENT_TAB_ID, timestamp: Date.now() });
+      bc.postMessage({ key: storeKey, tabId: CURRENT_TAB_ID, eventData, timestamp: Date.now() });
       bc.close();
     }
   } catch {}
@@ -146,6 +146,9 @@ export interface SSEEvent {
   caseId?: string;
   token?: string;
   patientName?: string;
+  doctorId?: string;
+  doctorName?: string;
+  room?: string;
   status?: QueueStatus;
   nextStage?: string;
   lockedByRole?: string;
@@ -200,6 +203,7 @@ export interface Patient {
   middleName?: string;
   lastName: string;
   mobile: string;
+  alternateMobile?: string;
   dob?: string;
   age: number;
   ageMonths: number;
@@ -209,6 +213,7 @@ export interface Patient {
   bloodGroup?: string;
   city?: string;
   state?: string;
+  pincode?: string;
   address?: string;
   email?: string;
   emergencyContact?: string;
@@ -234,14 +239,14 @@ export interface Doctor {
   phone?: string;
   qualification?: string;
   registrationNumber?: string;
-  consultationFee: number;
+  consultationFee?: number;
   followUpFee?: number;
   emergencyFee?: number;
   teleconsultationFee?: number;
   followUpValidityDays?: number;
   slotDurationMins?: number;
   schedule?: string;
-  status: 'ACTIVE' | 'ON_LEAVE' | 'INACTIVE';
+  status?: 'ACTIVE' | 'ON_LEAVE' | 'INACTIVE';
   totalConsultations?: number;
   rating?: number;
 }
@@ -264,8 +269,13 @@ export interface QueueEntry {
   billingStatus: BillingStatus;
   status: QueueStatus;
   stage?: 'NURSING' | 'DOCTOR' | 'PHARMACY' | 'BILLING' | 'COMPLETED';
+  bookingChannel?: 'ONLINE' | 'WALK_IN';
+  arrivalStatus?: 'NOT_ARRIVED' | 'ARRIVED';
+  consultationStatus?: 'NOT_STARTED' | 'IN_PROGRESS' | 'FINALIZED';
+  overallVisitStatus?: 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
   vitalsRecorded: boolean;
   complaintsRecorded: boolean;
+  closedAt?: string;
   complaints?: string[];
   complaintNotes?: string;
   isMR?: boolean;
@@ -299,7 +309,9 @@ export interface Appointment {
   time: string;
   visitType: VisitType;
   status: AppointmentStatus;
+  bookingChannel?: 'ONLINE' | 'WALK_IN';
   remarks?: string;
+  sourceEncounterId?: string;
 }
 
 export interface BillRecord {
@@ -316,6 +328,14 @@ export interface BillRecord {
   status: BillingStatus;
   paymentMode?: PaymentMode;
   items: BillItem[];
+  encounterId?: string;
+  lifecycle?: 'DRAFT' | 'FINALIZED';
+  discountAmount?: number;
+  focAdjustment?: number;
+  finalizedAt?: string;
+  clinicSnapshot?: any;
+  patientSnapshot?: any;
+  notes?: string;
 }
 
 export interface BillItem {
@@ -325,6 +345,11 @@ export interface BillItem {
   quantity: number;
   discount: number;
   total: number;
+  sourceType?: string;
+  sourceId?: string;
+  taxableAmount?: number;
+  tax?: number;
+  hsnSac?: string;
 }
 
 export interface Notification {
@@ -456,6 +481,28 @@ export const DOCTORS: Doctor[] = [
     rating: 4.7
   },
   {
+    id: 'doc-sneha',
+    name: 'Dr. Sneha Mehta',
+    specialization: 'Dermatologist',
+    initials: 'SM',
+    avatarColor: 'linear-gradient(135deg,#EC4899,#F43F5E)',
+    room: 'Cabin 7 (Room 107)',
+    email: 'sneha.mehta@medflow.health',
+    phone: '+91 98251 00025',
+    qualification: 'MBBS, MD (Dermatology)',
+    registrationNumber: 'G-59201',
+    consultationFee: 500,
+    followUpFee: 300,
+    emergencyFee: 800,
+    teleconsultationFee: 400,
+    followUpValidityDays: 7,
+    slotDurationMins: 15,
+    schedule: 'Mon–Sat: 09:30 AM – 01:30 PM & 04:30 PM – 08:30 PM',
+    status: 'ACTIVE',
+    totalConsultations: 650,
+    rating: 4.9
+  },
+  {
     id: 'doc-3',
     name: 'Dr. Priya Mehta',
     specialization: 'Obstetrics & Gynecology',
@@ -546,29 +593,39 @@ export const DOCTORS: Doctor[] = [
 ];
 
 const PATIENTS: Patient[] = [
+  { id: 'pat-kanha-24', mrdNumber: 'MRD-2026-0024', firstName: 'Kanha', lastName: 'Sharma', mobile: '9825100024', age: 24, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Hindi', bloodGroup: 'B+', city: 'Surat', dob: '2002-05-14', createdAt: '2026-09-27', lastVisit: '2026-09-27', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-kanha-23', mrdNumber: 'MRD-2026-0023', firstName: 'Kanha', lastName: 'Sharma', mobile: '1234567899', age: 28, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Hindi', bloodGroup: 'A+', city: 'Surat', dob: '1998-03-21', createdAt: '2026-09-27', lastVisit: '2026-09-27', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-kalp', mrdNumber: 'MRD-2026-0022', firstName: 'Kalp', lastName: 'Shah', mobile: '9825100022', age: 18, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'B+', city: 'Surat', dob: '2008-01-10', createdAt: '2026-09-27', lastVisit: '2026-09-27', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-harshad', mrdNumber: 'MRD-2026-0021', firstName: 'Harshad', lastName: 'Harshad', mobile: '9888888888', age: 30, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'O+', city: 'Surat', dob: '1996-07-12', createdAt: '2026-09-21', lastVisit: '2026-09-26', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-rfdes', mrdNumber: 'MRD-2026-0020', firstName: 'Rfdes', lastName: 'Rfdese', mobile: '9825100020', age: 35, ageMonths: 0, ageDays: 0, gender: 'M', language: 'English', bloodGroup: 'AB+', city: 'Surat', dob: '1991-09-15', createdAt: '2026-09-20', lastVisit: '2026-09-25', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-betsetgo', mrdNumber: 'MRD-2026-0019', firstName: 'Betsetgo', lastName: 'Betsetgo', mobile: '9825100019', age: 40, ageMonths: 0, ageDays: 0, gender: 'M', language: 'English', bloodGroup: 'B+', city: 'Surat', dob: '1986-11-20', createdAt: '2026-09-19', lastVisit: '2026-09-24', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-arjun', mrdNumber: 'MRD-DAILY-178349138901', firstName: 'Arjun', lastName: 'Desai', mobile: '9825100031', age: 29, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'A+', city: 'Surat', dob: '1997-04-18', createdAt: '2026-09-18', lastVisit: '2026-09-23', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-vihaan', mrdNumber: 'MRD-DAILY-178349138902', firstName: 'Vihaan', lastName: 'Singh', mobile: '9825100032', age: 33, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Hindi', bloodGroup: 'O+', city: 'Surat', dob: '1993-08-25', createdAt: '2026-09-17', lastVisit: '2026-09-22', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-aditya', mrdNumber: 'MRD-DAILY-178349138903', firstName: 'Aditya', lastName: 'Reddy', mobile: '9825100033', age: 27, ageMonths: 0, ageDays: 0, gender: 'M', language: 'English', bloodGroup: 'B+', city: 'Surat', dob: '1999-12-05', createdAt: '2026-09-16', lastVisit: '2026-09-21', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-vivaan', mrdNumber: 'MRD-DAILY-178349138904', firstName: 'Vivaan', lastName: 'Sharma', mobile: '9825100034', age: 25, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Hindi', bloodGroup: 'A-', city: 'Surat', dob: '2001-02-14', createdAt: '2026-09-15', lastVisit: '2026-09-20', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-aarav', mrdNumber: 'MRD-DAILY-178349138905', firstName: 'Aarav', lastName: 'Patel', mobile: '9825100035', age: 22, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'B+', city: 'Surat', dob: '2004-06-30', createdAt: '2026-09-14', lastVisit: '2026-09-19', category: 'Regular', allergies: 'No Known Allergies' },
+  { id: 'pat-avni', mrdNumber: 'MRD-DAILY-178349138906', firstName: 'Avni', lastName: 'Pillai', mobile: '9825100036', age: 23, ageMonths: 0, ageDays: 0, gender: 'F', language: 'English', bloodGroup: 'O-', city: 'Surat', dob: '2003-10-10', createdAt: '2026-09-13', lastVisit: '2026-09-18', category: 'Regular', allergies: 'No Known Allergies' },
   { id: 'pat-1', mrdNumber: 'MRD-2026-0001', firstName: 'Mahesh', middleName: 'K.', lastName: 'Kumar', mobile: '9825100001', age: 45, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'B+', city: 'Surat', dob: '1981-04-13', createdAt: '2024-01-15', lastVisit: '2026-03-25', tags: ['VIP'], category: 'VIP', allergies: 'Penicillin', address: '12, Shanti Nagar, Adajan, Surat', email: 'mahesh.k@gmail.com', emergencyContact: 'Suman Kumar (Wife) - 9825100011' },
   { id: 'pat-2', mrdNumber: 'MRD-2026-0002', firstName: 'Anita', lastName: 'Sharma', mobile: '9825100002', age: 32, ageMonths: 3, ageDays: 5, gender: 'F', language: 'Hindi', bloodGroup: 'A+', city: 'Vadodara', dob: '1994-06-10', createdAt: '2024-03-22', lastVisit: '2026-09-15', category: 'Regular', address: '401, Nilkanth Residency, Alkapuri, Vadodara', email: 'anita.sharma@yahoo.com' },
-  { id: 'pat-3', mrdNumber: 'MRD-2026-0001', firstName: 'Mahesh', middleName: 'K.', lastName: 'Kumar', mobile: '9825100001', age: 45, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'B+', city: 'Surat', dob: '1981-04-13', createdAt: '2024-01-15', lastVisit: '2026-03-25', tags: ['VIP'], category: 'VIP', allergies: 'Penicillin', address: '12, Shanti Nagar, Adajan, Surat', email: 'mahesh.k@gmail.com', emergencyContact: 'Suman Kumar (Wife) - 9825100011' },
   { id: 'pat-4', mrdNumber: 'MRD-2026-0004', firstName: 'Amit', lastName: 'Shah', mobile: '9825100004', age: 55, ageMonths: 2, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'AB+', city: 'Navsari', dob: '1971-07-05', createdAt: '2023-11-10', lastVisit: '2026-09-01', tags: ['Hypertensive'], category: 'VIP', allergies: 'Sulfonamides', address: 'B-14, Somnath Society, Lunsikui, Navsari', email: 'amit.shah71@gmail.com', emergencyContact: 'Bhavna Shah (Wife) - 9825199994' },
   { id: 'pat-5', mrdNumber: 'MRD-2026-0005', firstName: 'Sneha', lastName: 'Joshi', mobile: '9825100005', age: 24, ageMonths: 8, ageDays: 12, gender: 'F', language: 'Hindi', bloodGroup: 'B-', city: 'Surat', dob: '2001-11-25', createdAt: '2026-02-14', lastVisit: '2026-09-18', isNew: true, category: 'Student Scheme', address: 'Room 205, Girls Hostel, SVNIT Campus, Surat' },
   { id: 'pat-6', mrdNumber: 'MRD-2026-0006', firstName: 'Rahul', lastName: 'Sharma', mobile: '9825100006', age: 38, ageMonths: 0, ageDays: 0, gender: 'M', language: 'English', bloodGroup: 'A-', city: 'Bharuch', dob: '1988-02-12', createdAt: '2025-05-20', lastVisit: '2026-07-30', category: 'Regular', address: '78, Narmada Colony, Zadeshwar Road, Bharuch' },
   { id: 'pat-7', mrdNumber: 'MRD-2026-0007', firstName: 'Priya', lastName: 'Desai', mobile: '9825100007', age: 41, ageMonths: 4, ageDays: 0, gender: 'F', language: 'Gujarati', bloodGroup: 'O-', city: 'Surat', dob: '1985-05-14', createdAt: '2024-08-30', lastVisit: '2026-09-12', category: 'Regular', address: '503, Shivalik Apartment, Citylight, Surat' },
   { id: 'pat-8', mrdNumber: 'MRD-2026-0008', firstName: 'Deepak', lastName: 'Trivedi', mobile: '9825100008', age: 62, ageMonths: 1, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: 'B+', city: 'Surat', dob: '1964-08-10', createdAt: '2023-06-01', lastVisit: '2026-09-05', tags: ['VIP', 'Diabetic'], category: 'Senior Citizen', address: 'A-12, Ambika Nagar, Palanpur Patia, Surat', emergencyContact: 'Jignesh Trivedi (Son) - 9825188888' },
-  { id: 'pat-9', mrdNumber: 'MRD-2026-0009', firstName: 'Kavita', lastName: 'Joshi', mobile: '9825100012', age: 34, ageMonths: 0, ageDays: 0, gender: 'F', language: 'Gujarati', bloodGroup: 'A+', city: 'Surat', dob: '1992-07-18', createdAt: '2025-10-12', lastVisit: '2026-09-01', tags: ['Psoriasis'], category: 'Chronic Care', address: '202, Royal Residency, Piplod, Surat' },
-  { id: 'pat-1789991704297', mrdNumber: 'MRD-2026-0019', firstName: 'Rajesh', lastName: 'Patel', mobile: '8594897487', age: 32, ageMonths: 0, ageDays: 0, gender: 'M', language: 'English', bloodGroup: 'B+', city: 'Surat', dob: '1994-09-05', createdAt: '2026-09-05', lastVisit: '2026-09-24', tags: ['VIP'], category: 'VIP', address: '402, Shivalik Heights, Adajan, Surat', email: 'essassets@gmail.com', emergencyContact: 'Kavita Patel (Wife) - 9825100099' },
-  { id: 'd31bf791-c69d-4411-90be-6a0cba820ec6', mrdNumber: 'MRD-2026-0021', firstName: 'harshad', middleName: '', lastName: 'harshad', mobile: '9888888888', age: 0, ageMonths: 0, ageDays: 0, gender: 'M', language: 'Gujarati', bloodGroup: '', city: '', state: 'Gujarat', address: '', emergencyContact: '', maritalStatus: '', occupation: '', allergies: 'No Known Allergies', category: 'Regular', tags: [], createdAt: '2026-09-21', lastVisit: '2026-09-26', isNew: false },
+  { id: 'pat-9', mrdNumber: 'MRD-2026-0009', firstName: 'Kavita', lastName: 'Joshi', mobile: '9825100012', age: 34, ageMonths: 0, ageDays: 0, gender: 'F', language: 'Gujarati', bloodGroup: 'A+', city: 'Surat', dob: '1992-07-18', createdAt: '2025-10-12', lastVisit: '2026-09-01', tags: ['Psoriasis'], category: 'Chronic Care', address: '202, Royal Residency, Piplod, Surat' }
 ];
 const QUEUE_ENTRIES: QueueEntry[] = [
-  { id: 'q-harshad', caseNumber: 'C001-005-260926', tokenDisplay: 'C005', patientId: 'd31bf791-c69d-4411-90be-6a0cba820ec6', patientName: 'harshad harshad', doctorId: 'doc-arvind', doctorName: 'Dr. Arvind Shah', visitType: 'Consultation', appointmentTime: '03:40 PM', checkInTime: '03:40 PM', age: 0, gender: 'M', city: '', billingStatus: 'PENDING', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false },
-  { id: 'q-1', caseNumber: 'C001-001-190926', tokenDisplay: 'C001', patientId: 'pat-6', patientName: 'Rahul Sharma', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Consultation', appointmentTime: '09:30 AM', checkInTime: '09:25 AM', age: 38, gender: 'M', city: 'Bharuch', billingStatus: 'PAID', status: 'COMPLETED', vitalsRecorded: true, complaintsRecorded: true },
-  { id: 'q-2', caseNumber: 'C002-001-190926', tokenDisplay: 'C002', patientId: 'pat-7', patientName: 'Priya Desai', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Follow-Up', appointmentTime: '10:00 AM', checkInTime: '09:58 AM', age: 41, gender: 'F', city: 'Surat', billingStatus: 'PENDING', status: 'BILLING_PENDING', vitalsRecorded: true, complaintsRecorded: true },
-  { id: 'q-3', caseNumber: 'C003-001-190926', tokenDisplay: 'C003', patientId: 'pat-3', patientName: 'Mahesh Kumar', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Consultation', appointmentTime: '10:30 AM', checkInTime: '10:15 AM', age: 45, gender: 'M', city: 'Surat', billingStatus: 'PAID', status: 'IN_SESSION', vitalsRecorded: true, complaintsRecorded: true, isFoc: false },
-  { id: 'q-4', caseNumber: 'C004-001-190926', tokenDisplay: 'C004', patientId: 'pat-7', patientName: 'Priya Desai', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Procedure', priority: 'EMERGENCY', appointmentTime: '10:45 AM', checkInTime: '10:40 AM', age: 41, gender: 'F', city: 'Surat', billingStatus: 'FOC', status: 'WAITING', vitalsRecorded: true, complaintsRecorded: true, isFoc: true },
-  { id: 'q-5', caseNumber: 'C005-001-190926', tokenDisplay: 'C005', patientId: 'pat-5', patientName: 'Sneha Joshi', doctorId: 'doc-2', doctorName: 'Dr. Anita Soni', visitType: 'Consultation', priority: 'NORMAL', appointmentTime: '11:00 AM', checkInTime: '10:55 AM', age: 24, gender: 'F', city: 'Surat', billingStatus: 'PENDING', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false, isNew: true },
-  { id: 'q-6', caseNumber: 'APP-11:30', tokenDisplay: 'APP-11:30', patientId: 'pat-2', patientName: 'Anita Sharma', doctorId: 'doc-2', doctorName: 'Dr. Anita Soni', visitType: 'Follow-Up', priority: 'NORMAL', appointmentTime: '11:30 AM', age: 32, gender: 'F', city: 'Vadodara', billingStatus: 'PENDING', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false },
-  { id: 'q-7', caseNumber: 'C006-001-190926', tokenDisplay: 'C006', patientId: 'pat-4', patientName: 'Amit Shah', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Consultation', priority: 'URGENT', appointmentTime: '11:00 AM', checkInTime: '10:50 AM', age: 55, gender: 'M', city: 'Navsari', billingStatus: 'PARTIAL', status: 'ON_HOLD', onHoldReason: 'Awaiting In-Clinic Blood Sugar & ECG', labReady: false, vitalsRecorded: true, complaintsRecorded: true },
-  { id: 'q-8', caseNumber: 'C007-001-190926', tokenDisplay: 'C007', patientId: 'pat-8', patientName: 'Deepak Trivedi', doctorId: 'doc-4', doctorName: 'Dr. Suresh Kumar', visitType: 'Procedure', priority: 'NORMAL', appointmentTime: '12:00 PM', checkInTime: '11:45 AM', age: 62, gender: 'M', city: 'Surat', billingStatus: 'PAID', status: 'WAITING', vitalsRecorded: true, complaintsRecorded: false },
-  { id: 'q-9', caseNumber: 'MR-001-190926', tokenDisplay: 'MR-001', patientId: 'mr-1', patientName: 'Suresh Patel (Zydus Healthcare)', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'MR Visit', priority: 'NORMAL', appointmentTime: '12:30 PM', checkInTime: '12:15 PM', age: 34, gender: 'M', city: 'Surat', billingStatus: 'FOC', status: 'WAITING', isMR: true, mrCompany: 'Zydus Healthcare', vitalsRecorded: true, complaintsRecorded: true },
+  { id: 'q-kalp', caseNumber: 'C001-002-270926', tokenDisplay: 'C002', patientId: 'pat-kalp', patientName: 'KALP SHAH', doctorId: 'doc-arvind', doctorName: 'Dr. Arvind Shah', visitType: 'Consultation', appointmentTime: '01:37 PM', checkInTime: '01:37 PM', age: 18, gender: 'M', city: '--', billingStatus: 'PAID', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
+  { id: 'q-harshad', caseNumber: 'C001-005-260926', tokenDisplay: 'C005', patientId: 'd31bf791-c69d-4411-90be-6a0cba820ec6', patientName: 'harshad harshad', doctorId: 'doc-arvind', doctorName: 'Dr. Arvind Shah', visitType: 'Consultation', appointmentTime: '03:40 PM', checkInTime: '03:40 PM', age: 0, gender: 'M', city: '', billingStatus: 'PENDING', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
+  { id: 'q-1', caseNumber: 'C001-001-190926', tokenDisplay: 'C001', patientId: 'pat-6', patientName: 'Rahul Sharma', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Consultation', appointmentTime: '09:30 AM', checkInTime: '09:25 AM', age: 38, gender: 'M', city: 'Bharuch', billingStatus: 'PAID', status: 'COMPLETED', vitalsRecorded: true, complaintsRecorded: true, bookingChannel: 'ONLINE', arrivalStatus: 'ARRIVED' },
+  { id: 'q-2', caseNumber: 'C002-001-190926', tokenDisplay: 'C002', patientId: 'pat-7', patientName: 'Priya Desai', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Follow-Up', appointmentTime: '10:00 AM', checkInTime: '09:58 AM', age: 41, gender: 'F', city: 'Surat', billingStatus: 'PENDING', status: 'BILLING_PENDING', vitalsRecorded: true, complaintsRecorded: true, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
+  { id: 'q-3', caseNumber: 'C003-001-190926', tokenDisplay: 'C003', patientId: 'pat-3', patientName: 'Mahesh Kumar', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Consultation', appointmentTime: '10:30 AM', checkInTime: '10:15 AM', age: 45, gender: 'M', city: 'Surat', billingStatus: 'PAID', status: 'IN_SESSION', vitalsRecorded: true, complaintsRecorded: true, isFoc: false, bookingChannel: 'ONLINE', arrivalStatus: 'ARRIVED' },
+  { id: 'q-4', caseNumber: 'C004-001-190926', tokenDisplay: 'C004', patientId: 'pat-7', patientName: 'Priya Desai', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Procedure', priority: 'EMERGENCY', appointmentTime: '10:45 AM', checkInTime: '10:40 AM', age: 41, gender: 'F', city: 'Surat', billingStatus: 'FOC', status: 'WAITING', vitalsRecorded: true, complaintsRecorded: true, isFoc: true, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
+  { id: 'q-5', caseNumber: 'C005-001-190926', tokenDisplay: 'C005', patientId: 'pat-5', patientName: 'Sneha Joshi', doctorId: 'doc-2', doctorName: 'Dr. Anita Soni', visitType: 'Consultation', priority: 'NORMAL', appointmentTime: '11:00 AM', checkInTime: '10:55 AM', age: 24, gender: 'F', city: 'Surat', billingStatus: 'PENDING', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false, isNew: true, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
+  { id: 'q-6', caseNumber: 'APP-11:30', tokenDisplay: 'APP-11:30', patientId: 'pat-2', patientName: 'Anita Sharma', doctorId: 'doc-2', doctorName: 'Dr. Anita Soni', visitType: 'Follow-Up', priority: 'NORMAL', appointmentTime: '11:30 AM', age: 32, gender: 'F', city: 'Vadodara', billingStatus: 'PENDING', status: 'WAITING', vitalsRecorded: false, complaintsRecorded: false, bookingChannel: 'ONLINE', arrivalStatus: 'NOT_ARRIVED' },
+  { id: 'q-7', caseNumber: 'C006-001-190926', tokenDisplay: 'C006', patientId: 'pat-4', patientName: 'Amit Shah', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'Consultation', priority: 'URGENT', appointmentTime: '11:00 AM', checkInTime: '10:50 AM', age: 55, gender: 'M', city: 'Navsari', billingStatus: 'PARTIAL', status: 'ON_HOLD', onHoldReason: 'Awaiting In-Clinic Blood Sugar & ECG', labReady: false, vitalsRecorded: true, complaintsRecorded: true, bookingChannel: 'ONLINE', arrivalStatus: 'ARRIVED' },
+  { id: 'q-8', caseNumber: 'C007-001-190926', tokenDisplay: 'C007', patientId: 'pat-8', patientName: 'Deepak Trivedi', doctorId: 'doc-4', doctorName: 'Dr. Suresh Kumar', visitType: 'Procedure', priority: 'NORMAL', appointmentTime: '12:00 PM', checkInTime: '11:45 AM', age: 62, gender: 'M', city: 'Surat', billingStatus: 'PAID', status: 'WAITING', vitalsRecorded: true, complaintsRecorded: false, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
+  { id: 'q-9', caseNumber: 'MR-001-190926', tokenDisplay: 'MR-001', patientId: 'mr-1', patientName: 'Suresh Patel (Zydus Healthcare)', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', visitType: 'MR Visit', priority: 'NORMAL', appointmentTime: '12:30 PM', checkInTime: '12:15 PM', age: 34, gender: 'M', city: 'Surat', billingStatus: 'FOC', status: 'WAITING', isMR: true, mrCompany: 'Zydus Healthcare', vitalsRecorded: true, complaintsRecorded: true, bookingChannel: 'WALK_IN', arrivalStatus: 'ARRIVED' },
 ];
 
 const BILLS: BillRecord[] = [
@@ -778,26 +835,49 @@ export const useQueueStore = create<QueueState>()(
       lastEvent: null,
       emitEvent: (event) => set({ lastEvent: { ...event, timestamp: Date.now() } }),
       updateStatus: (id, status) => {
+        let lastEv: SSEEvent | null = null;
         set(s => {
           const entry = s.queue.find(q => q.id === id);
-          return {
-            queue: s.queue.map(q => q.id === id ? {
-              ...q,
-              status,
-              callCount: status === 'CALLING' ? (q.callCount || 0) + 1 : q.callCount
-            } : q),
-            callingEntry: status === 'CALLING' ? s.queue.find(q => q.id === id) || null : s.callingEntry,
-            lastEvent: {
-              type: 'STATUS_CHANGED',
-              id,
-              token: entry?.tokenDisplay,
-              patientName: entry?.patientName,
-              status,
-              timestamp: Date.now()
+          const doc = s.doctors.find(d => d.id === entry?.doctorId) || s.doctors.find(d => d.name === entry?.doctorName);
+
+          // Invariant: Only one patient can be in CALLING state for this doctor
+          const updatedQueue = s.queue.map(q => {
+            if (q.id === id) {
+              return {
+                ...q,
+                status,
+                callCount: status === 'CALLING' ? (q.callCount || 0) + 1 : q.callCount
+              };
             }
+            if (status === 'CALLING' && q.status === 'CALLING' && q.doctorId === entry?.doctorId) {
+              return { ...q, status: 'WAITING' as QueueStatus };
+            }
+            return q;
+          });
+
+          const callingTarget = status === 'CALLING'
+            ? (updatedQueue.find(q => q.id === id) || null)
+            : (s.callingEntry?.id === id ? null : s.callingEntry);
+
+          lastEv = {
+            type: 'STATUS_CHANGED',
+            id,
+            token: entry?.tokenDisplay,
+            patientName: entry?.patientName,
+            doctorId: entry?.doctorId,
+            doctorName: entry?.doctorName,
+            room: doc?.room || 'Consultation Room 1',
+            status,
+            timestamp: Date.now()
+          };
+
+          return {
+            queue: updatedQueue,
+            callingEntry: callingTarget,
+            lastEvent: lastEv
           };
         });
-        notifyTabSync('doctor-queue');
+        notifyTabSync('doctor-queue', lastEv);
       },
       addToQueue: (entry) => {
         const newEntry: QueueEntry = { ...entry, id: `q-${Date.now()}` };
@@ -869,28 +949,30 @@ export const useQueueStore = create<QueueState>()(
         notifyTabSync('doctor-queue');
       },
       endSessionAndSendToBilling: (caseNumber, nextStage = 'BILLING') => {
+        let lastEv: SSEEvent | null = null;
         set(s => {
           const entry = s.queue.find(q => q.caseNumber === caseNumber);
           const targetStatus: QueueStatus = (nextStage === 'BILLING' || nextStage === 'PHARMACY') ? 'BILLING_PENDING' : 'COMPLETED';
           const stageVal = nextStage === 'PHARMACY' ? 'PHARMACY' : (nextStage === 'BILLING' ? 'BILLING' : 'COMPLETED');
+          lastEv = {
+            type: 'SESSION_ENDED',
+            caseId: caseNumber,
+            token: entry?.tokenDisplay,
+            patientName: entry?.patientName,
+            status: targetStatus,
+            nextStage,
+            timestamp: Date.now()
+          };
           return {
             queue: s.queue.map(q => q.caseNumber === caseNumber ? {
               ...q,
               status: targetStatus,
               stage: stageVal
             } : q),
-            lastEvent: {
-              type: 'SESSION_ENDED',
-              caseId: caseNumber,
-              token: entry?.tokenDisplay,
-              patientName: entry?.patientName,
-              status: targetStatus,
-              nextStage,
-              timestamp: Date.now()
-            }
+            lastEvent: lastEv
           };
         });
-        notifyTabSync('doctor-queue');
+        notifyTabSync('doctor-queue', lastEv);
       },
       completeCheckout: (id) => {
         set(s => ({
@@ -921,6 +1003,9 @@ export const useQueueStore = create<QueueState>()(
         if (state) {
           if (!state.queue || state.queue.length === 0) {
             state.queue = QUEUE_ENTRIES;
+          } else if (!state.queue.some(q => q.caseNumber === 'C001-002-270926' || q.patientName?.toUpperCase() === 'KALP SHAH')) {
+            const kalpEntry = QUEUE_ENTRIES.find(q => q.id === 'q-kalp');
+            if (kalpEntry) state.queue = [kalpEntry, ...state.queue];
           }
         }
       }
@@ -1085,8 +1170,8 @@ export const useDoctorStore = create<DoctorState>()(
         if (!doc) return 500;
         if (visitType === 'Follow-Up') return doc.followUpFee ?? 300;
         if (visitType === 'Emergency') return doc.emergencyFee ?? 800;
-        if (visitType === 'Teleconsultation' || visitType === 'Video') return doc.teleconsultationFee ?? doc.consultationFee;
-        return doc.consultationFee || 500;
+        if (visitType === 'Teleconsultation' || visitType === 'Video') return doc.teleconsultationFee ?? doc.consultationFee ?? 500;
+        return doc.consultationFee ?? 500;
       }
     }),
     {
@@ -1306,6 +1391,10 @@ export interface PrescriptionItem {
   startDate?: string;
   stockStatus?: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
   visibility?: PrescriptionVisibility;
+  dispensed?: boolean;
+  topical?: boolean;
+  strength?: string;
+  route?: string;
 }
 
 export interface InvestigationCatalogItem {
@@ -1576,6 +1665,11 @@ export interface ProcedureExecutionItem {
   notes?: string;
   consentGenerated?: boolean;
   price: number;
+  consumables?: any[];
+  consentRequired?: boolean;
+  catalogId?: string;
+  parameters?: any;
+  machine?: string;
   // Clinical Machine Settings & Treatment Protocol
   therapist?: string;
   bodyPart?: string;
@@ -1743,12 +1837,20 @@ export interface ConsultationSession {
     notes?: string;
     instructions?: string;
     specimenTube?: string;
+    location?: string;
+    id?: string;
+    quantity?: number;
   }[];
   prescriptions: PrescriptionItem[];
   procedurePrescriptions?: ProcedurePrescriptionItem[];
   treatmentProtocol?: TreatmentProtocol;
   procedures: ProcedureExecutionItem[];
+  consents?: any[];
   clinicalProcedures?: ClinicalProcedure[];
+  examination?: any;
+  clinicalFindings?: any;
+  skinFindings?: any;
+  otherNotes?: any;
   images: {
     id: string;
     url: string;
@@ -2390,7 +2492,7 @@ export function getOrCreateConsultationSession(
 const INITIAL_SESSIONS: Record<string, ConsultationSession> = {};
 
 export const useConsultationStore = create<ConsultationState>()(
-  persist(
+  persist<ConsultationState>(
     (set, get) => ({
       activeSession: null,
       sessions: INITIAL_SESSIONS,
@@ -2453,10 +2555,10 @@ export const useConsultationStore = create<ConsultationState>()(
         const existingClinicalProcedures = existing?.clinicalProcedures;
         if (existing) {
           const cleanProcedurePrescriptions = (existing.procedurePrescriptions || []).filter(
-            (item, idx, arr) => arr.findIndex(x => x.id === item.id) === idx
+            (item: any, idx: number, arr: any[]) => arr.findIndex((x: any) => x.id === item.id) === idx
           );
           const cleanPrescriptions = (existing.prescriptions || []).filter(
-            (item, idx, arr) => arr.findIndex(x => x.id === item.id) === idx && item.id !== 'rx-demo-2'
+            (item: any, idx: number, arr: any[]) => arr.findIndex((x: any) => x.id === item.id) === idx && item.id !== 'rx-demo-2'
           );
           const currentProcs = existing.procedures || [];
           const isLegacyProcs = currentProcs.length <= 1 && (
@@ -3636,7 +3738,7 @@ export const useConsultationStore = create<ConsultationState>()(
     }),
     {
       name: 'doctor-consultation',
-      storage: safeStorage,
+      storage: safeStorage as any,
       merge: (persistedState: any, currentState: any) => {
         if (!persistedState) return currentState;
         const mergedSessions: Record<string, ConsultationSession> = {
@@ -5620,6 +5722,9 @@ if (typeof window !== 'undefined') {
       bc.onmessage = (e) => {
         if (e.data?.tabId === CURRENT_TAB_ID) return;
         if (e.data?.key) syncStore(e.data.key);
+        if (e.data?.eventData && e.data?.key === 'doctor-queue') {
+          useQueueStore.setState({ lastEvent: e.data.eventData });
+        }
       };
     } catch {}
   }

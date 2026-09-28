@@ -508,7 +508,7 @@ export default function BillingPage() {
         try {
           b = generateBill(caseNumber);
         } catch {
-          b = bills.find(x => x.encounterId === caseNumber) || null;
+          b = bills.find(x => x.encounterId === caseNumber) || undefined;
         }
       }
       if (b) {
@@ -920,7 +920,7 @@ export default function BillingPage() {
                       try {
                         b = generateBill(e.caseNumber);
                       } catch {
-                        b = bills.find(item => item.encounterId === e.caseNumber || item.patientName === e.patientName) || null;
+                        b = bills.find(item => item.encounterId === e.caseNumber || item.patientName === e.patientName);
                       }
                     }
                     if (b) {

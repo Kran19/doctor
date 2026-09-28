@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   UserPlus, Briefcase, Printer, CheckCircle2, RotateCcw,
   Calendar, Phone, Mail, MapPin, Tag, ShieldAlert,
@@ -10,8 +10,11 @@ import {
 } from 'lucide-react';
 import { usePatientStore, useUIStore, useQueueStore, type Patient, type Gender } from '@/store';
 
-export default function RegisterPage() {
+function RegisterContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTo = searchParams.get('returnTo');
+
   const { nextMrd, addPatient } = usePatientStore();
   const { addNotification } = useUIStore();
   const { doctors, addToQueue, queue } = useQueueStore();
@@ -152,7 +155,7 @@ export default function RegisterPage() {
 
       if (afterAction === 'book') {
         router.push(`/reception/appointments?patientId=${created.id}`);
-      } else if (afterAction === 'checkin') {
+      } else if (afterAction === 'checkin' || returnTo === '/reception/checkin') {
         router.push(`/reception/checkin?patientId=${created.id}`);
       } else {
         router.push(`/reception/patients/${created.id}`);
@@ -575,7 +578,15 @@ export default function RegisterPage() {
                     className="btn btn-outline"
                     style={{ fontWeight: 700, borderColor: 'var(--border-hover)', background: '#FFFFFF' }}
                   >
-                    Save patient
+                    Save & View Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => savePatient('book')}
+                    className="btn btn-outline"
+                    style={{ fontWeight: 700, borderColor: '#0284C7', color: '#0284C7', background: '#F0F9FF', display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <Calendar size={15} /> Book Appointment
                   </button>
                   <button
                     type="button"
@@ -583,7 +594,7 @@ export default function RegisterPage() {
                     className="btn btn-success"
                     style={{ fontWeight: 700, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 6 }}
                   >
-                    Save & Check-In Directly <ArrowRight size={15} />
+                    <UserCheck size={15} /> Walk-In Check-In Directly <ArrowRight size={15} />
                   </button>
                 </div>
               </div>
@@ -794,5 +805,19 @@ export default function RegisterPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={
+      <div className="page-container" style={{ padding: 40, textAlign: 'center' }}>
+        <div className="card" style={{ padding: 30, display: 'inline-block' }}>
+          <div style={{ fontWeight: 700, color: 'var(--primary)' }}>Loading Registration...</div>
+        </div>
+      </div>
+    }>
+      <RegisterContent />
+    </Suspense>
   );
 }

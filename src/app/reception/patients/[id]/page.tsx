@@ -370,7 +370,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       });
     } catch {
       addNotification({
-        type: 'error',
+        type: 'danger',
         message: 'Could not update profile.'
       });
     } finally {
@@ -738,7 +738,9 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         specialization: 'Consulting Physician',
         initials: 'AS',
         avatarColor: '#0284C7',
-        room: 'Cabin 5'
+        room: 'Cabin 5',
+        consultationFee: 500,
+        status: 'ACTIVE'
       }
     );
 
@@ -776,13 +778,18 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="page-container">
-      {/* Top Navigation Bar */}
+      {/* Top Navigation Bar with Back to Dashboard */}
       <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <Link href="/reception/search" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}>
-          <ArrowLeft size={14} /> Back to Patient Directory
-        </Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <Link href="/reception/dashboard" className="btn btn-primary btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+            <ArrowLeft size={14} /> Back to Dashboard
+          </Link>
+          <Link href="/reception/search" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}>
+            Patient Directory
+          </Link>
+        </div>
         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          Reception Central • Central Electronic Health Record (EHR) &amp; Intake Workspace
+          Reception Central • Patient Hub &amp; Live Visit Workspace
         </div>
       </div>
 

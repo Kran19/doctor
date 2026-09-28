@@ -34,8 +34,48 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const [showChat, setShowChat] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [liveToast, setLiveToast] = useState<{ message: string; caseId?: string; token?: string } | null>(null);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
 
   const prevEventTime = useRef<number>(0);
+
+  const unlockAudio = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+          const dummy = new AudioCtx();
+          dummy.resume().catch(() => { });
+        }
+      } catch { }
+      setAudioUnlocked(true);
+    }
+  };
+
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      unlockAudio();
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+    window.addEventListener('click', handleFirstInteraction);
+    window.addEventListener('keydown', handleFirstInteraction);
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+  }, []);
+
+  const handleTestAudio = () => {
+    unlockAudio();
+    playChimeTone('calling');
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const testMsg = new SpeechSynthesisUtterance('Reception audio speaker system is online and ready.');
+      testMsg.rate = 1.0;
+      testMsg.pitch = 1.0;
+      window.speechSynthesis.speak(testMsg);
+    }
+  };
 
   // SSE Event Listener for Handshake & Audio Notification
   useEffect(() => {
@@ -54,6 +94,30 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
       return () => clearTimeout(timer);
     } else if (lastEvent.type === 'STATUS_CHANGED' && lastEvent.status === 'CALLING') {
       playChimeTone('calling');
+      const room = lastEvent.room || 'Consultation Room';
+      const patientName = lastEvent.patientName || 'the patient';
+      // Reception audio announcement: 🔊 "Please send Rahul Shah to Consultation Room 2."
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const phrase = `Please send ${patientName} to ${room}.`;
+        const utterance = new SpeechSynthesisUtterance(phrase);
+        utterance.rate = 0.95;
+        utterance.pitch = 1.0;
+        window.speechSynthesis.speak(utterance);
+      }
+      setLiveToast({
+        message: `📢 Doctor calling: Please send ${patientName} (${lastEvent.token || ''}) to ${room}.`,
+        token: lastEvent.token
+      });
+      const timer = setTimeout(() => setLiveToast(null), 10000);
+      return () => clearTimeout(timer);
+    } else if (lastEvent.type === 'STATUS_CHANGED' && lastEvent.status === 'WAITING' && lastEvent.patientName) {
+      setLiveToast({
+        message: `ℹ️ Call cancelled for ${lastEvent.patientName}. Patient returned to waiting queue.`,
+        token: lastEvent.token
+      });
+      const timer = setTimeout(() => setLiveToast(null), 5000);
+      return () => clearTimeout(timer);
     }
   }, [lastEvent]);
 
@@ -72,10 +136,10 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+      document.documentElement.requestFullscreen().catch(() => { });
       setIsFullscreen(true);
     } else {
-      document.exitFullscreen().catch(() => {});
+      document.exitFullscreen().catch(() => { });
       setIsFullscreen(false);
     }
   };
@@ -243,8 +307,30 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
           })}
         </nav>
 
-        {/* Right: Fullscreen, Divider & User Profile */}
+        {/* Right: Audio Status, Fullscreen, Divider & User Profile */}
         <div className="medflow-right">
+          {/* Audio Callout Status Pill & Test Button */}
+          <button
+            type="button"
+            onClick={handleTestAudio}
+            style={{
+              background: audioUnlocked ? '#F0FDF4' : '#FFF7ED',
+              border: audioUnlocked ? '1px solid #BBF7D0' : '1px solid #FED7AA',
+              color: audioUnlocked ? '#16A34A' : '#EA580C',
+              fontSize: 11,
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 12px',
+              borderRadius: 20,
+              cursor: 'pointer'
+            }}
+            title="Click to test Reception PC audio speaker & voice announcement"
+          >
+            <div style={{ width: 7, height: 7, borderRadius: '50%', background: audioUnlocked ? '#16A34A' : '#EA580C', animation: audioUnlocked ? 'none' : 'badgePulse 1.5s infinite' }} />
+            <span>{audioUnlocked ? '🔊 Audio Calls: Online' : '🔈 Enable Speaker Callout'}</span>
+          </button>
 
           {/* Fullscreen button */}
           <button

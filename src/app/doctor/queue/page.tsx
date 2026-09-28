@@ -3,7 +3,7 @@ import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Users, Search, Filter, Calendar, Bell, Play,
+  Users, Search, Filter, Calendar, Bell, Play, X,
   CheckCircle2, AlertCircle, RotateCcw, Clock,
   ArrowRight, Shield, Stethoscope, PauseCircle, ShieldAlert, Wallet
 } from 'lucide-react';
@@ -105,8 +105,20 @@ export default function DoctorQueuePage() {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(`Token number ${entry.tokenDisplay}, ${entry.patientName}, please proceed to Room 1.`);
       utterance.rate = 0.9;
-      window.speechSynthesis.speak(utterance);
     }
+  };
+
+  // Cancel Call
+  const handleCancelCall = (entry: QueueEntry) => {
+    updateStatus(entry.id, 'WAITING');
+    setCallingEntry(null);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    addNotification({
+      type: 'info',
+      message: `Call cancelled for ${entry.patientName}. Patient returned to waiting queue.`
+    });
   };
 
   // Start Consultation
@@ -493,29 +505,32 @@ export default function DoctorQueuePage() {
                             <Play size={12} /> Resume Consult →
                           </button>
                         ) : entry.status === 'CALLING' ? (
-                          <button
-                            onClick={() => handleStartConsultation(entry)}
-                            className="btn btn-success btn-sm"
-                          >
-                            <Play size={13} /> Start ⚡
-                          </button>
-                        ) : entry.status === 'WAITING' ? (
                           <>
                             <button
-                              onClick={() => handleCallPatient(entry)}
-                              className="btn btn-ghost btn-sm"
-                              title="Broadcast call chime and voice announcement"
+                              onClick={() => handleCancelCall(entry)}
+                              className="btn btn-outline btn-sm"
+                              style={{ borderColor: '#CBD5E1', color: '#64748B' }}
+                              title="Cancel call — return to waiting queue"
                             >
-                              <Bell size={13} /> Call
+                              <X size={12} /> Cancel
                             </button>
                             <button
                               onClick={() => handleStartConsultation(entry)}
-                              className="btn btn-outline btn-sm"
-                              style={{ borderColor: '#036d92', color: '#036d92' }}
+                              className="btn btn-success btn-sm"
+                              title="Patient entered room — start consultation"
                             >
-                              <Play size={13} /> Start
+                              <Play size={13} /> Start ⚡
                             </button>
                           </>
+                        ) : entry.status === 'WAITING' ? (
+                          <button
+                            onClick={() => handleCallPatient(entry)}
+                            className="btn btn-primary btn-sm"
+                            style={{ background: '#036d92', borderColor: '#036d92' }}
+                            title="Call patient into examination cabin"
+                          >
+                            <Bell size={13} /> Call 🔔
+                          </button>
                         ) : entry.status === 'BILLING_PENDING' ? (
                           <span style={{ fontSize: 11, color: '#C2410C', fontWeight: 700, padding: '4px 8px', background: '#FFF7ED', borderRadius: 6, border: '1px solid #FFEDD5' }}>
                             With Reception Desk

@@ -1,14 +1,16 @@
 'use client';
-import { useState, useEffect, useMemo, Suspense } from 'react';
+
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   CalendarPlus, Calendar, Clock, User, Stethoscope,
   CheckCircle2, Search, ArrowRight, Printer, X, Tag,
-  AlertCircle, ChevronRight, Phone, MessageSquare
+  AlertCircle, ChevronRight, ChevronLeft, Phone, MessageSquare,
+  Users, UserPlus, MapPin, Check, Info, Scan
 } from 'lucide-react';
 import {
-  usePatientStore, useAppointmentStore, useQueueStore, useUIStore, useDoctorLeaveStore, useConsultationStore,
+  usePatientStore, useAppointmentStore, useQueueStore, useUIStore, useDoctorLeaveStore, useDoctorStore,
   Patient, Doctor, Appointment, VisitType, SLOTS
 } from '@/store';
 
@@ -18,14 +20,13 @@ function AppointmentsContent() {
   const preselectedPatientId = searchParams.get('patientId');
 
   const { patients, getPatientById } = usePatientStore();
-  const { doctors, queue, addToQueue } = useQueueStore();
-  const { appointments, addAppointment, updateAppointment, cancelAppointment, getAvailableSlots } = useAppointmentStore();
+  const { doctors: queueDoctors } = useQueueStore();
+  const { doctors: allDoctors } = useDoctorStore();
+  const doctorsList = allDoctors.length > 0 ? allDoctors : queueDoctors;
+
+  const { appointments, addAppointment, cancelAppointment, getAvailableSlots } = useAppointmentStore();
   const { leaves } = useDoctorLeaveStore();
   const { addNotification } = useUIStore();
-
-  const handleMarkArrived = (apt: Appointment) => {
-    router.push('/reception/checkin?patientId=' + apt.patientId + '&appointmentId=' + apt.id);
-  };
 
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {
@@ -34,13 +35,39 @@ function AppointmentsContent() {
 
   const [activeTab, setActiveTab] = useState<'book' | 'upcoming'>('book');
 
-  // Booking Wizard State
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  // Selected Patient State: If preselected in URL, start with that patient; otherwise null
+  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(() => {
+    if (preselectedPatientId) {
+      return getPatientById(preselectedPatientId) || patients.find(p => p.id === preselectedPatientId) || null;
+    }
+    return null;
+  });
+
   const [patientSearch, setPatientSearch] = useState('');
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || 'doc-1');
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().slice(0, 10));
+
+  // Priority sorted doctors matching user screenshot (Dr. Arvind Shah, Dr. Test User, Dr. Sneha Mehta)
+  const displayedDoctors = useMemo(() => {
+    const preferredIds = ['doc-arvind', 'doc-test', 'doc-sneha'];
+    return [...doctorsList].sort((a, b) => {
+      const aIdx = preferredIds.indexOf(a.id);
+      const bIdx = preferredIds.indexOf(b.id);
+      if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+      if (aIdx !== -1) return -1;
+      if (bIdx !== -1) return 1;
+      return 0;
+    });
+  }, [doctorsList]);
+
+  const defaultDoctor = displayedDoctors[0] || doctorsList[0];
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(defaultDoctor?.id || 'doc-arvind');
+  const selectedDoctor = doctorsList.find(d => d.id === selectedDoctorId) || displayedDoctors[0] || doctorsList[0];
+
+  // Calendar State (Defaults to September 2026 to match mock clinical date)
+  const [calendarYear, setCalendarYear] = useState(2026);
+  const [calendarMonth, setCalendarMonth] = useState(8); // September (0-indexed)
+  const [selectedDate, setSelectedDate] = useState<string>('2026-09-27');
   const [selectedSlot, setSelectedSlot] = useState<string>('10:00');
-  const [visitType, setVisitType] = useState<VisitType>('Consultation');
+  const [visitPurpose, setVisitPurpose] = useState('');
   const [remarks, setRemarks] = useState('');
 
   // Booking Confirmation Modal
@@ -55,16 +82,31 @@ function AppointmentsContent() {
 
   useEffect(() => {
     if (preselectedPatientId) {
-      const p = getPatientById(preselectedPatientId);
+      const p = getPatientById(preselectedPatientId) || patients.find(x => x.id === preselectedPatientId);
       if (p) setSelectedPatient(p);
-    } else if (!selectedPatient && patients.length > 0) {
-      setSelectedPatient(patients[0]);
     }
   }, [preselectedPatientId, patients, getPatientById]);
 
-  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) || doctors[0];
+  // Filtered patients for search or full list of all patients
+  const filteredPatients = useMemo(() => {
+    const q = patientSearch.toLowerCase().trim();
+    if (!q) return [...patients];
+    const cleanDigits = q.replace(/\D/g, '');
+    return patients.filter(p => {
+      const fullName = `${p.firstName} ${p.middleName ? p.middleName + ' ' : ''}${p.lastName}`.toLowerCase();
+      const mrd = (p.mrdNumber || '').toLowerCase();
+      const mob = (p.mobile || '').replace(/\D/g, '');
+      const altMob = (p.alternateMobile || '').replace(/\D/g, '');
+      const city = (p.city || '').toLowerCase();
 
-  // Check if doctor is on approved leave on selected date (Scenario D)
+      return fullName.includes(q) ||
+        mrd.includes(q) ||
+        city.includes(q) ||
+        (cleanDigits.length >= 2 && (mob.includes(cleanDigits) || altMob.includes(cleanDigits)));
+    });
+  }, [patients, patientSearch]);
+
+  // Check if doctor is on approved leave on selected date
   const doctorLeaveOnDate = useMemo(() => {
     return leaves.find(
       l => l.doctorId === selectedDoctorId &&
@@ -74,24 +116,84 @@ function AppointmentsContent() {
     );
   }, [leaves, selectedDoctorId, selectedDate]);
 
-  // Available slots for selected doctor and date
-  const availableSlots = useMemo(() => {
-    return getAvailableSlots(selectedDoctorId, selectedDate);
-  }, [selectedDoctorId, selectedDate, getAvailableSlots]);
+  // Time formatting helpers
+  const format12Hour = (time24: string) => {
+    if (!time24) return '';
+    const [hStr, mStr] = time24.split(':');
+    const h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    if (isNaN(h)) return time24;
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${String(hour12).padStart(2, '0')}:${String(m || 0).padStart(2, '0')} ${period}`;
+  };
 
-  // Handle slot selection
-  useEffect(() => {
-    if (availableSlots.length > 0 && !availableSlots.includes(selectedSlot)) {
-      setSelectedSlot(availableSlots[0]);
+  const formatDisplayDate = (dateStr: string) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  // Pastel styles for patient avatars matching screenshot
+  const getAvatarPastel = (index: number) => {
+    const list = [
+      { bg: '#D1FAE5', color: '#059669' }, // Mint (KS)
+      { bg: '#FEF3C7', color: '#D97706' }, // Soft yellow (HH)
+      { bg: '#FFEDD5', color: '#EA580C' }, // Soft orange (RR)
+      { bg: '#CCFBF1', color: '#0D9488' }, // Teal (AD)
+      { bg: '#FEF3C7', color: '#B45309' }, // Amber (VS)
+      { bg: '#E0E7FF', color: '#4F46E5' }, // Indigo (AR)
+      { bg: '#D1FAE5', color: '#047857' }, // Emerald (AP)
+      { bg: '#FCE7F3', color: '#DB2777' }, // Pink
+    ];
+    return list[index % list.length];
+  };
+
+  const getInitials = (p: Patient) => {
+    const f = p.firstName?.[0] || '';
+    const l = p.lastName?.[0] || '';
+    return `${f}${l}`.toUpperCase() || 'P';
+  };
+
+  // Calendar calculations
+  const monthNames = [
+    'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+    'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+  ];
+
+  const daysInCurrentMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+  const firstDayOfMonth = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 is Sunday
+  const mondayOffset = (firstDayOfMonth + 6) % 7; // Convert to Monday-start (0 = Mon, 6 = Sun)
+
+  const handlePrevMonth = () => {
+    if (calendarMonth === 0) {
+      setCalendarMonth(11);
+      setCalendarYear(y => y - 1);
+    } else {
+      setCalendarMonth(m => m - 1);
     }
-  }, [availableSlots, selectedSlot]);
+  };
 
-  const morningSlots = SLOTS.filter(s => parseInt(s.split(':')[0]) < 13);
-  const afternoonSlots = SLOTS.filter(s => parseInt(s.split(':')[0]) >= 13);
+  const handleNextMonth = () => {
+    if (calendarMonth === 11) {
+      setCalendarMonth(0);
+      setCalendarYear(y => y + 1);
+    } else {
+      setCalendarMonth(m => m + 1);
+    }
+  };
+
+  // Morning, Afternoon, Evening Slot definitions
+  const morningSlots = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30'];
+  const afternoonSlots = ['12:00', '12:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30'];
+  const eveningSlots = ['17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00'];
+
+  const totalSlotsCount = morningSlots.length + afternoonSlots.length + eveningSlots.length;
 
   const handleBook = () => {
     if (!selectedPatient) {
-      alert('Please select a patient.');
+      alert('Please select a patient first.');
       return;
     }
 
@@ -106,10 +208,10 @@ function AppointmentsContent() {
       doctorId: selectedDoctor.id,
       doctorName: selectedDoctor.name,
       date: selectedDate,
-      time: selectedSlot,
-      visitType,
+      time: selectedSlot || '10:00',
+      visitType: 'Consultation' as VisitType,
       status: 'SCHEDULED' as const,
-      remarks: remarks.trim() || undefined,
+      remarks: (visitPurpose ? `[${visitPurpose}] ` : '') + (remarks ? remarks.trim() : ''),
     };
 
     addAppointment(newApt);
@@ -132,6 +234,10 @@ function AppointmentsContent() {
     setCancellingApt(null);
   };
 
+  const handleMarkArrived = (apt: Appointment) => {
+    router.push('/reception/checkin?patientId=' + apt.patientId + '&appointmentId=' + apt.id);
+  };
+
   // Filtered appointments for Upcoming tab
   const filteredAppointments = useMemo(() => {
     let list = appointments;
@@ -144,484 +250,188 @@ function AppointmentsContent() {
   if (!isMounted) {
     return (
       <div className="page-container" style={{ padding: '24px 0', minHeight: '80vh' }}>
-        <div className="page-header" style={{ marginBottom: 24 }}>
-          <div>
-            <div style={{ height: 28, width: 340, background: '#E2E8F0', borderRadius: 6, marginBottom: 8 }} />
-            <div style={{ height: 16, width: 500, background: '#F1F5F9', borderRadius: 4 }} />
-          </div>
-        </div>
-        <div className="card" style={{ padding: 48, textAlign: 'center', background: '#FFFFFF', borderRadius: 12, border: '1px solid #E2E8F0' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-            <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Calendar size={26} style={{ color: 'var(--primary)', opacity: 0.7 }} />
-            </div>
-            <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text-primary)' }}>Loading appointment schedule...</div>
-            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Synchronizing time slot calendar and live patient queue...</div>
-          </div>
-        </div>
+        <div style={{ height: 28, width: 340, background: '#E2E8F0', borderRadius: 6, marginBottom: 8 }} />
       </div>
     );
   }
 
   return (
-    <div className="page-container">
-      {/* Header */}
-      <div className="page-header">
+    <div className="page-container" style={{ maxWidth: 1280, margin: '0 auto', paddingBottom: 60 }}>
+      <style>{`
+        .book-patient-card {
+          transition: all 0.18s ease;
+          background: #FFFFFF;
+          border: 1px solid #F1F5F9;
+        }
+        .book-patient-card:hover {
+          transform: translateY(-2px);
+          border-color: #EA580C !important;
+          box-shadow: 0 6px 18px rgba(234, 88, 12, 0.12) !important;
+        }
+        .doctor-choice-card {
+          transition: all 0.15s ease;
+        }
+        .doctor-choice-card:hover {
+          border-color: #EA580C !important;
+        }
+        .slot-pill-btn {
+          transition: all 0.15s ease;
+        }
+        .slot-pill-btn:hover {
+          border-color: #EA580C !important;
+        }
+        @media (max-width: 1024px) {
+          .book-step2-grid {
+            grid-template-columns: 1fr !important;
+            gap: 20px !important;
+          }
+        }
+      `}</style>
+
+      {/* ======================================================== */}
+      {/* 1. TOP HEADER WITH STEP INDICATOR                        */}
+      {/* ======================================================== */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 16,
+        marginBottom: 24,
+        marginTop: 6
+      }}>
         <div>
-          <h1 className="page-title">Appointment Scheduling & Calendar</h1>
-          <p className="page-subtitle">2-step smart booking wizard: slot auto-availability calculation, instant WhatsApp/SMS notification preview, and reschedule management.</p>
+          <h1 style={{
+            fontSize: 26,
+            fontWeight: 900,
+            color: '#0F172A',
+            letterSpacing: '-0.02em',
+            margin: 0,
+            fontFamily: 'Outfit, sans-serif'
+          }}>
+            BOOK APPOINTMENT
+          </h1>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 11,
+            fontWeight: 800,
+            color: '#64748B',
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            marginTop: 4
+          }}>
+            <Calendar size={13} style={{ color: '#EA580C' }} />
+            <span>OPD SCHEDULING WORKFLOW</span>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        {/* Step Indicator & Tab Switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {/* Step Pill (Matches user screenshot) */}
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 12,
+            background: '#FFFFFF',
+            border: '1.5px solid #E2E8F0',
+            borderRadius: 40,
+            padding: '6px 18px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
+          }}>
+            <div
+              onClick={() => {
+                if (selectedPatient) setSelectedPatient(null);
+                setActiveTab('book');
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                cursor: selectedPatient ? 'pointer' : 'default'
+              }}
+            >
+              <span style={{
+                width: 22,
+                height: 22,
+                borderRadius: '50%',
+                background: !selectedPatient ? '#EA580C' : '#16A34A',
+                color: '#FFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 11,
+                fontWeight: 800
+              }}>
+                {!selectedPatient ? '1' : '✓'}
+              </span>
+              <span style={{
+                fontSize: 12,
+                fontWeight: 800,
+                color: !selectedPatient ? '#0F172A' : '#64748B',
+                letterSpacing: '0.04em'
+              }}>
+                SELECT PATIENT
+              </span>
+            </div>
+
+            <span style={{ color: '#CBD5E1' }}>—</span>
+
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              opacity: selectedPatient ? 1 : 0.5
+            }}>
+              <span style={{
+                width: 22,
+                height: 22,
+                borderRadius: '50%',
+                background: selectedPatient ? '#EA580C' : '#F1F5F9',
+                color: selectedPatient ? '#FFFFFF' : '#64748B',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 11,
+                fontWeight: 800
+              }}>
+                2
+              </span>
+              <span style={{
+                fontSize: 12,
+                fontWeight: 800,
+                color: selectedPatient ? '#0F172A' : '#64748B',
+                letterSpacing: '0.04em'
+              }}>
+                BOOKING
+              </span>
+            </div>
+          </div>
+
+          {/* Tab Button for Upcoming Schedule */}
           <button
-            onClick={() => setActiveTab('book')}
-            className={`btn ${activeTab === 'book' ? 'btn-primary' : 'btn-ghost'}`}
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'book' ? 'upcoming' : 'book')}
+            className="btn btn-ghost btn-sm"
+            style={{ fontWeight: 700, fontSize: 12 }}
           >
-            <CalendarPlus size={16} /> Book Appointment
-          </button>
-          <button
-            onClick={() => setActiveTab('upcoming')}
-            className={`btn ${activeTab === 'upcoming' ? 'btn-primary' : 'btn-ghost'}`}
-            suppressHydrationWarning
-          >
-            <Calendar size={16} /> Upcoming Schedule ({appointments.length})
+            {activeTab === 'book' ? `View Upcoming (${appointments.length})` : '← Back to Booking'}
           </button>
         </div>
       </div>
 
-      {activeTab === 'book' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24, alignItems: 'start' }}>
-          {/* Wizard Form */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Step 1: Patient Selection */}
-            <div className="card">
-              <div className="card-header">
-                <span className="card-title">
-                  <User size={18} color="var(--primary)" />
-                  Step 1: Patient Details
-                </span>
-                <Link href="/reception/register">
-                  <button className="btn btn-ghost btn-sm">+ New Patient</button>
-                </Link>
-              </div>
-
-              <div className="card-body">
-                {/* Search existing */}
-                <div style={{ position: 'relative', marginBottom: 14 }}>
-                  <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-disabled)' }} />
-                  <input
-                    type="text"
-                    className="form-input"
-                    style={{ paddingLeft: 36 }}
-                    placeholder="Search patient by Name, MRD #, or Phone..."
-                    value={patientSearch}
-                    onChange={e => setPatientSearch(e.target.value)}
-                  />
-                  {patientSearch && (
-                    <div style={{
-                      position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
-                      background: 'var(--bg-card)', border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-xl)',
-                      zIndex: 100, maxHeight: 200, overflowY: 'auto'
-                    }}>
-                      {patients.filter(p =>
-                        p.firstName.toLowerCase().includes(patientSearch.toLowerCase()) ||
-                        p.lastName.toLowerCase().includes(patientSearch.toLowerCase()) ||
-                        p.mrdNumber.toLowerCase().includes(patientSearch.toLowerCase()) ||
-                        p.mobile.includes(patientSearch)
-                      ).map(p => (
-                        <div
-                          key={p.id}
-                          onClick={() => {
-                            setSelectedPatient(p);
-                            setPatientSearch('');
-                          }}
-                          style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}
-                        >
-                          <span style={{ fontWeight: 700 }}>{p.firstName} {p.lastName} ({p.mrdNumber})</span>
-                          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.mobile}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Selected patient preview */}
-                {selectedPatient && (
-                  <div style={{
-                    padding: 14, background: 'var(--primary-light)', borderRadius: 'var(--radius-md)',
-                    border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div className="avatar avatar-md" style={{
-                        background: selectedPatient.gender === 'F' ? 'linear-gradient(135deg, #EC4899, #F43F5E)' : 'linear-gradient(135deg, #6366F1, #3B82F6)'
-                      }}>
-                        {selectedPatient.firstName[0]}{selectedPatient.lastName[0]}
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {selectedPatient.firstName} {selectedPatient.lastName}
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {selectedPatient.mrdNumber} • {selectedPatient.age}Y/{selectedPatient.gender} • Mob: {selectedPatient.mobile}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="badge badge-success">Selected</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Step 2: Doctor, Date & Time Slots */}
-            <div className="card">
-              <div className="card-header">
-                <span className="card-title">
-                  <Clock size={18} color="var(--primary)" />
-                  Step 2: Doctor & Time Slot
-                </span>
-              </div>
-
-              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {/* Doctor Selection Grid */}
-                <div className="form-group">
-                  <label className="form-label required">Select Doctor</label>
-                  <div className="doctor-selection-grid">
-                    {doctors.map(doc => {
-                      const isSelected = selectedDoctorId === doc.id;
-                      return (
-                        <div
-                          key={doc.id}
-                          onClick={() => setSelectedDoctorId(doc.id)}
-                          style={{
-                            padding: 12, borderRadius: 'var(--radius-md)', cursor: 'pointer',
-                            border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
-                            background: isSelected ? 'var(--primary-light)' : 'var(--bg-card)',
-                            display: 'flex', alignItems: 'center', gap: 10, transition: 'var(--transition)'
-                          }}
-                        >
-                          <div className="avatar avatar-md" style={{ background: doc.avatarColor }}>
-                            {doc.initials}
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 700, fontSize: 13 }}>{doc.name}</div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{doc.specialization} • {doc.room}</div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Date Picker */}
-                <div className="form-group">
-                  <label className="form-label required">Appointment Date</label>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDate('2026-09-19')}
-                      className={`btn ${selectedDate === '2026-09-19' ? 'btn-primary' : 'btn-ghost'}`}
-                    >
-                      Today (19 Sep)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDate('2026-09-20')}
-                      className={`btn ${selectedDate === '2026-09-20' ? 'btn-primary' : 'btn-ghost'}`}
-                    >
-                      Tomorrow (20 Sep)
-                    </button>
-                    <input
-                      type="date"
-                      className="form-input"
-                      style={{ width: 170 }}
-                      value={selectedDate}
-                      onChange={e => setSelectedDate(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {/* Doctor Leave Warning Banner (Scenario D) */}
-                {doctorLeaveOnDate && (
-                  <div style={{
-                    padding: '14px 16px',
-                    background: 'rgba(239, 68, 68, 0.08)',
-                    border: '1px solid rgba(239, 68, 68, 0.3)',
-                    borderRadius: 'var(--radius-md)',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    color: '#B91C1C'
-                  }}>
-                    <AlertCircle size={20} className="shrink-0" style={{ color: '#DC2626', marginTop: 2 }} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 800, fontSize: 13 }}>
-                        🚫 Dr. {selectedDoctor.name} is on Approved Leave
-                      </div>
-                      <div style={{ fontSize: 12, marginTop: 4, color: '#DC2626', lineHeight: 1.5 }}>
-                        Reason: <strong>{doctorLeaveOnDate.reason}</strong> ({doctorLeaveOnDate.type})<br />
-                        Leave Period: <strong>{doctorLeaveOnDate.startDate}</strong> to <strong>{doctorLeaveOnDate.endDate}</strong><br />
-                        Online appointment slot reservation is disabled for this physician on this date to prevent patient double-booking.
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Interactive Time Slot Grid */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <label className="form-label required" style={{ margin: 0 }} suppressHydrationWarning>
-                      Available Time Slots ({availableSlots.length} available)
-                    </label>
-                    {!doctorLeaveOnDate && (
-                      <div style={{ display: 'flex', gap: 12, fontSize: 11, color: 'var(--text-muted)' }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--primary)' }} /> Selected
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--bg-muted)', border: '1px solid var(--border)' }} /> Available
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} /> Booked
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {doctorLeaveOnDate ? (
-                    <div style={{
-                      padding: 24, textAlign: 'center', background: 'var(--bg-muted)',
-                      borderRadius: 'var(--radius-md)', border: '1px dashed rgba(239, 68, 68, 0.4)',
-                      color: 'var(--text-muted)'
-                    }}>
-                      <Clock size={28} style={{ margin: '0 auto 8px', color: '#EF4444' }} />
-                      <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 13 }}>
-                        All Slots Blocked — Doctor on Approved Leave
-                      </div>
-                      <div style={{ fontSize: 12, marginTop: 4, color: 'var(--text-muted)' }}>
-                        Dr. {selectedDoctor.name} is away on {selectedDate}. Please select another date or choose a different consulting doctor.
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Morning Slots */}
-                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 6 }}>
-                        Morning Session (09:00 AM – 12:00 PM)
-                      </div>
-                      <div className="slots-grid" style={{ marginBottom: 14 }}>
-                        {morningSlots.map(slot => {
-                          const isAvail = availableSlots.includes(slot);
-                          const isSel = selectedSlot === slot;
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              disabled={!isAvail}
-                              onClick={() => setSelectedSlot(slot)}
-                              className="btn"
-                              style={{
-                                padding: '8px 0', justifyContent: 'center', fontSize: 12,
-                                background: isSel ? 'var(--primary)' : isAvail ? 'var(--bg-card)' : 'var(--bg-muted)',
-                                color: isSel ? 'white' : isAvail ? 'var(--text-primary)' : 'var(--text-disabled)',
-                                border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
-                                cursor: isAvail ? 'pointer' : 'not-allowed',
-                                textDecoration: !isAvail ? 'line-through' : 'none'
-                              }}
-                            >
-                              {slot}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Afternoon Slots */}
-                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 6 }}>
-                        Afternoon Session (02:00 PM – 05:00 PM)
-                      </div>
-                      <div className="slots-grid">
-                        {afternoonSlots.map(slot => {
-                          const isAvail = availableSlots.includes(slot);
-                          const isSel = selectedSlot === slot;
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              disabled={!isAvail}
-                              onClick={() => setSelectedSlot(slot)}
-                              className="btn"
-                              style={{
-                                padding: '8px 0', justifyContent: 'center', fontSize: 12,
-                                background: isSel ? 'var(--primary)' : isAvail ? 'var(--bg-card)' : 'var(--bg-muted)',
-                                color: isSel ? 'white' : isAvail ? 'var(--text-primary)' : 'var(--text-disabled)',
-                                border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
-                                cursor: isAvail ? 'pointer' : 'not-allowed',
-                                textDecoration: !isAvail ? 'line-through' : 'none'
-                              }}
-                            >
-                              {slot}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                {/* Visit Type & Reason */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                  <div className="form-group">
-                    <label className="form-label required">Visit Type</label>
-                    <select
-                      className="form-select"
-                      value={visitType}
-                      onChange={e => setVisitType(e.target.value as VisitType)}
-                    >
-                      <option value="Consultation">Consultation (₹500)</option>
-                      <option value="Follow-Up">Follow-Up (₹300)</option>
-                      <option value="Procedure">Procedure (₹1500)</option>
-                      <option value="Emergency">Emergency</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Chief Complaint / Notes</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Skin rash, Joint pain"
-                      value={remarks}
-                      onChange={e => setRemarks(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {/* Submit button */}
-                <button
-                  type="button"
-                  disabled={!!doctorLeaveOnDate}
-                  onClick={handleBook}
-                  className={`btn ${doctorLeaveOnDate ? 'btn-ghost' : 'btn-primary'} btn-lg`}
-                  style={{
-                    justifyContent: 'center', padding: '13px 20px', fontSize: 15,
-                    cursor: doctorLeaveOnDate ? 'not-allowed' : 'pointer',
-                    opacity: doctorLeaveOnDate ? 0.6 : 1,
-                    fontWeight: 800
-                  }}
-                  title={doctorLeaveOnDate ? `Doctor on approved leave (${doctorLeaveOnDate.reason})` : undefined}
-                >
-                  <CalendarPlus size={18} />
-                  {doctorLeaveOnDate ? 'Doctor on Approved Leave (Booking Locked)' : 'Submit & Confirm Appointment Slot'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: Appointment Slip Preview */}
-          <div style={{ position: 'sticky', top: 'calc(var(--header-h) + 24px)' }}>
-            <div className="card">
-              <div className="card-header">
-                <span className="card-title">
-                  <Calendar size={16} color="var(--primary)" />
-                  Appointment Booking Summary
-                </span>
-                <span className="badge badge-info">Slip Preview</span>
-              </div>
-
-              <div className="card-body">
-                <div style={{
-                  background: '#FFFFFF',
-                  border: '2px dashed #94A3B8',
-                  borderRadius: 12,
-                  padding: 18,
-                  fontFamily: 'monospace',
-                  color: '#0F172A',
-                  boxShadow: '0 4px 16px rgba(0,0,0,0.06)'
-                }}>
-                  <div style={{ textAlign: 'center', borderBottom: '1px solid #CBD5E1', paddingBottom: 8, marginBottom: 12 }}>
-                    <div style={{ fontWeight: 900, fontSize: 14 }}>MEDFLOW OUTPATIENT CLINIC</div>
-                    <div style={{ fontSize: 10, color: '#64748B' }}>Appointment Booking Voucher</div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748B' }}>Patient Name:</span>
-                      <span style={{ fontWeight: 800 }}>
-                        {selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}` : '—'}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748B' }}>MRD Number:</span>
-                      <span style={{ fontWeight: 700, color: '#6366F1' }}>
-                        {selectedPatient?.mrdNumber || '—'}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748B' }}>Doctor:</span>
-                      <span style={{ fontWeight: 700 }}>{selectedDoctor.name}</span>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748B' }}>Department:</span>
-                      <span>{selectedDoctor.specialization} ({selectedDoctor.room})</span>
-                    </div>
-
-                    <div style={{ margin: '8px 0', padding: '10px 0', borderTop: '1px dashed #CBD5E1', borderBottom: '1px dashed #CBD5E1' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ color: '#64748B' }}>Scheduled Slot:</span>
-                        <span style={{ fontSize: 14, fontWeight: 900, color: doctorLeaveOnDate ? '#DC2626' : '#059669' }}>
-                          {doctorLeaveOnDate ? 'BLOCKED (ON LEAVE)' : `${selectedDate} at ${selectedSlot}`}
-                        </span>
-                      </div>
-                      {doctorLeaveOnDate && (
-                        <div style={{ fontSize: 10, color: '#DC2626', marginTop: 4, fontWeight: 600 }}>
-                          ⚠ {doctorLeaveOnDate.reason} ({doctorLeaveOnDate.startDate} to {doctorLeaveOnDate.endDate})
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                        <span style={{ color: '#64748B' }}>Visit Type:</span>
-                        <span style={{ fontWeight: 700 }}>{visitType}</span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748B' }}>Estimated Fee:</span>
-                      <span style={{ fontWeight: 800 }}>
-                        ₹{visitType === 'Consultation' ? 500 : visitType === 'Follow-Up' ? 300 : visitType === 'Procedure' ? 1500 : 0}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div style={{ marginTop: 14, paddingTop: 8, borderTop: '1px solid #E2E8F0', fontSize: 9, color: '#64748B', textAlign: 'center' }}>
-                    * Please arrive 15 minutes prior to scheduled slot for vitals triage.
-                  </div>
-                </div>
-
-                <div style={{ marginTop: 16 }}>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="btn btn-ghost"
-                    style={{ width: '100%', justifyContent: 'center' }}
-                  >
-                    <Printer size={15} /> Print Appointment Slip
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* Upcoming Appointments Tab */
-        <div className="card">
-          <div className="card-header">
+      {/* ======================================================== */}
+      {/* 2. UPCOMING TAB (Scheduled appointments table)           */}
+      {/* ======================================================== */}
+      {activeTab === 'upcoming' ? (
+        <div className="card" style={{ borderRadius: 16 }}>
+          <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="card-title">
               <Calendar size={18} color="var(--primary)" />
-              Scheduled OPD Appointments
+              Scheduled OPD Appointments ({filteredAppointments.length})
             </span>
 
-            {/* Filter */}
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 onClick={() => setFilterDate('ALL')}
@@ -630,16 +440,10 @@ function AppointmentsContent() {
                 All Dates
               </button>
               <button
-                onClick={() => setFilterDate('2026-09-19')}
-                className={`btn btn-sm ${filterDate === '2026-09-19' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setFilterDate('2026-09-27')}
+                className={`btn btn-sm ${filterDate === '2026-09-27' ? 'btn-primary' : 'btn-ghost'}`}
               >
-                Today (19 Sep)
-              </button>
-              <button
-                onClick={() => setFilterDate('2026-09-20')}
-                className={`btn btn-sm ${filterDate === '2026-09-20' ? 'btn-primary' : 'btn-ghost'}`}
-              >
-                Tomorrow (20 Sep)
+                Today (27 Sep)
               </button>
             </div>
           </div>
@@ -670,9 +474,9 @@ function AppointmentsContent() {
                     <tr key={apt.id}>
                       <td>
                         <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
-                          {apt.time}
+                          {format12Hour(apt.time) || apt.time}
                         </div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{apt.date}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{formatDisplayDate(apt.date)}</div>
                       </td>
 
                       <td>
@@ -721,12 +525,6 @@ function AppointmentsContent() {
                                 </button>
                               </Link>
 
-                              <Link href={`/reception/appointments/reschedule/${apt.id}`} title="Reschedule Slot">
-                                <button className="btn btn-ghost btn-sm">
-                                  Reschedule
-                                </button>
-                              </Link>
-
                               <button
                                 onClick={() => setCancellingApt(apt)}
                                 className="btn btn-ghost btn-sm"
@@ -753,6 +551,799 @@ function AppointmentsContent() {
             </table>
           </div>
         </div>
+      ) : !selectedPatient ? (
+        /* ======================================================== */
+        /* 3. STEP 1: PATIENT DIRECTORY GRID (Matches Screenshot 1) */
+        /* ======================================================== */
+        <div style={{
+          background: '#FFFFFF',
+          borderRadius: 16,
+          border: '1px solid #E2E8F0',
+          boxShadow: '0 4px 18px rgba(0,0,0,0.03)',
+          overflow: 'hidden'
+        }}>
+          {/* Top Search & Actions Bar */}
+          <div style={{
+            padding: '16px 20px',
+            borderBottom: '1px solid #F1F5F9',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            flexWrap: 'wrap'
+          }}>
+            <div style={{ flex: 1, minWidth: 260, position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Search size={18} style={{ position: 'absolute', left: 14, color: '#94A3B8' }} />
+              <input
+                type="text"
+                placeholder="Search by name, MRD, or mobile number..."
+                value={patientSearch}
+                onChange={e => setPatientSearch(e.target.value)}
+                style={{
+                  width: '100%',
+                  height: 44,
+                  paddingLeft: 42,
+                  paddingRight: patientSearch ? 36 : 14,
+                  fontSize: 13.5,
+                  borderRadius: 8,
+                  border: '1px solid #E2E8F0',
+                  outline: 'none',
+                  color: '#0F172A',
+                  background: '#FFFFFF'
+                }}
+              />
+              {patientSearch && (
+                <button
+                  type="button"
+                  onClick={() => setPatientSearch('')}
+                  style={{
+                    position: 'absolute', right: 10,
+                    background: 'transparent', border: 'none',
+                    color: '#94A3B8', cursor: 'pointer', padding: 4
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button
+                type="button"
+                style={{
+                  height: 42,
+                  padding: '0 16px',
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: '#0F172A',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  letterSpacing: '0.04em'
+                }}
+              >
+                <Scan size={15} style={{ color: '#64748B' }} /> SEARCH DB
+              </button>
+
+              <Link href="/reception/register?returnTo=/reception/appointments">
+                <button
+                  type="button"
+                  style={{
+                    height: 42,
+                    padding: '0 18px',
+                    background: 'transparent',
+                    border: 'none',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: '#EA580C',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    cursor: 'pointer',
+                    letterSpacing: '0.04em'
+                  }}
+                >
+                  <UserPlus size={16} /> + NEW PATIENT
+                </button>
+              </Link>
+            </div>
+          </div>
+
+          {/* Section Sub-Header: Patient Directory Bar */}
+          <div style={{
+            padding: '12px 20px',
+            background: '#FAFAFA',
+            borderBottom: '1px solid #F1F5F9',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#64748B',
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase'
+            }}>
+              <Users size={14} style={{ color: '#64748B' }} />
+              <span>PATIENT DIRECTORY</span>
+            </div>
+            <span style={{
+              fontSize: 11,
+              fontWeight: 600,
+              color: '#64748B',
+              background: '#F1F5F9',
+              padding: '2px 10px',
+              borderRadius: 12
+            }}>
+              {filteredPatients.length} patients
+            </span>
+          </div>
+
+          {/* Grid of Patient Cards (Exact 5-column / responsive grid) */}
+          <div style={{
+            padding: 20,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 14
+          }}>
+            {filteredPatients.length > 0 ? (
+              filteredPatients.map((p, idx) => {
+                const pastel = getAvatarPastel(idx);
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => setSelectedPatient(p)}
+                    className="book-patient-card"
+                    style={{
+                      borderRadius: 12,
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      cursor: 'pointer',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <div style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: '50%',
+                        background: pastel.bg,
+                        color: pastel.color,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 800,
+                        fontSize: 12,
+                        letterSpacing: '0.04em',
+                        flexShrink: 0
+                      }}>
+                        {getInitials(p)}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          color: '#0F172A',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          letterSpacing: '0.02em'
+                        }}>
+                          {p.firstName.toUpperCase()} {p.lastName.toUpperCase()}
+                        </div>
+                        <div style={{
+                          fontSize: 10,
+                          color: '#64748B',
+                          marginTop: 2,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}>
+                          {p.mrdNumber}
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowRight size={14} style={{ color: '#CBD5E1', flexShrink: 0 }} />
+                  </div>
+                );
+              })
+            ) : (
+              <div style={{ gridColumn: '1 / -1', padding: '40px 20px', textAlign: 'center' }}>
+                <p style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: '0 0 6px 0' }}>
+                  No patient found matching "{patientSearch}"
+                </p>
+                <p style={{ fontSize: 12, color: '#64748B', margin: '0 0 16px 0' }}>
+                  Register a new patient now to immediately schedule an appointment.
+                </p>
+                <Link href="/reception/register?returnTo=/reception/appointments">
+                  <button type="button" className="btn btn-primary btn-sm">
+                    <UserPlus size={14} /> + Register New Patient
+                  </button>
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* ======================================================== */
+        /* 4. STEP 2: BOOKING DETAILS (Matches Screenshot 2)        */
+        /* ======================================================== */
+        <div style={{ animation: 'fadeIn 0.2s ease-in-out' }}>
+          
+          {/* Top Patient Header Bar */}
+          <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 14,
+            padding: '14px 22px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+            marginBottom: 20
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{
+                width: 38,
+                height: 38,
+                borderRadius: '50%',
+                background: '#FFF7ED',
+                border: '1px solid #FFEDD5',
+                color: '#EA580C',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <User size={18} />
+              </div>
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A', letterSpacing: '0.02em' }}>
+                  {selectedPatient.firstName.toUpperCase()} {selectedPatient.lastName.toUpperCase()}
+                </div>
+                <div style={{ fontSize: 11, color: '#64748B', marginTop: 2, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <span>{selectedPatient.mrdNumber}</span>
+                  <span>•</span>
+                  <span>{selectedPatient.gender}</span>
+                  <span>•</span>
+                  <span>{selectedPatient.mobile}</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedPatient(null)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#64748B',
+                fontSize: 11,
+                fontWeight: 800,
+                letterSpacing: '0.05em',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              ← CHANGE PATIENT
+            </button>
+          </div>
+
+          {/* 2-Column Booking Layout */}
+          <div className="book-step2-grid" style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 1fr)',
+            gap: 20,
+            alignItems: 'stretch'
+          }}>
+            
+            {/* ---------------------------------------------------- */}
+            {/* LEFT COLUMN: Clinical Details                        */}
+            {/* ---------------------------------------------------- */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 14,
+              border: '1px solid #E2E8F0',
+              padding: '22px 24px',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.02)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 18
+            }}>
+              {/* Header */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Stethoscope size={17} style={{ color: '#64748B' }} />
+                <span style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                  CLINICAL DETAILS
+                </span>
+              </div>
+
+              {/* Assign Consultant */}
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: '0.05em', marginBottom: 10, textTransform: 'uppercase' }}>
+                  ASSIGN CONSULTANT *
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {displayedDoctors.slice(0, 3).map(doc => {
+                    const isSelected = selectedDoctorId === doc.id;
+                    return (
+                      <div
+                        key={doc.id}
+                        onClick={() => setSelectedDoctorId(doc.id)}
+                        className="doctor-choice-card"
+                        style={{
+                          padding: '12px 16px',
+                          borderRadius: 10,
+                          cursor: 'pointer',
+                          border: isSelected ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                          background: isSelected ? '#FFF7ED' : '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <div style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: '50%',
+                            background: isSelected ? '#EA580C' : '#F1F5F9',
+                            color: isSelected ? '#FFFFFF' : '#64748B',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 800,
+                            fontSize: 12,
+                            flexShrink: 0
+                          }}>
+                            D
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 800, fontSize: 12.5, color: '#0F172A', textTransform: 'uppercase' }}>
+                              {doc.name.toUpperCase().startsWith('DR.') ? doc.name.toUpperCase() : `DR. ${doc.name.toUpperCase()}`}
+                            </div>
+                            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                              {doc.specialization}
+                            </div>
+                          </div>
+                        </div>
+
+                        {isSelected && (
+                          <div style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            border: '1.5px solid #EA580C',
+                            color: '#EA580C',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 11,
+                            fontWeight: 900
+                          }}>
+                            ✓
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Purpose of Visit */}
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: '0.05em', marginBottom: 6, textTransform: 'uppercase' }}>
+                  PURPOSE OF VISIT *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Follow-up, Chest Pain..."
+                  value={visitPurpose}
+                  onChange={e => setVisitPurpose(e.target.value)}
+                  style={{
+                    width: '100%',
+                    height: 42,
+                    padding: '0 14px',
+                    borderRadius: 8,
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: 13,
+                    color: '#0F172A',
+                    outline: 'none'
+                  }}
+                />
+              </div>
+
+              {/* Remarks */}
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: '0.05em', marginBottom: 6, textTransform: 'uppercase' }}>
+                  REMARKS
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Any special notes for the doctor..."
+                  value={remarks}
+                  onChange={e => setRemarks(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: 13,
+                    color: '#0F172A',
+                    outline: 'none',
+                    resize: 'none'
+                  }}
+                />
+              </div>
+
+              {/* Summary Pill Bar at bottom left (Matches Screenshot 2) */}
+              <div style={{
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                borderRadius: 8,
+                padding: '10px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                fontSize: 12,
+                color: '#64748B',
+                fontWeight: 700
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Calendar size={14} style={{ color: '#94A3B8' }} />
+                  <span>{formatDisplayDate(selectedDate)}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Clock size={14} style={{ color: '#94A3B8' }} />
+                  <span>{selectedSlot ? format12Hour(selectedSlot) : 'No slot selected'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* ---------------------------------------------------- */}
+            {/* RIGHT COLUMN: Calendar & Available Slots             */}
+            {/* ---------------------------------------------------- */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 14,
+              border: '1px solid #E2E8F0',
+              padding: '22px 24px',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.02)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 20
+            }}>
+              {/* Appointment Date Selection (Today, Tomorrow, and Calendar picker) */}
+              <div>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 10
+                }}>
+                  <div style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: '#64748B',
+                    letterSpacing: '0.05em',
+                    textTransform: 'uppercase',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}>
+                    <Calendar size={14} style={{ color: '#EA580C' }} />
+                    <span>APPOINTMENT DATE *</span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700 }}>
+                    <span style={{ color: '#64748B' }}>Selected:</span>
+                    <strong style={{ color: '#0F172A' }}>{formatDisplayDate(selectedDate)}</strong>
+                    {selectedDate === '2026-09-27' && (
+                      <span style={{ fontSize: 9.5, background: '#DCFCE7', color: '#16A34A', padding: '1px 6px', borderRadius: 4, fontWeight: 800 }}>
+                        TODAY
+                      </span>
+                    )}
+                    {selectedDate === '2026-09-28' && (
+                      <span style={{ fontSize: 9.5, background: '#EFF6FF', color: '#2563EB', padding: '1px 6px', borderRadius: 4, fontWeight: 800 }}>
+                        TOMORROW
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Quick Date Selectors: Today, Tomorrow, and Calendar */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap'
+                }}>
+                  {/* Today Button */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('2026-09-27')}
+                    style={{
+                      height: 42,
+                      padding: '0 16px',
+                      borderRadius: 8,
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: selectedDate === '2026-09-27' ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                      background: selectedDate === '2026-09-27' ? '#FFF7ED' : '#FFFFFF',
+                      color: selectedDate === '2026-09-27' ? '#EA580C' : '#334155',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      boxShadow: selectedDate === '2026-09-27' ? '0 2px 6px rgba(234, 88, 12, 0.15)' : 'none',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span>⚡ Today</span>
+                    <span style={{ fontSize: 11, opacity: 0.8, fontWeight: 700 }}>(27 Sep)</span>
+                  </button>
+
+                  {/* Tomorrow Button */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('2026-09-28')}
+                    style={{
+                      height: 42,
+                      padding: '0 16px',
+                      borderRadius: 8,
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: selectedDate === '2026-09-28' ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                      background: selectedDate === '2026-09-28' ? '#FFF7ED' : '#FFFFFF',
+                      color: selectedDate === '2026-09-28' ? '#EA580C' : '#334155',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      boxShadow: selectedDate === '2026-09-28' ? '0 2px 6px rgba(234, 88, 12, 0.15)' : 'none',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span>Tomorrow</span>
+                    <span style={{ fontSize: 11, opacity: 0.8, fontWeight: 700 }}>(28 Sep)</span>
+                  </button>
+
+                  {/* Calendar Date Picker Input */}
+                  <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                    <Calendar
+                      size={15}
+                      style={{
+                        position: 'absolute',
+                        left: 12,
+                        color: (selectedDate !== '2026-09-27' && selectedDate !== '2026-09-28') ? '#EA580C' : '#64748B',
+                        pointerEvents: 'none'
+                      }}
+                    />
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={e => {
+                        if (e.target.value) setSelectedDate(e.target.value);
+                      }}
+                      style={{
+                        height: 42,
+                        paddingLeft: 36,
+                        paddingRight: 12,
+                        borderRadius: 8,
+                        border: (selectedDate !== '2026-09-27' && selectedDate !== '2026-09-28') ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                        background: (selectedDate !== '2026-09-27' && selectedDate !== '2026-09-28') ? '#FFF7ED' : '#FFFFFF',
+                        color: (selectedDate !== '2026-09-27' && selectedDate !== '2026-09-28') ? '#EA580C' : '#334155',
+                        fontSize: 12.5,
+                        fontWeight: 800,
+                        outline: 'none',
+                        cursor: 'pointer'
+                      }}
+                      title="Select date from Calendar"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Available Slots Section */}
+              <div style={{ borderTop: '1px solid #F1F5F9', paddingTop: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Clock size={15} style={{ color: '#64748B' }} />
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                      AVAILABLE SLOTS
+                    </span>
+                  </div>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#EA580C' }}>
+                    {totalSlotsCount} total
+                  </span>
+                </div>
+
+                {/* Morning Session */}
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: '#EA580C', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                    🌅 MORNING
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {morningSlots.map(slot => {
+                      const isSel = selectedSlot === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSelectedSlot(slot)}
+                          className="slot-pill-btn"
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            border: isSel ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                            background: isSel ? '#FFF7ED' : '#FFFFFF',
+                            color: isSel ? '#EA580C' : '#334155',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Afternoon Session */}
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: '#EA580C', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                    ☀️ AFTERNOON
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {afternoonSlots.map(slot => {
+                      const isSel = selectedSlot === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSelectedSlot(slot)}
+                          className="slot-pill-btn"
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            border: isSel ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                            background: isSel ? '#FFF7ED' : '#FFFFFF',
+                            color: isSel ? '#EA580C' : '#334155',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Evening Session */}
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: '#EA580C', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                    🌆 EVENING
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {eveningSlots.map(slot => {
+                      const isSel = selectedSlot === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSelectedSlot(slot)}
+                          className="slot-pill-btn"
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            border: isSel ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
+                            background: isSel ? '#FFF7ED' : '#FFFFFF',
+                            color: isSel ? '#EA580C' : '#334155',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+
+          {/* ======================================================== */}
+          {/* BOTTOM FOOTER BAR (Matches Screenshot 2)                 */}
+          {/* ======================================================== */}
+          <div style={{
+            marginTop: 24,
+            padding: '16px 20px',
+            background: '#FFFFFF',
+            borderRadius: 14,
+            border: '1px solid #E2E8F0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 14
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#94A3B8' }}>
+              <Info size={15} />
+              <span>SMS confirmation sent on booking</span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button
+                type="button"
+                onClick={() => setSelectedPatient(null)}
+                style={{
+                  height: 42,
+                  padding: '0 20px',
+                  borderRadius: 8,
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  color: '#64748B',
+                  fontWeight: 800,
+                  fontSize: 12.5,
+                  letterSpacing: '0.04em',
+                  cursor: 'pointer'
+                }}
+              >
+                CANCEL
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBook}
+                disabled={!!doctorLeaveOnDate}
+                style={{
+                  height: 42,
+                  padding: '0 24px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#F97316', // Vibrant coral/orange button from user screenshot
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  letterSpacing: '0.04em',
+                  cursor: doctorLeaveOnDate ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  boxShadow: '0 4px 12px rgba(249, 115, 22, 0.25)'
+                }}
+              >
+                <CalendarPlus size={16} />
+                CONFIRM BOOKING
+              </button>
+            </div>
+          </div>
+
+        </div>
       )}
 
       {/* Booking Confirmation Dialog */}
@@ -770,17 +1361,17 @@ function AppointmentsContent() {
 
             <div className="modal-body">
               <div style={{ textAlign: 'center', padding: '10px 0' }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>
                   {bookedAppointment.patientName}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                   Confirmed with {bookedAppointment.doctorName}
                 </div>
                 <div style={{
-                  fontSize: 22, fontWeight: 800, color: 'var(--primary)',
-                  margin: '14px 0', background: 'var(--primary-light)', padding: '10px', borderRadius: 8
+                  fontSize: 20, fontWeight: 800, color: 'var(--primary)',
+                  margin: '14px 0', background: 'var(--primary-light)', padding: '12px', borderRadius: 8
                 }}>
-                  {bookedAppointment.date} at {bookedAppointment.time}
+                  {formatDisplayDate(bookedAppointment.date)} at {format12Hour(bookedAppointment.time)}
                 </div>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                   An automated SMS and WhatsApp confirmation voucher has been simulated to the patient's phone.
@@ -789,7 +1380,10 @@ function AppointmentsContent() {
             </div>
 
             <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <button className="btn btn-ghost" onClick={() => setBookedAppointment(null)}>
+              <button className="btn btn-ghost" onClick={() => {
+                setBookedAppointment(null);
+                setSelectedPatient(null);
+              }}>
                 Book Another
               </button>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -800,7 +1394,7 @@ function AppointmentsContent() {
                     setActiveTab('upcoming');
                   }}
                 >
-                  <Calendar size={15} /> View in Upcoming Schedule ➔
+                  <Calendar size={15} /> View Schedule ➔
                 </button>
                 <button className="btn btn-primary" onClick={() => window.print()}>
                   <Printer size={15} /> Print Slip

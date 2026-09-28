@@ -23,7 +23,7 @@ import {
   useLabOrderStore, LabTest, LabOrder, LabOrderItem,
   playChimeTone, Patient, Gender, PrescriptionFulfillmentItem,
   DrugInventoryItem, InvestigationCatalogItem, ProcedureCatalogItem, ProcedurePrescriptionItem,
-  PrescriptionItem, PrescriptionVisibility, ProcedureExecutionItem, ProcedureMaster
+  PrescriptionItem, PrescriptionVisibility, ProcedureExecutionItem, ProcedureMaster, ConsultationSession
 } from '@/store';
 import ProcedureConsentForm, { ConsentPatientInfo, TWELVE_CONSENT_TEMPLATES, printElementA4 } from '@/components/ProcedureConsentForm';
 import TreatmentProtocolManager from '@/components/TreatmentProtocolManager';
@@ -520,7 +520,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       return;
     }
 
-    const patientObj = patient || activeSession?.patient;
+    const patientObj = patient;
     const patientNameStr = patientObj ? `${patientObj.firstName} ${patientObj.lastName}` : (activeSession?.patientName || 'Patient');
 
     const createdOrder = createLabOrder({
@@ -2818,18 +2818,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
             type="button"
             onClick={() => {
               setActiveTab('investigations');
-              setNewTestForm(prev => ({
-                ...prev,
-                name: '',
-                category: 'Hematology',
-                price: 350,
-                unit: 'mg/dL',
-                normalRange: '',
-                specimenTube: 'EDTA (Purple Tube)',
-                instructions: '',
-                addToBasket: true
-              }));
-              setShowAddTestModal(true);
+              setInvestigationSubTab('ORDER');
             }}
             className="btn btn-outline btn-sm"
             style={{ borderColor: '#BAE6FD', color: '#0284C7', background: '#F0F9FF', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8, padding: '7px 12px', fontSize: 12 }}
@@ -7629,7 +7618,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                         <strong>Past Medical / Surgical:</strong> {activeSession?.history.pastMedical || 'Known hypertensive on regular treatment'}
                       </div>
                       <div style={{ marginTop: 4, color: '#64748B', fontSize: 11 }}>
-                        <strong>Clinical Notes:</strong> {activeSession?.notes.nursingNotes || 'Patient oriented, vitals stable, fit for outpatient procedural evaluation.'}
+                        <strong>Clinical Notes:</strong> {activeSession?.notes?.nursingNotes || 'Patient oriented, vitals stable, fit for outpatient procedural evaluation.'}
                       </div>
                     </div>
                   </div>
@@ -7718,7 +7707,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setActiveTab('rx')}
+                        onClick={() => setActiveTab('drugs')}
                         style={{ background: 'transparent', border: 'none', color: '#0284C7', fontSize: 11, fontWeight: 800, cursor: 'pointer', padding: 0 }}
                       >
                         ✎ Edit Rx (Tab 3) →
@@ -7964,7 +7953,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setActiveTab('lab')}
+                        onClick={() => setActiveTab('investigations')}
                         style={{ background: 'transparent', border: 'none', color: '#7C3AED', fontSize: 11, fontWeight: 800, cursor: 'pointer', padding: 0 }}
                       >
                         ✎ Edit Labs (Tab 5) →

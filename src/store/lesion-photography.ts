@@ -10,6 +10,7 @@ export type LesionImage = {
   id: string; assetId?: string; src: string; file?: File; name: string; type: string; size: number;
   width: number; height: number; uploadedAt: string; source: 'UPLOAD' | 'WEBCAM';
   uploadStatus: 'pending' | 'uploading' | 'uploaded' | 'error'; uploadProgress: number; error?: string;
+  tag?: string;
 };
 export type PhotographyDocument = {
   consultationId: string; images: Omit<LesionImage, 'file'>[]; markers: LesionMarker[];

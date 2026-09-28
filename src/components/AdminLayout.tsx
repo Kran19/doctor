@@ -157,9 +157,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="admin-shell-root" style={{
       display: 'flex',
-      height: '100vh',
       height: '100dvh',
-      maxHeight: '100vh',
       maxHeight: '100dvh',
       overflow: 'hidden',
       background: '#F8FAFC',
@@ -196,9 +194,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           zIndex: 999,
           position: 'sticky',
           top: 0,
-          height: '100vh',
           height: '100dvh',
-          maxHeight: '100vh',
           maxHeight: '100dvh',
           flexShrink: 0,
           overflow: 'hidden',
@@ -505,9 +501,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div style={{
         flex: 1,
         minWidth: 0,
-        height: '100vh',
         height: '100dvh',
-        maxHeight: '100vh',
         maxHeight: '100dvh',
         display: 'flex',
         flexDirection: 'column',
