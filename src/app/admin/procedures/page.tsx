@@ -7,6 +7,7 @@ import {
   X, Check, AlertCircle
 } from 'lucide-react';
 import { useAdminStore, useInventoryStore, useUIStore, ProcedureMaster } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function AdminProceduresPage() {
   const { procedures, addProcedure, deleteProcedure, toggleProcedureStatus } = useAdminStore();
@@ -46,6 +47,14 @@ export default function AdminProceduresPage() {
       return matchSearch && matchCat;
     });
   }, [procedures, searchTerm, selectedCategory]);
+
+  const [procPage, setProcPage] = useState(1);
+  const [procPageSize, setProcPageSize] = useState(10);
+
+  const paginatedProcedures = useMemo(() => {
+    const start = (procPage - 1) * procPageSize;
+    return filteredProcedures.slice(start, start + procPageSize);
+  }, [filteredProcedures, procPage, procPageSize]);
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -476,7 +485,7 @@ export default function AdminProceduresPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredProcedures.map(proc => {
+                {paginatedProcedures.map(proc => {
                   const isActive = proc.isActive !== false;
                   return (
                     <tr key={proc.id} style={{ borderBottom: '1px solid #f1f5f9', background: isActive ? '#ffffff' : '#fafafa' }}>
@@ -575,6 +584,16 @@ export default function AdminProceduresPage() {
                 })}
               </tbody>
             </table>
+            {filteredProcedures.length > 0 && (
+              <Pagination
+                currentPage={procPage}
+                totalItems={filteredProcedures.length}
+                pageSize={procPageSize}
+                onPageChange={setProcPage}
+                onPageSizeChange={setProcPageSize}
+                pageSizeOptions={[5, 10, 20, 50]}
+              />
+            )}
           </div>
         </div>
       )}

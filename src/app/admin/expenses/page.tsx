@@ -9,6 +9,7 @@ import {
   CreditCard, Landmark, QrCode, Banknote, UserCheck
 } from 'lucide-react';
 import { useAdminStore, useBillingStore, useUIStore, ClinicExpense, ExpenseCategory } from '@/store';
+import Pagination from '@/components/Pagination';
 
 // Helper for Indian Rupees in words
 function numberToWords(num: number): string {
@@ -168,6 +169,18 @@ export default function AdminExpensesPage() {
       return 0;
     });
   }, [expenses, searchTerm, selectedCategory, selectedPaymentMode, selectedStatus, sortBy]);
+
+  const [expensePage, setExpensePage] = useState(1);
+  const [expensePageSize, setExpensePageSize] = useState(10);
+
+  useEffect(() => {
+    setExpensePage(1);
+  }, [searchTerm, selectedCategory, selectedPaymentMode, selectedStatus, sortBy]);
+
+  const paginatedExpenses = useMemo(() => {
+    const start = (expensePage - 1) * expensePageSize;
+    return filteredExpenses.slice(start, start + expensePageSize);
+  }, [filteredExpenses, expensePage, expensePageSize]);
 
   // Open Add Modal
   const handleOpenAdd = () => {
@@ -697,7 +710,7 @@ export default function AdminExpensesPage() {
                   </td>
                 </tr>
               ) : (
-                filteredExpenses.map(exp => {
+                paginatedExpenses.map(exp => {
                   const isPaid = (exp.status || 'PAID') === 'PAID';
                   const catStyle = CATEGORY_COLORS[exp.category] || { bg: '#f1f5f9', text: '#334155', border: '#cbd5e1' };
 
@@ -862,6 +875,16 @@ export default function AdminExpensesPage() {
             </tbody>
           </table>
         </div>
+        {filteredExpenses.length > 0 && (
+          <Pagination
+            currentPage={expensePage}
+            totalItems={filteredExpenses.length}
+            pageSize={expensePageSize}
+            onPageChange={setExpensePage}
+            onPageSizeChange={setExpensePageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+          />
+        )}
       </div>
 
       {/* ============================================================ */}

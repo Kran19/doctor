@@ -426,7 +426,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Main 2-Column Analytics Workspace */}
-      <div className="admin-analytics-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 24, marginBottom: 28 }}>
+      <div className="admin-dashboard-analytics-grid">
         
         {/* Left: 30-Day Revenue Trend Visual Area Chart */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 22 }}>
@@ -574,7 +574,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Bottom 2-Column: Recent Operational Audits & Quick Admin Master Jumps */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: 24 }}>
+      <div className="admin-dashboard-governance-grid">
         
         {/* Left: Security & Activity SIEM Log */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 22 }}>
@@ -592,7 +592,7 @@ export default function AdminDashboardPage() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {securityEvents.slice(0, 4).map(ev => (
-              <div key={ev.id} style={{
+              <div key={ev.id} className="admin-dashboard-security-item" style={{
                 padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC',
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center'
               }}>
@@ -629,7 +629,7 @@ export default function AdminDashboardPage() {
             <Layers size={18} color="#4338ca" /> Executive Governance Quick Launch
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="admin-dashboard-quick-launch-grid">
             <Link
               href="/admin/doctors"
               style={{

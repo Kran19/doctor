@@ -245,7 +245,7 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
         </nav>
 
         {/* Right: Fullscreen, Divider & User Profile */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 260, justifyContent: 'flex-end' }}>
+        <div className="nursing-header-right" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'flex-end' }}>
 
           {/* Fullscreen Button */}
           <button

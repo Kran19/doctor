@@ -108,6 +108,7 @@ export default function AdminStaffPage() {
 
         <button
           onClick={() => setIsAddModalOpen(true)}
+          className="admin-staff-add-btn"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -128,7 +129,7 @@ export default function AdminStaffPage() {
       </div>
 
       {/* Filter & Search Bar */}
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 24, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      <div className="admin-staff-filter-bar" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 24, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 260, position: 'relative' }}>
           <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }} />
           <input
@@ -150,6 +151,7 @@ export default function AdminStaffPage() {
         <select
           value={selectedRole}
           onChange={(e) => setSelectedRole(e.target.value)}
+          className="admin-staff-role-select"
           style={{
             padding: '8px 14px',
             borderRadius: 6,
@@ -169,99 +171,101 @@ export default function AdminStaffPage() {
 
       {/* Staff Table */}
       <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-          <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              <th style={{ padding: '14px 18px' }}>Staff Employee</th>
-              <th style={{ padding: '14px 18px' }}>RBAC Role</th>
-              <th style={{ padding: '14px 18px' }}>Shift Hours</th>
-              <th style={{ padding: '14px 18px' }}>Base Salary</th>
-              <th style={{ padding: '14px 18px' }}>Overtime Rate</th>
-              <th style={{ padding: '14px 18px' }}>Account State</th>
-              <th style={{ padding: '14px 18px', textAlign: 'right' }}>Security Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredStaff.map(member => (
-              <tr key={member.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                <td style={{ padding: '14px 18px' }}>
-                  <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.95rem' }}>{member.name}</div>
-                  <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{member.designation}</div>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 2 }}>
-                    {member.email} • {member.phone}
-                    {member.licenseNumber && ` • Lic: ${member.licenseNumber}`}
-                  </div>
-                </td>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+            <thead>
+              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <th style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>Staff Employee</th>
+                <th style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>RBAC Role</th>
+                <th style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>Shift Hours</th>
+                <th style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>Base Salary</th>
+                <th style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>Overtime Rate</th>
+                <th style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>Account State</th>
+                <th style={{ padding: '14px 18px', textAlign: 'right', whiteSpace: 'nowrap' }}>Security Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredStaff.map(member => (
+                <tr key={member.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.95rem' }}>{member.name}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{member.designation}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 2 }}>
+                      {member.email} • {member.phone}
+                      {member.licenseNumber && ` • Lic: ${member.licenseNumber}`}
+                    </div>
+                  </td>
 
-                <td style={{ padding: '14px 18px' }}>
-                  <span style={{
-                    padding: '3px 9px',
-                    borderRadius: 4,
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    background:
-                      member.role === 'ADMIN' ? '#EEF2FF' :
-                      member.role === 'NURSING' ? '#ECFEFF' :
-                      member.role === 'MEDICAL' ? '#ECFDF5' : '#FFF7ED',
-                    color:
-                      member.role === 'ADMIN' ? '#4338ca' :
-                      member.role === 'NURSING' ? '#0891b2' :
-                      member.role === 'MEDICAL' ? '#059669' : '#ea580c'
-                  }}>
-                    {member.role}
-                  </span>
-                </td>
-
-                <td style={{ padding: '14px 18px', color: '#475569', fontSize: '0.82rem' }}>
-                  {member.shift}
-                </td>
-
-                <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0f172a' }}>
-                  ₹{member.salary.toLocaleString('en-IN')}<span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}> /mo</span>
-                </td>
-
-                <td style={{ padding: '14px 18px', fontWeight: 600, color: '#059669' }}>
-                  ₹{member.overtimeRate}<span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}> /hr</span>
-                </td>
-
-                <td style={{ padding: '14px 18px' }}>
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '3px 8px',
-                    borderRadius: 12,
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    background: member.status === 'ACTIVE' ? '#DCFCE7' : '#FEE2E2',
-                    color: member.status === 'ACTIVE' ? '#15803D' : '#991B1B'
-                  }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: member.status === 'ACTIVE' ? '#16A34A' : '#DC2626' }} />
-                    {member.status}
-                  </span>
-                </td>
-
-                <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                  <button
-                    onClick={() => handleToggle(member.id, member.name)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 6,
+                  <td style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>
+                    <span style={{
+                      padding: '3px 9px',
+                      borderRadius: 4,
                       fontSize: '0.75rem',
                       fontWeight: 700,
-                      cursor: 'pointer',
-                      border: 'none',
-                      background: member.status === 'ACTIVE' ? '#FEE2E2' : '#DCFCE7',
-                      color: member.status === 'ACTIVE' ? '#991B1B' : '#15803D'
-                    }}
-                  >
-                    {member.status === 'ACTIVE' ? 'Revoke / Inactivate' : 'Reactivate Account'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                      background:
+                        member.role === 'ADMIN' ? '#EEF2FF' :
+                        member.role === 'NURSING' ? '#ECFEFF' :
+                        member.role === 'MEDICAL' ? '#ECFDF5' : '#FFF7ED',
+                      color:
+                        member.role === 'ADMIN' ? '#4338ca' :
+                        member.role === 'NURSING' ? '#0891b2' :
+                        member.role === 'MEDICAL' ? '#059669' : '#ea580c'
+                    }}>
+                      {member.role}
+                    </span>
+                  </td>
+
+                  <td style={{ padding: '14px 18px', color: '#475569', fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
+                    {member.shift}
+                  </td>
+
+                  <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                    ₹{member.salary.toLocaleString('en-IN')}<span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}> /mo</span>
+                  </td>
+
+                  <td style={{ padding: '14px 18px', fontWeight: 600, color: '#059669', whiteSpace: 'nowrap' }}>
+                    ₹{member.overtimeRate}<span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}> /hr</span>
+                  </td>
+
+                  <td style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '3px 8px',
+                      borderRadius: 12,
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      background: member.status === 'ACTIVE' ? '#DCFCE7' : '#FEE2E2',
+                      color: member.status === 'ACTIVE' ? '#15803D' : '#991B1B'
+                    }}>
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: member.status === 'ACTIVE' ? '#16A34A' : '#DC2626' }} />
+                      {member.status}
+                    </span>
+                  </td>
+
+                  <td style={{ padding: '14px 18px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button
+                      onClick={() => handleToggle(member.id, member.name)}
+                      style={{
+                        padding: '5px 12px',
+                        borderRadius: 6,
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: 'none',
+                        background: member.status === 'ACTIVE' ? '#FEE2E2' : '#DCFCE7',
+                        color: member.status === 'ACTIVE' ? '#991B1B' : '#15803D'
+                      }}
+                    >
+                      {member.status === 'ACTIVE' ? 'Revoke / Inactivate' : 'Reactivate Account'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Add Staff Modal */}

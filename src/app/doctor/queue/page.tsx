@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,6 +11,7 @@ import {
   useQueueStore, usePatientStore, useConsultationStore,
   useUIStore, QueueEntry, Patient
 } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function DoctorQueuePage() {
   const router = useRouter();
@@ -25,6 +26,8 @@ export default function DoctorQueuePage() {
   const [purposeFilter, setPurposeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [ageBracket, setAgeBracket] = useState<string>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Legend checkboxes
   const [legendFilters, setLegendFilters] = useState({
@@ -35,6 +38,11 @@ export default function DoctorQueuePage() {
     newPatient: false,
     foc: false
   });
+
+  // Reset to page 1 on filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedDoctorId, dateFilter, purposeFilter, statusFilter, ageBracket, legendFilters]);
 
   // Doctor-specific queue (or All Doctors)
   const doctorQueue = useMemo(() => {
@@ -89,6 +97,12 @@ export default function DoctorQueuePage() {
       return 0;
     });
   }, [filteredQueue]);
+
+  // Paginated queue
+  const paginatedQueue = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return sortedFilteredQueue.slice(start, start + pageSize);
+  }, [sortedFilteredQueue, currentPage, pageSize]);
 
   // Call Patient
   const handleCallPatient = (entry: QueueEntry) => {
@@ -207,6 +221,7 @@ export default function DoctorQueuePage() {
       newPatient: false,
       foc: false
     });
+    setCurrentPage(1);
   };
 
   return (
@@ -246,12 +261,14 @@ export default function DoctorQueuePage() {
           </div>
 
           {/* Doctor Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Stethoscope size={14} color="var(--primary)" />
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Doctor:</span>
+          <div className="doctor-queue-filter-group">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <Stethoscope size={14} color="var(--primary)" />
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Doctor:</span>
+            </div>
             <select
               className="form-select"
-              style={{ width: 170, padding: '6px 10px', fontSize: 12, fontWeight: 600 }}
+              style={{ width: 170, maxWidth: '100%', padding: '6px 10px', fontSize: 12, fontWeight: 600 }}
               value={selectedDoctorId}
               onChange={e => setSelectedDoctorId(e.target.value)}
             >
@@ -264,23 +281,26 @@ export default function DoctorQueuePage() {
           </div>
 
           {/* Date Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Calendar size={14} color="var(--text-muted)" />
+          <div className="doctor-queue-filter-group">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <Calendar size={14} color="var(--text-muted)" />
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Date:</span>
+            </div>
             <input
               type="date"
               className="form-input"
-              style={{ width: 135, padding: '6px 10px', fontSize: 12 }}
+              style={{ width: 135, maxWidth: '100%', padding: '6px 10px', fontSize: 12 }}
               value={dateFilter}
               onChange={e => setDateFilter(e.target.value)}
             />
           </div>
 
           {/* Purpose Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Purpose:</span>
+          <div className="doctor-queue-filter-group">
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>Purpose:</span>
             <select
               className="form-select"
-              style={{ width: 130, padding: '6px 10px', fontSize: 12 }}
+              style={{ width: 130, maxWidth: '100%', padding: '6px 10px', fontSize: 12 }}
               value={purposeFilter}
               onChange={e => setPurposeFilter(e.target.value)}
             >
@@ -292,11 +312,11 @@ export default function DoctorQueuePage() {
           </div>
 
           {/* Status Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Status:</span>
+          <div className="doctor-queue-filter-group">
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>Status:</span>
             <select
               className="form-select"
-              style={{ width: 130, padding: '6px 10px', fontSize: 12 }}
+              style={{ width: 130, maxWidth: '100%', padding: '6px 10px', fontSize: 12 }}
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
             >
@@ -309,11 +329,11 @@ export default function DoctorQueuePage() {
           </div>
 
           {/* Age Brackets */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Age:</span>
+          <div className="doctor-queue-filter-group">
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>Age:</span>
             <select
               className="form-select"
-              style={{ width: 110, padding: '6px 10px', fontSize: 12 }}
+              style={{ width: 110, maxWidth: '100%', padding: '6px 10px', fontSize: 12 }}
               value={ageBracket}
               onChange={e => setAgeBracket(e.target.value)}
             >
@@ -327,7 +347,7 @@ export default function DoctorQueuePage() {
         </div>
 
         {/* Legend Multi-Toggles (Section 4.1) */}
-        <div style={{
+        <div className="doctor-queue-legend" style={{
           padding: '10px 16px', background: 'var(--bg-muted)',
           borderTop: '1px solid var(--border)', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap'
         }}>
@@ -422,7 +442,7 @@ export default function DoctorQueuePage() {
                   </td>
                 </tr>
               ) : (
-                sortedFilteredQueue.map(entry => (
+                paginatedQueue.map(entry => (
                   <tr key={entry.id} style={{
                     background: entry.priority === 'EMERGENCY' ? '#FEF2F2' : entry.status === 'IN_SESSION' ? 'rgba(3,109,146,0.05)' : undefined,
                     borderLeft: entry.priority === 'EMERGENCY' ? '4px solid #EF4444' : undefined
@@ -550,6 +570,15 @@ export default function DoctorQueuePage() {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={sortedFilteredQueue.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          pageSizeOptions={[5, 10, 20, 50]}
+        />
       </div>
     </div>
   );

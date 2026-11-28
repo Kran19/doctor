@@ -8,6 +8,7 @@ import {
   FileText, History, Info, RefreshCw
 } from 'lucide-react';
 import { usePharmacyStore, useInventoryStore, useUIStore } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function MedicalStockPage() {
   const { batches, movements, addStock, addNewDrugMaster, disposeBatch } = usePharmacyStore();
@@ -70,6 +71,14 @@ export default function MedicalStockPage() {
       return matchesSearch && matchesFormulation && matchesStatus;
     });
   }, [inventory, searchTerm, selectedFormulation, stockStatusFilter]);
+
+  const [stockPage, setStockPage] = useState(1);
+  const [stockPageSize, setStockPageSize] = useState(10);
+
+  const paginatedInventory = useMemo(() => {
+    const start = (stockPage - 1) * stockPageSize;
+    return filteredInventory.slice(start, start + stockPageSize);
+  }, [filteredInventory, stockPage, stockPageSize]);
 
   // Selected Drug and its batches
   const selectedDrug = inventory.find(i => i.id === selectedDrugId) || inventory[0];
@@ -182,7 +191,7 @@ export default function MedicalStockPage() {
         </div>
 
         {/* Action Buttons */}
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="medical-stock-header-actions">
           <button
             onClick={() => setIsReceiveStockOpen(true)}
             style={{
@@ -268,7 +277,7 @@ export default function MedicalStockPage() {
       </div>
 
       {/* Main Content Layout: Catalog on Left (60%), Selected Drug Batches & Movement Log on Right (40%) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 20, marginBottom: 28 }}>
+      <div className="medical-stock-workspace-grid">
         
         {/* Left: Formulary Inventory Catalog */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
@@ -327,7 +336,7 @@ export default function MedicalStockPage() {
               </select>
 
               {/* Status Chips */}
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div className="medical-stock-status-chips">
                 {(['ALL', 'IN_STOCK', 'LOW_STOCK', 'OUT_OF_STOCK'] as const).map(status => (
                   <button
                     key={status}
@@ -368,7 +377,7 @@ export default function MedicalStockPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredInventory.map(item => {
+                {paginatedInventory.map(item => {
                   const isSelected = selectedDrug?.id === item.id;
                   const isLow = item.stock > 0 && item.stock <= item.reorderLevel;
                   const isOut = item.stock === 0;
@@ -446,6 +455,17 @@ export default function MedicalStockPage() {
                 )}
               </tbody>
             </table>
+            {filteredInventory.length > 0 && (
+              <Pagination
+                currentPage={stockPage}
+                totalItems={filteredInventory.length}
+                pageSize={stockPageSize}
+                onPageChange={setStockPage}
+                onPageSizeChange={setStockPageSize}
+                pageSizeOptions={[5, 10, 20]}
+                compact
+              />
+            )}
           </div>
 
         </div>
@@ -629,7 +649,7 @@ export default function MedicalStockPage() {
             <div style={{ fontSize: '0.82rem', color: '#64748b' }}>Every physical deduction, intake, adverse return, and quarantine disposal is tamper-evident.</div>
           </div>
 
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div className="medical-stock-movement-filters">
             {['ALL', 'DISPENSE', 'RECEIVE', 'RETURN', 'DISPOSAL'].map(type => (
               <button
                 key={type}

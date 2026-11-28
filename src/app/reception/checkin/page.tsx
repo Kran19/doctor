@@ -278,7 +278,6 @@ function CheckInContent() {
           gap: 12px;
           align-items: center;
           width: 100%;
-          max-width: 1040px;
         }
         .checkin-grid {
           display: grid;
@@ -286,7 +285,6 @@ function CheckInContent() {
           gap: 24px;
           align-items: start;
           width: 100%;
-          max-width: 1040px;
         }
         .checkin-patient-row {
           display: flex;
@@ -528,7 +526,7 @@ function CheckInContent() {
       {/* 4. RECENT PATIENTS LIST & SEARCH RESULTS                  */}
       {/* ======================================================== */}
       {!selectedPatient && (
-        <div style={{ marginTop: 24, width: '100%', maxWidth: 1040 }}>
+        <div style={{ marginTop: 24, width: '100%' }}>
           {displayPatients.length > 0 ? (
             <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', overflow: 'hidden' }}>
               {/* List Header */}
@@ -746,7 +744,7 @@ function CheckInContent() {
       {/* 5. ONCE PATIENT IS SELECTED: USER'S EXACT 2-CARD UI       */}
       {/* ======================================================== */}
       {selectedPatient && (
-        <div style={{ marginTop: 24, animation: 'fadeIn 0.25s ease-in-out', width: '100%', maxWidth: 1160 }}>
+        <div style={{ marginTop: 24, animation: 'fadeIn 0.25s ease-in-out', width: '100%' }}>
           
           <div className="checkin-exact-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.38fr)', gap: 20, alignItems: 'stretch' }}>
             

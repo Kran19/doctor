@@ -13,6 +13,7 @@ import {
   usePatientStore, useAppointmentStore, useQueueStore, useUIStore, useDoctorLeaveStore, useDoctorStore,
   Patient, Doctor, Appointment, VisitType, SLOTS
 } from '@/store';
+import Pagination from '@/components/Pagination';
 
 function AppointmentsContent() {
   const router = useRouter();
@@ -239,6 +240,9 @@ function AppointmentsContent() {
   };
 
   // Filtered appointments for Upcoming tab
+  const [upcomingPage, setUpcomingPage] = useState(1);
+  const [upcomingPageSize, setUpcomingPageSize] = useState(10);
+
   const filteredAppointments = useMemo(() => {
     let list = appointments;
     if (filterDate !== 'ALL') {
@@ -246,6 +250,15 @@ function AppointmentsContent() {
     }
     return list;
   }, [appointments, filterDate]);
+
+  useEffect(() => {
+    setUpcomingPage(1);
+  }, [filterDate]);
+
+  const paginatedAppointments = useMemo(() => {
+    const start = (upcomingPage - 1) * upcomingPageSize;
+    return filteredAppointments.slice(start, start + upcomingPageSize);
+  }, [filteredAppointments, upcomingPage, upcomingPageSize]);
 
   if (!isMounted) {
     return (
@@ -470,7 +483,7 @@ function AppointmentsContent() {
                     </td>
                   </tr>
                 ) : (
-                  filteredAppointments.map(apt => (
+                  paginatedAppointments.map(apt => (
                     <tr key={apt.id}>
                       <td>
                         <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
@@ -550,6 +563,16 @@ function AppointmentsContent() {
               </tbody>
             </table>
           </div>
+          {filteredAppointments.length > 0 && (
+            <Pagination
+              currentPage={upcomingPage}
+              totalItems={filteredAppointments.length}
+              pageSize={upcomingPageSize}
+              onPageChange={setUpcomingPage}
+              onPageSizeChange={setUpcomingPageSize}
+              pageSizeOptions={[5, 10, 20]}
+            />
+          )}
         </div>
       ) : !selectedPatient ? (
         /* ======================================================== */

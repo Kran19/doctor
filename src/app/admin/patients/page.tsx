@@ -17,6 +17,7 @@ import {
   useAppointmentStore, useUIStore, Patient,
   DEFAULT_TREATMENT_SESSIONS
 } from '@/store';
+import Pagination from '@/components/Pagination';
 
 type ActiveTab =
   | 'encounters'
@@ -133,6 +134,14 @@ export default function AdminPatientsPage() {
       return matchesSearch && matchesCat && matchesGender;
     });
   }, [patients, searchTerm, selectedCategory, selectedGender]);
+
+  const [patientPage, setPatientPage] = useState(1);
+  const [patientPageSize, setPatientPageSize] = useState(10);
+
+  const paginatedPatients = useMemo(() => {
+    const start = (patientPage - 1) * patientPageSize;
+    return filteredPatients.slice(start, start + patientPageSize);
+  }, [filteredPatients, patientPage, patientPageSize]);
 
   // Selected patient
   const selectedPatient = useMemo(() => {
@@ -437,7 +446,7 @@ export default function AdminPatientsPage() {
   const totalClinicRevenue = bills.reduce((acc, b) => acc + (b.collectedAmount || 0), 0);
 
   return (
-    <div style={{ width: '100%', padding: '24px 20px', background: '#f8fafc', minHeight: '100vh' }}>
+    <div className="admin-patients-page-container" style={{ width: '100%', maxWidth: '100%', minWidth: 0, padding: '24px 20px', background: '#f8fafc', minHeight: '100vh', boxSizing: 'border-box' }}>
       
       {/* Top Header & Metrics Banner */}
       <div style={{ marginBottom: 24 }}>
@@ -457,7 +466,7 @@ export default function AdminPatientsPage() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="admin-patients-header-actions" style={{ display: 'flex', gap: 10 }}>
             <button
               onClick={() => setIsRegisterModalOpen(true)}
               style={{
@@ -481,7 +490,7 @@ export default function AdminPatientsPage() {
         </div>
 
         {/* 4 KPI Summary Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginTop: 18 }}>
+        <div className="admin-patients-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginTop: 18 }}>
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 14 }}>
             <div style={{ width: 44, height: 44, borderRadius: 10, background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0284c7' }}>
               <User size={22} />
@@ -525,10 +534,10 @@ export default function AdminPatientsPage() {
       </div>
 
       {/* Main 2-Column Command Center Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(330px, 380px) minmax(0, 1fr)', gap: 20 }}>
+      <div className="admin-patients-workspace-grid">
         
         {/* Left Column: Patient Directory, Filter Chips, & Search */}
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 220px)', minHeight: 650, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+        <div className="admin-patients-directory-col" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 230px)', minHeight: 420, maxHeight: 680, width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
           
           {/* Search & Filter Header */}
           <div style={{ padding: 14, borderBottom: '1px solid #e2e8f0', background: '#fafbfc', borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
@@ -607,7 +616,7 @@ export default function AdminPatientsPage() {
                 <div style={{ fontSize: '0.76rem', marginTop: 4 }}>Adjust your search keyword or category filter.</div>
               </div>
             ) : (
-              filteredPatients.map((p) => {
+              paginatedPatients.map((p) => {
                 const isSelected = selectedPatient?.id === p.id;
                 const hasActiveQueue = queue.some(q => q.patientId === p.id);
                 const hasPendingRecall = followUpTasks.some(t => t.patientId === p.id && t.status === 'PENDING');
@@ -626,8 +635,8 @@ export default function AdminPatientsPage() {
                       transition: 'all 0.15s'
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, minWidth: 0, width: '100%' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
                         <div style={{
                           width: 38,
                           height: 38,
@@ -638,25 +647,26 @@ export default function AdminPatientsPage() {
                           alignItems: 'center',
                           justifyContent: 'center',
                           fontWeight: 800,
-                          fontSize: '0.88rem'
+                          fontSize: '0.88rem',
+                          flexShrink: 0
                         }}>
                           {p.firstName?.[0]}{p.lastName?.[0]}
                         </div>
-                        <div>
-                          <div style={{ fontWeight: 800, fontSize: '0.92rem', color: isSelected ? '#0369a1' : '#0f172a' }}>
+                        <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                          <div style={{ fontWeight: 800, fontSize: '0.92rem', color: isSelected ? '#0369a1' : '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {p.firstName} {p.lastName}
                           </div>
-                          <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 2 }}>
+                          <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {p.age}y • {p.gender === 'M' ? 'Male' : 'Female'} • Blood: {p.bloodGroup || 'B+'}
                           </div>
-                          <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Phone size={11} /> {p.mobile}
+                          <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <Phone size={11} style={{ flexShrink: 0 }} /> {p.mobile}
                             {p.city && <span>• {p.city}</span>}
                           </div>
                         </div>
                       </div>
 
-                      <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                      <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
                         <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', fontWeight: 700, color: '#4338ca', background: '#eef2ff', padding: '1px 5px', borderRadius: 4 }}>
                           {p.mrdNumber}
                         </span>
@@ -684,17 +694,28 @@ export default function AdminPatientsPage() {
               })
             )}
           </div>
+          {filteredPatients.length > 0 && (
+            <Pagination
+              currentPage={patientPage}
+              totalItems={filteredPatients.length}
+              pageSize={patientPageSize}
+              onPageChange={setPatientPage}
+              onPageSizeChange={setPatientPageSize}
+              pageSizeOptions={[5, 10, 20]}
+              compact
+            />
+          )}
         </div>
 
         {/* Right Column: Master Patient Record & Multi-Store Longitudinal Dossier */}
         {selectedPatient && patientAggregatedData ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="admin-patients-dossier-col" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0, width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
             
             {/* Patient Master Demographics Card */}
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '20px 22px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
               
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, borderBottom: '1px solid #f1f5f9', paddingBottom: 16, marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div className="admin-patients-dossier-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, borderBottom: '1px solid #f1f5f9', paddingBottom: 16, marginBottom: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                   <div style={{
                     width: 56,
                     height: 56,
@@ -712,7 +733,7 @@ export default function AdminPatientsPage() {
                   </div>
 
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0f172a' }}>
                         {selectedPatient.firstName} {selectedPatient.middleName ? `${selectedPatient.middleName} ` : ''}{selectedPatient.lastName}
                       </h2>
@@ -731,7 +752,7 @@ export default function AdminPatientsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div className="admin-patients-dossier-actions" style={{ display: 'flex', gap: 8 }}>
                   <button
                     onClick={() => setIsPrintModalOpen(true)}
                     style={{
@@ -774,7 +795,7 @@ export default function AdminPatientsPage() {
               </div>
 
               {/* Demographics Grid Details */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 14, fontSize: '0.84rem' }}>
+              <div className="admin-patients-demographics-grid" style={{ display: 'grid', gap: 14, fontSize: '0.84rem' }}>
                 <div>
                   <span style={{ color: '#64748b', fontSize: '0.74rem', display: 'block', fontWeight: 600 }}>Primary Mobile:</span>
                   <strong style={{ color: '#0f172a' }}>{selectedPatient.mobile}</strong>
@@ -824,7 +845,7 @@ export default function AdminPatientsPage() {
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
               
               {/* Tab Selector Strip */}
-              <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', overflowX: 'auto' }}>
+              <div className="admin-patients-tabs-bar" style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', overflowX: 'auto', width: '100%', maxWidth: '100%', minWidth: 0 }}>
                 {[
                   { id: 'encounters', label: 'Encounters & Cases', count: patientAggregatedData.queueMatches.length + patientAggregatedData.appointmentMatches.length, icon: History },
                   { id: 'diagnoses', label: 'Diagnoses & Vitals', count: patientAggregatedData.patientSessions.length + patientAggregatedData.patientClinicalRecs.length, icon: Activity },
@@ -1268,7 +1289,7 @@ export default function AdminPatientsPage() {
                     </div>
 
                     {/* Financial Banner */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 16 }}>
+                    <div className="admin-patients-financial-grid" style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
                       <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #e2e8f0' }}>
                         <span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Total Invoiced</span>
                         <strong style={{ fontSize: '1.2rem', color: '#0f172a' }}>₹{patientAggregatedData.totalBilled.toLocaleString('en-IN')}</strong>
@@ -1493,7 +1514,7 @@ export default function AdminPatientsPage() {
             </div>
 
             <form onSubmit={handleRegisterSubmit} style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="admin-patients-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>First Name *</label>
                   <input
@@ -1518,7 +1539,7 @@ export default function AdminPatientsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 12 }}>
+              <div className="admin-patients-form-grid-3" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>Mobile Number *</label>
                   <input
@@ -1554,7 +1575,7 @@ export default function AdminPatientsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <div className="admin-patients-form-grid-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>Date of Birth</label>
                   <input
@@ -1601,7 +1622,7 @@ export default function AdminPatientsPage() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="admin-patients-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>Known Drug Allergies</label>
                   <input
@@ -1704,7 +1725,7 @@ export default function AdminPatientsPage() {
                   </button>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="admin-patients-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: 3 }}>First Name *</label>
                     <input
@@ -1727,7 +1748,7 @@ export default function AdminPatientsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
+                <div className="admin-patients-form-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: 3 }}>Mobile *</label>
                     <input
@@ -1759,7 +1780,7 @@ export default function AdminPatientsPage() {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="admin-patients-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: 3 }}>Allergies</label>
                     <input
@@ -1891,7 +1912,7 @@ export default function AdminPatientsPage() {
 
             {/* Demographics Summary */}
             <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 16 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, fontSize: '0.84rem' }}>
+              <div className="admin-patients-print-meta-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, fontSize: '0.84rem' }}>
                 <div><strong>Patient Name:</strong> {selectedPatient.firstName} {selectedPatient.lastName}</div>
                 <div><strong>Age / Gender:</strong> {selectedPatient.age}y / {selectedPatient.gender}</div>
                 <div><strong>Blood Group:</strong> {selectedPatient.bloodGroup || 'B+'}</div>
@@ -2092,7 +2113,7 @@ export default function AdminPatientsPage() {
               </div>
 
               {/* 2-Column Clinical Manifest */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 18 }}>
+              <div className="admin-patients-modal-consultation-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 18 }}>
                 
                 {/* Left: Vitals & History */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -2281,7 +2302,7 @@ export default function AdminPatientsPage() {
                   </select>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="admin-patients-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div className="form-group">
                     <label className="form-label required">Visit Type</label>
                     <select

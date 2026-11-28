@@ -219,7 +219,7 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
         </nav>
 
         {/* Right: Fullscreen, User Profile */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 240, justifyContent: 'flex-end' }}>
+        <div className="doctor-header-right" style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'flex-end' }}>
 
           {/* Fullscreen Button */}
           <button

@@ -7,12 +7,15 @@ import {
   Phone, Eye, Activity, Play, ArrowLeft
 } from 'lucide-react';
 import { usePatientStore, useConsultationStore, Patient } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function DoctorPatientListPage() {
   const router = useRouter();
   const { patients } = usePatientStore();
   const { initSession } = useConsultationStore();
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const filteredPatients = useMemo(() => {
     if (!searchQuery.trim()) return patients;
@@ -25,6 +28,11 @@ export default function DoctorPatientListPage() {
       (p.city && p.city.toLowerCase().includes(q))
     );
   }, [patients, searchQuery]);
+
+  const paginatedPatients = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredPatients.slice(start, start + pageSize);
+  }, [filteredPatients, page, pageSize]);
 
   const handleStartDirectEncounter = (patient: Patient) => {
     const caseId = `C${Date.now().toString().slice(-4)}-001-190926`;
@@ -110,7 +118,7 @@ export default function DoctorPatientListPage() {
                   </td>
                 </tr>
               ) : (
-                filteredPatients.map(p => (
+                paginatedPatients.map(p => (
                   <tr key={p.id}>
                     <td>
                       <span className="badge badge-primary" style={{ fontFamily: 'monospace', fontWeight: 800 }}>
@@ -174,6 +182,16 @@ export default function DoctorPatientListPage() {
               )}
             </tbody>
           </table>
+          {filteredPatients.length > 0 && (
+            <Pagination
+              currentPage={page}
+              totalItems={filteredPatients.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[5, 10, 20]}
+            />
+          )}
         </div>
       </div>
     </div>

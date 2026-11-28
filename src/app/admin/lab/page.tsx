@@ -291,7 +291,7 @@ export default function AdminLabPage() {
   };
 
   return (
-    <div style={{ width: '100%', minHeight: '100vh', background: '#F8FAFC', padding: '24px 28px' }}>
+    <div className="admin-lab-page-container" style={{ width: '100%', minHeight: '100vh', background: '#F8FAFC', padding: '24px 28px' }}>
       
       {/* Top Header Banner */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
@@ -317,6 +317,7 @@ export default function AdminLabPage() {
         <button
           onClick={openAddModal}
           id="btn-add-new-lab-test"
+          className="admin-lab-add-btn"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -367,7 +368,7 @@ export default function AdminLabPage() {
       </div>
 
       {/* Synchronized Master Tabs */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 18, borderBottom: '1px solid #E2E8F0', paddingBottom: 12 }}>
+      <div className="admin-lab-tabs-bar" style={{ display: 'flex', gap: 10, marginBottom: 18, borderBottom: '1px solid #E2E8F0', paddingBottom: 12, overflowX: 'auto' }}>
         <button
           onClick={() => setActiveTab('CATALOG')}
           style={{
@@ -430,8 +431,8 @@ export default function AdminLabPage() {
       </div>
 
       {/* Filter & Search Bar */}
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: 14, marginBottom: 20, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={{ flex: 1, minWidth: 260, position: 'relative' }}>
+      <div className="admin-lab-filter-bar" style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: 14, marginBottom: 20, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="admin-lab-search-container" style={{ flex: 1, minWidth: 260, position: 'relative' }}>
           <Search size={16} color="#94A3B8" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }} />
           <input
             type="text"
@@ -452,6 +453,7 @@ export default function AdminLabPage() {
         <select
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
+          className="admin-lab-filter-select"
           style={{
             padding: '9px 14px',
             borderRadius: 6,
@@ -472,6 +474,7 @@ export default function AdminLabPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
+          className="admin-lab-filter-select"
           style={{
             padding: '9px 14px',
             borderRadius: 6,
@@ -494,7 +497,7 @@ export default function AdminLabPage() {
       {/* ========================================================================= */}
       {activeTab === 'CATALOG' && (
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-          <div style={{ padding: '14px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>
+          <div style={{ padding: '14px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#1E293B', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Database size={16} color="#6366F1" /> Master Hospital Diagnostic Registry ({filteredTests.length} tests matching)
             </div>
@@ -720,7 +723,7 @@ export default function AdminLabPage() {
             </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
             {filteredTests.map((test) => (
               <div
                 key={test.id}
@@ -768,7 +771,7 @@ export default function AdminLabPage() {
                 </div>
 
                 {/* Configuration Toggles */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: '0.8rem', background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div className="admin-lab-toggle-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: '0.8rem', background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
                   <div>
                     <div style={{ color: '#64748B', fontSize: '0.72rem', fontWeight: 700 }}>Requires Fasting</div>
                     <button
@@ -1059,7 +1062,7 @@ export default function AdminLabPage() {
                   1. Basic Test Information
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, marginBottom: 12 }}>
+                <div className="admin-lab-form-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, marginBottom: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                       Test Name *
@@ -1089,7 +1092,7 @@ export default function AdminLabPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <div className="admin-lab-form-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                       Category *
@@ -1121,7 +1124,7 @@ export default function AdminLabPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <div className="admin-lab-form-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                       Sample / Specimen *
@@ -1150,7 +1153,7 @@ export default function AdminLabPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                <div className="admin-lab-form-grid-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                       Method
@@ -1259,7 +1262,7 @@ export default function AdminLabPage() {
                     3. Initial Ingestion Result Parameter (Optional)
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10 }}>
+                  <div className="admin-lab-form-grid-3" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10 }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.78rem', color: '#64748B' }}>Parameter Name</label>
                       <input
@@ -1374,7 +1377,7 @@ export default function AdminLabPage() {
             </div>
 
             <form onSubmit={handleAddParameter} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+              <div className="admin-lab-form-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Parameter Name *
@@ -1403,7 +1406,7 @@ export default function AdminLabPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div className="admin-lab-form-grid-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Data Type *
@@ -1453,7 +1456,7 @@ export default function AdminLabPage() {
                     Gender Stratified Reference Intervals
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 }}>
+                  <div className="admin-lab-form-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.72rem', color: '#0369A1' }}>Male Min</label>
                       <input
@@ -1478,7 +1481,7 @@ export default function AdminLabPage() {
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div className="admin-lab-form-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.72rem', color: '#BE185D' }}>Female Min</label>
                       <input
@@ -1599,7 +1602,7 @@ export default function AdminLabPage() {
             </div>
 
             <div style={{ padding: 20, maxHeight: '75vh', overflowY: 'auto' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
+              <div className="admin-lab-form-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
                 <div>
                   <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 700 }}>Category</div>
                   <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#0F172A' }}>{viewDetailsTest.category}</div>

@@ -278,22 +278,22 @@ function VitalsContent() {
   return (
     <div className="page-container" style={{ width: '100%', padding: '24px 20px' }}>
       {/* Top Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 14 }}>
         <div>
           <Link href="/nursing/dashboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#059669', marginBottom: 6 }}>
             <ArrowLeft size={14} /> Back to Nursing Dashboard
           </Link>
-          <h1 className="page-title" style={{ fontSize: 22, fontWeight: 900, color: '#0F172A' }}>
+          <h1 className="page-title" style={{ fontSize: 22, fontWeight: 900, color: '#0F172A', margin: 0 }}>
             Pre-Consultation Vitals & Clinical Intake
           </h1>
         </div>
 
         {/* Patient Case Switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <label style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Patient:</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} className="nursing-patient-select-wrapper">
+          <label style={{ fontSize: 12, fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>Patient:</label>
           <select
             className="form-select"
-            style={{ width: 260, fontSize: 12.5, fontWeight: 700, borderColor: '#CBD5E1' }}
+            style={{ minWidth: 240, maxWidth: '100%', fontSize: 12.5, fontWeight: 700, borderColor: '#CBD5E1' }}
             value={selectedPatientId}
             onChange={e => setSelectedPatientId(e.target.value)}
           >
@@ -334,41 +334,49 @@ function VitalsContent() {
       )}
 
       {/* 4.1 Patient Demographics Banner */}
-      <div className="card" style={{
+      <div className="card nursing-patient-card" style={{
         padding: '16px 20px', borderRadius: 16, border: '1px solid #E2E8F0',
         background: '#FFFFFF', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <div style={{
               width: 50, height: 50, borderRadius: 14, background: '#059669', color: '#FFFFFF',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 18
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 18,
+              flexShrink: 0
             }}>
               {selectedPatient.firstName[0]}{selectedPatient.lastName[0]}
             </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 900, fontSize: 16, color: '#0F172A' }}>
                   {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.lastName}
                 </span>
-                <span style={{ background: '#ecfdf5', color: '#059669', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999, border: '1px solid #a7f3d0' }}>
+                <span style={{
+                  background: '#ecfdf5', color: '#059669', fontSize: 11, fontWeight: 800,
+                  padding: '2px 8px', borderRadius: 999, border: '1px solid #a7f3d0',
+                  whiteSpace: 'nowrap'
+                }}>
                   Pre-Consultation Workflow
                 </span>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2, display: 'flex', gap: 12 }}>
-                <span>MRD: <strong style={{ color: '#0F172A' }}>{selectedPatient.mrdNumber}</strong></span>
-                <span>Age/Gender: <strong>{selectedPatient.age}Y / {selectedPatient.gender}</strong></span>
-                <span>Blood: <strong>{selectedPatient.bloodGroup || 'O+'}</strong></span>
-                <span>Mobile: <strong>{selectedPatient.mobile}</strong></span>
-                {activeQueueEntry && <span>Token: <strong style={{ color: '#059669' }}>{activeQueueEntry.tokenDisplay}</strong></span>}
+              <div style={{
+                fontSize: 12, color: '#64748B', marginTop: 6,
+                display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center'
+              }}>
+                <span style={{ whiteSpace: 'nowrap' }}>MRD: <strong style={{ color: '#0F172A' }}>{selectedPatient.mrdNumber}</strong></span>
+                <span style={{ whiteSpace: 'nowrap' }}>Age/Gender: <strong>{selectedPatient.age}Y / {selectedPatient.gender}</strong></span>
+                <span style={{ whiteSpace: 'nowrap' }}>Blood: <strong>{selectedPatient.bloodGroup || 'O+'}</strong></span>
+                <span style={{ whiteSpace: 'nowrap' }}>Mobile: <strong>{selectedPatient.mobile}</strong></span>
+                {activeQueueEntry && <span style={{ whiteSpace: 'nowrap' }}>Token: <strong style={{ color: '#059669' }}>{activeQueueEntry.tokenDisplay}</strong></span>}
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <span style={{
               padding: '6px 12px', borderRadius: 8, fontSize: 11.5, fontWeight: 700,
-              background: '#F1F5F9', color: '#334155'
+              background: '#F1F5F9', color: '#334155', whiteSpace: 'nowrap'
             }}>
               Assigned: {activeQueueEntry?.doctorName || 'Dr. Raj Valaki'}
             </span>
@@ -377,14 +385,14 @@ function VitalsContent() {
       </div>
 
       {/* Two Column Workspace: Left Vitals Suite & BMI + Right Complaints & History */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24, alignItems: 'start' }}>
+      <div className="nursing-vitals-workspace" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24, alignItems: 'start' }}>
         {/* Left Column: Vitals Measurement Suite */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Card: Vitals Entry */}
           <div className="card" style={{ borderRadius: 18, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
             <div style={{
               padding: '14px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC',
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14, color: '#0F172A' }}>
                 <Activity size={17} color="#059669" /> Physiological Vitals Entry
@@ -394,7 +402,7 @@ function VitalsContent() {
 
             <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* Row 1: Height, Weight & Calculated BMI */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <div className="nursing-vitals-grid-3">
                 <div>
                   <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Ruler size={13} color="#64748B" /> Height (cm)
@@ -444,7 +452,7 @@ function VitalsContent() {
               </div>
 
               {/* Row 2: Temperature, Pulse, Blood Pressure */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.3fr', gap: 12 }}>
+              <div className="nursing-vitals-grid-bp">
                 <div>
                   <label className="form-label required" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Thermometer size={13} color="#059669" /> Temp (°F) *
@@ -524,7 +532,7 @@ function VitalsContent() {
               </div>
 
               {/* Row 3: Oxygen SpO2 */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="nursing-vitals-grid-2">
                 <div>
                   <label className="form-label required" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Droplets size={13} color="#059669" /> Blood Oxygen SpO2 (%) *
@@ -636,20 +644,21 @@ function VitalsContent() {
               </div>
 
               {/* Duration Triad & Severity */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
+              <div className="nursing-complaints-duration-grid">
                 <div>
                   <label className="form-label">Duration</label>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input
                       type="number"
                       className="form-input"
-                      style={{ width: 70 }}
+                      style={{ width: 55, minWidth: 45 }}
                       value={durationValue}
                       onChange={e => setDurationValue(e.target.value)}
                       disabled={isChartLocked}
                     />
                     <select
                       className="form-select"
+                      style={{ flex: 1, minWidth: 0 }}
                       value={durationUnit}
                       onChange={e => setDurationUnit(e.target.value as any)}
                       disabled={isChartLocked}
@@ -677,7 +686,7 @@ function VitalsContent() {
               </div>
 
               {/* Onset, Aggravating & Relieving Factors */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="nursing-complaints-onset-grid">
                 <div>
                   <label className="form-label">Onset</label>
                   <select

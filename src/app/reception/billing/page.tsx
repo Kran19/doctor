@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, useMemo } from 'react';
+import { useRef, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Wallet, CreditCard, Receipt, Printer, CheckCircle2,
@@ -21,6 +21,7 @@ import {
   adjustBill, discharge, generateBill, settleAndFinalize,
   totals, generateClientId, type Tender
 } from '@/store/workflow';
+import Pagination from '@/components/Pagination';
 
 const UPI_ID = 'medflow@upi';
 
@@ -676,6 +677,18 @@ export default function BillingPage() {
     });
   }, [bills, statusFilter, searchFilter]);
 
+  const [billingPage, setBillingPage] = useState(1);
+  const [billingPageSize, setBillingPageSize] = useState(10);
+
+  useEffect(() => {
+    setBillingPage(1);
+  }, [statusFilter, searchFilter]);
+
+  const paginatedBills = useMemo(() => {
+    const start = (billingPage - 1) * billingPageSize;
+    return filteredBills.slice(start, start + billingPageSize);
+  }, [filteredBills, billingPage, billingPageSize]);
+
   // Aggregate metrics
   const totalCollectedToday = useMemo(() => {
     return (payments || []).reduce((acc, p) => acc + (p.amount || 0), 0);
@@ -1090,7 +1103,7 @@ export default function BillingPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredBills.map(b => {
+                {paginatedBills.map(b => {
                   const bTotals = totals(b);
                   const isSelected = selected === b.id;
                   const isFinalized = b.lifecycle === 'FINALIZED';
@@ -1217,6 +1230,16 @@ export default function BillingPage() {
                 })}
               </tbody>
             </table>
+            {filteredBills.length > 0 && (
+              <Pagination
+                currentPage={billingPage}
+                totalItems={filteredBills.length}
+                pageSize={billingPageSize}
+                onPageChange={setBillingPage}
+                onPageSizeChange={setBillingPageSize}
+                pageSizeOptions={[5, 10, 20, 50]}
+              />
+            )}
           </div>
         )}
       </section>

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -13,6 +13,7 @@ import {
   useConsultationStore, useUIStore, QueueEntry, Patient, Doctor
 } from '@/store';
 import PaymentModal from '@/components/PaymentModal';
+import Pagination from '@/components/Pagination';
 
 export default function DoctorDashboardPage() {
   const router = useRouter();
@@ -27,6 +28,12 @@ export default function DoctorDashboardPage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('ALL');
   const [queueChannelFilter, setQueueChannelFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedStatus, queueChannelFilter, selectedDoctorId]);
 
   // Collect Payment Modal state (for Pay Later post-consultation collection)
   const [collectPaymentModal, setCollectPaymentModal] = useState<{
@@ -109,6 +116,12 @@ export default function DoctorDashboardPage() {
       return true;
     });
   }, [doctorQueue, queueChannelFilter, selectedStatus, searchQuery]);
+
+  // Paginated queue for patient list table
+  const paginatedQueue = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredQueue.slice(start, start + pageSize);
+  }, [filteredQueue, currentPage, pageSize]);
 
   // Audible Chime Synthesizer for Calling
   const playCallingChime = () => {
@@ -282,15 +295,15 @@ export default function DoctorDashboardPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg-muted)', padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
-          <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
+        <div className="doctor-cabin-select-bar" style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg-muted)', padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', maxWidth: '100%', flexWrap: 'wrap' }}>
+          <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, margin: 0, whiteSpace: 'nowrap' }}>
             <Stethoscope size={14} color="var(--primary)" /> Doctor Cabin:
           </label>
           <select
             value={selectedDoctorId}
             onChange={e => setSelectedDoctorId(e.target.value)}
             className="form-select"
-            style={{ fontSize: 12.5, fontWeight: 700, padding: '4px 10px', minWidth: 220, background: '#FFFFFF' }}
+            style={{ fontSize: 12.5, fontWeight: 700, padding: '4px 10px', minWidth: 180, maxWidth: '100%', flex: 1, background: '#FFFFFF' }}
           >
             <option value="ALL">All Doctors (Clinic Overview)</option>
             <option value="doc-1">Dr. Raj Valaki (Cabin 1)</option>
@@ -303,26 +316,25 @@ export default function DoctorDashboardPage() {
 
       {/* Low Stock Pharmacy Alert Bar */}
       {lowStockDrugs.length > 0 && (
-        <div style={{
-          background: 'linear-gradient(135deg, #FFFBEB, #FEF3C7)',
-          border: '1.5px solid #F59E0B', borderRadius: 10,
-          padding: '10px 16px', marginBottom: 18,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <AlertTriangle size={18} color="#D97706" />
-            <span style={{ fontSize: 13, fontWeight: 800, color: '#92400E' }}>
-              PHARMACY DISPENSARY STOCK ALERT:
-            </span>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="doctor-stock-alert">
+          <div className="doctor-stock-alert-content">
+            <div className="doctor-stock-alert-title">
+              <AlertTriangle size={18} color="#D97706" style={{ flexShrink: 0 }} />
+              <span>PHARMACY DISPENSARY STOCK ALERT:</span>
+            </div>
+            <div className="doctor-stock-alert-badges">
               {lowStockDrugs.slice(0, 3).map(d => (
-                <span key={d.id} className="badge" style={{ background: d.stock === 0 ? '#EF4444' : '#F59E0B', color: '#FFF', fontWeight: 800, fontSize: 11 }}>
-                  {d.name}: {d.stock === 0 ? 'OUT OF STOCK' : `${d.stock} left`}
+                <span
+                  key={d.id}
+                  className={`doctor-stock-alert-badge ${d.stock === 0 ? 'out-of-stock' : ''}`}
+                >
+                  <span className="stock-drug-name">{d.name}:</span>
+                  <span className="stock-drug-qty">{d.stock === 0 ? 'OUT OF STOCK' : `${d.stock} left`}</span>
                 </span>
               ))}
             </div>
           </div>
-          <span style={{ fontSize: 11, color: '#B45309', fontWeight: 600 }}>
+          <span className="doctor-stock-alert-footer">
             AI Alternative formulations suggested in Tab 3 (Drugs)
           </span>
         </div>
@@ -513,14 +525,15 @@ export default function DoctorDashboardPage() {
 
       {/* Emergency Arrival Alert */}
       {emergencyPatient && (
-        <div style={{
+        <div className="emergency-arrival-alert" style={{
           background: 'linear-gradient(135deg, #FEF2F2, #FEE2E2)',
           border: '2px solid #EF4444', borderRadius: 10,
           padding: '14px 20px', marginBottom: 20,
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14,
+          flexWrap: 'wrap',
           boxShadow: '0 8px 24px rgba(239,68,68,0.2)'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFF', flexShrink: 0 }}>
               <ShieldAlert size={22} />
             </div>
@@ -534,7 +547,7 @@ export default function DoctorDashboardPage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               onClick={() => handleCallPatient(emergencyPatient)}
               className="btn btn-sm btn-outline"
@@ -568,7 +581,7 @@ export default function DoctorDashboardPage() {
           </div>
 
           <div className="card-body" style={{ padding: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 12 }}>
               {onHoldPatients.map(entry => (
                 <div key={entry.id} style={{ padding: 12, borderRadius: 8, border: '1px solid #FDE68A', background: '#FFFDF5', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
@@ -681,7 +694,7 @@ export default function DoctorDashboardPage() {
                   </td>
                 </tr>
               ) : (
-                filteredQueue.map(entry => {
+                paginatedQueue.map(entry => {
                   const isCurrentCalled = currentlyCalledPatient?.id === entry.id;
                   const anotherPatientCalled = Boolean(currentlyCalledPatient && !isCurrentCalled);
                   const isOnline = entry.bookingChannel === 'ONLINE';
@@ -815,6 +828,15 @@ export default function DoctorDashboardPage() {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredQueue.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          pageSizeOptions={[5, 10, 20, 50]}
+        />
       </div>
 
       {/* COLLECT PAYMENT MODAL (for Post-Consultation Pay Later dues) */}

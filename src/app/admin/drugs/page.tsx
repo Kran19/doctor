@@ -7,6 +7,7 @@ import {
   Trash2, X, RefreshCw
 } from 'lucide-react';
 import { useInventoryStore, usePharmacyStore, useUIStore } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function AdminDrugsPage() {
   const { inventory, toggleDrugActive } = useInventoryStore();
@@ -47,6 +48,14 @@ export default function AdminDrugsPage() {
       return matchSearch && matchForm;
     });
   }, [inventory, searchTerm, selectedFormulation]);
+
+  const [drugPage, setDrugPage] = useState(1);
+  const [drugPageSize, setDrugPageSize] = useState(10);
+
+  const paginatedDrugs = useMemo(() => {
+    const start = (drugPage - 1) * drugPageSize;
+    return filteredDrugs.slice(start, start + drugPageSize);
+  }, [filteredDrugs, drugPage, drugPageSize]);
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,7 +217,7 @@ export default function AdminDrugsPage() {
             </tr>
           </thead>
           <tbody>
-            {filteredDrugs.map(drug => {
+            {paginatedDrugs.map(drug => {
               const isOut = drug.stock === 0;
               const isLow = drug.stock > 0 && drug.stock <= drug.reorderLevel;
               const isActive = drug.isActive !== false;
@@ -295,6 +304,16 @@ export default function AdminDrugsPage() {
             })}
           </tbody>
         </table>
+        {filteredDrugs.length > 0 && (
+          <Pagination
+            currentPage={drugPage}
+            totalItems={filteredDrugs.length}
+            pageSize={drugPageSize}
+            onPageChange={setDrugPage}
+            onPageSizeChange={setDrugPageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+          />
+        )}
       </div>
 
       {/* Add Drug Modal */}

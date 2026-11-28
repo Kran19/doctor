@@ -63,7 +63,7 @@ export default function NursingProfilePage() {
   return (
     <div className="page-container" style={{ width: '100%', padding: '24px 20px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <Link href="/nursing/dashboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#059669', marginBottom: 6 }}>
             <ArrowLeft size={14} /> Back to Nursing Dashboard
@@ -78,7 +78,7 @@ export default function NursingProfilePage() {
       </div>
 
       {/* Two Column Grid: Left Identity & Security Health + Right Forms */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 24, alignItems: 'start' }}>
+      <div className="nursing-profile-workspace">
         {/* Left Column: 8.1 Staff Identity & Account Status */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Card: Identity Badge */}
@@ -172,7 +172,7 @@ export default function NursingProfilePage() {
             </div>
 
             <form onSubmit={handleUpdateProfile} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="nursing-profile-form-grid">
                 <div className="form-group">
                   <label className="form-label required">Full Staff Name</label>
                   <input
@@ -194,7 +194,7 @@ export default function NursingProfilePage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="nursing-profile-form-grid">
                 <div className="form-group">
                   <label className="form-label required">Contact Mobile Phone</label>
                   <input
@@ -226,7 +226,7 @@ export default function NursingProfilePage() {
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
+              <div className="nursing-profile-btn-row">
                 <button
                   type="submit"
                   className="btn btn-primary"
@@ -262,7 +262,7 @@ export default function NursingProfilePage() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="nursing-profile-form-grid">
                 <div className="form-group">
                   <label className="form-label required">New Password</label>
                   <input
@@ -286,7 +286,7 @@ export default function NursingProfilePage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
+              <div className="nursing-profile-btn-row">
                 <button
                   type="submit"
                   className="btn btn-outline"

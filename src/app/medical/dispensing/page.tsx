@@ -52,16 +52,16 @@ export default function MedicalDispensingQueuePage() {
         </div>
 
         {/* Status Metrics Bar */}
-        <div style={{ display: 'flex', gap: 12 }}>
-          <div style={{ padding: '8px 16px', background: '#FFFBEB', borderRadius: 12, border: '1px solid #FDE68A', textAlign: 'center' }}>
+        <div className="dispensing-metrics-bar">
+          <div className="dispensing-metric-pill" style={{ background: '#FFFBEB', borderColor: '#FDE68A' }}>
             <div style={{ fontSize: 10, fontWeight: 800, color: '#B45309', textTransform: 'uppercase' }}>Pending Rx</div>
             <div style={{ fontSize: 20, fontWeight: 900, color: '#D97706' }}>{pendingCount}</div>
           </div>
-          <div style={{ padding: '8px 16px', background: '#EFF6FF', borderRadius: 12, border: '1px solid #BFDBFE', textAlign: 'center' }}>
+          <div className="dispensing-metric-pill" style={{ background: '#EFF6FF', borderColor: '#BFDBFE' }}>
             <div style={{ fontSize: 10, fontWeight: 800, color: '#1D4ED8', textTransform: 'uppercase' }}>In Progress</div>
             <div style={{ fontSize: 20, fontWeight: 900, color: '#2563EB' }}>{inProgressCount}</div>
           </div>
-          <div style={{ padding: '8px 16px', background: '#ECFDF5', borderRadius: 12, border: '1px solid #A7F3D0', textAlign: 'center' }}>
+          <div className="dispensing-metric-pill" style={{ background: '#ECFDF5', borderColor: '#A7F3D0' }}>
             <div style={{ fontSize: 10, fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>Dispensed</div>
             <div style={{ fontSize: 20, fontWeight: 900, color: '#059669' }}>{dispensedCount}</div>
           </div>
@@ -70,14 +70,14 @@ export default function MedicalDispensingQueuePage() {
 
       {/* Filter and Search Bar */}
       <div className="card" style={{ padding: '14px 20px', borderRadius: 16, border: '1px solid #E2E8F0', background: '#FFFFFF', marginBottom: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div className="dispensing-filter-bar">
           {/* Search Box */}
-          <div style={{ position: 'relative', width: 340 }}>
+          <div className="dispensing-search-box">
             <Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: '#64748B' }} />
             <input
               type="text"
               className="form-input"
-              style={{ paddingLeft: 36, height: 38, fontSize: 13, borderRadius: 10 }}
+              style={{ paddingLeft: 36, height: 38, fontSize: 13, borderRadius: 10, width: '100%' }}
               placeholder="Filter by patient name, MRD, or Case ID..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
@@ -85,7 +85,7 @@ export default function MedicalDispensingQueuePage() {
           </div>
 
           {/* Filter Status Chips */}
-          <div style={{ display: 'flex', gap: 6, background: '#F8FAFC', padding: 3, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+          <div className="dispensing-tabs-container">
             <button
               onClick={() => setStatusFilter('ALL')}
               className="btn btn-sm"

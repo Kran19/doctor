@@ -136,7 +136,7 @@ export default function MedicalDashboardPage() {
       {/* Top Welcome & Subtitle Banner */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span style={{
               display: 'inline-flex', alignItems: 'center', gap: 6,
               background: '#ECFDF5', color: '#059669', padding: '4px 10px',
@@ -155,15 +155,15 @@ export default function MedicalDashboardPage() {
         </div>
 
         {/* Live Search & Quick Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="medical-dashboard-actions">
           {/* Live Search */}
-          <div ref={searchContainerRef} style={{ position: 'relative', width: 280 }}>
+          <div ref={searchContainerRef} className="medical-dashboard-search" style={{ position: 'relative' }}>
             <div style={{ position: 'relative' }}>
               <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: '#64748B' }} />
               <input
                 type="text"
                 className="form-input"
-                style={{ paddingLeft: 34, height: 38, fontSize: 12.5, borderRadius: 10 }}
+                style={{ paddingLeft: 34, height: 38, fontSize: 12.5, borderRadius: 10, width: '100%' }}
                 placeholder="Search patient, MRD, or drug..."
                 value={searchTerm}
                 onChange={e => {
@@ -312,7 +312,7 @@ export default function MedicalDashboardPage() {
       </div>
 
       {/* Main Grid: Left Prescription Queue (1.6fr) + Right Stock Alerts Widget (1.4fr) */}
-      <div className="medical-dashboard-grid" style={{ display: 'grid', gridTemplateColumns: '1.6fr 1.4fr', gap: 24, alignItems: 'start' }}>
+      <div className="medical-dashboard-grid">
         {/* 3.3 Today's Prescription Queue Widget */}
         <div className="card" style={{ borderRadius: 20, overflow: 'hidden', border: '1px solid #E2E8F0', background: '#FFFFFF' }}>
           <div style={{

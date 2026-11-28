@@ -12,6 +12,7 @@ import {
   useAppointmentStore, useQueueStore, usePatientStore, useDoctorLeaveStore,
   Appointment, SLOTS
 } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function AdminAppointmentsPage() {
   const { doctors: adminDoctors } = useDoctorStore();
@@ -100,6 +101,14 @@ export default function AdminAppointmentsPage() {
       return matchSearch && matchDoctor && matchStatus && matchDate;
     });
   }, [appointments, searchTerm, selectedDoctor, selectedStatus, selectedDateFilter, customDate]);
+
+  const [rosterPage, setRosterPage] = useState(1);
+  const [rosterPageSize, setRosterPageSize] = useState(10);
+
+  const paginatedAppointments = useMemo(() => {
+    const start = (rosterPage - 1) * rosterPageSize;
+    return filteredAppointments.slice(start, start + rosterPageSize);
+  }, [filteredAppointments, rosterPage, rosterPageSize]);
 
   // Reschedule Slots
   const availableRescheduleSlots = useMemo(() => {
@@ -227,8 +236,8 @@ export default function AdminAppointmentsPage() {
   };
 
   return (
-    <div style={{ width: '100%', padding: '24px 20px' }}>
-      
+    <div className="admin-appointments-page-container" style={{ width: '100%', padding: '24px 20px' }}>
+
       {/* Header Banner */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
         <div>
@@ -246,7 +255,7 @@ export default function AdminAppointmentsPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="admin-appointments-header-actions" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             onClick={() => setIsBookModalOpen(true)}
             className="btn btn-primary"
@@ -270,7 +279,7 @@ export default function AdminAppointmentsPage() {
       </div>
 
       {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #E2E8F0', marginBottom: 20 }}>
+      <div className="admin-appointments-tabs-bar" style={{ display: 'flex', gap: 8, borderBottom: '1px solid #E2E8F0', marginBottom: 20, overflowX: 'auto' }}>
         <button
           onClick={() => setActiveTab('ROSTER')}
           style={{
@@ -311,14 +320,14 @@ export default function AdminAppointmentsPage() {
       {/* TAB 1: MASTER APPOINTMENTS ROSTER */}
       {activeTab === 'ROSTER' && (
         <div>
-          
+
           {/* Quick Filters Bar */}
-          <div style={{
+          <div className="admin-appointments-filter-bar" style={{
             background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10,
             padding: '14px 18px', marginBottom: 20, display: 'flex', gap: 14,
             alignItems: 'center', flexWrap: 'wrap'
           }}>
-            <div style={{ flex: 1, minWidth: 220, position: 'relative' }}>
+            <div className="admin-appointments-search-container" style={{ flex: 1, minWidth: 220, position: 'relative' }}>
               <Search size={16} color="#94A3B8" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }} />
               <input
                 type="text"
@@ -330,9 +339,9 @@ export default function AdminAppointmentsPage() {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="admin-appointments-filters-group" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               {/* Date Filters */}
-              <div style={{ display: 'flex', background: '#F1F5F9', padding: 3, borderRadius: 8 }}>
+              <div className="admin-appointments-date-group" style={{ display: 'flex', background: '#F1F5F9', padding: 3, borderRadius: 8 }}>
                 <button
                   onClick={() => setSelectedDateFilter('ALL')}
                   className={`btn btn-sm ${selectedDateFilter === 'ALL' ? 'btn-primary' : 'btn-ghost'}`}
@@ -360,7 +369,7 @@ export default function AdminAppointmentsPage() {
               <select
                 value={selectedDoctor}
                 onChange={e => setSelectedDoctor(e.target.value)}
-                className="form-select"
+                className="form-select admin-appointments-select"
                 style={{ fontSize: '0.85rem', width: 180 }}
               >
                 <option value="ALL">All Consulting Doctors</option>
@@ -373,7 +382,7 @@ export default function AdminAppointmentsPage() {
               <select
                 value={selectedStatus}
                 onChange={e => setSelectedStatus(e.target.value)}
-                className="form-select"
+                className="form-select admin-appointments-select"
                 style={{ fontSize: '0.85rem', width: 150 }}
               >
                 <option value="ALL">All Statuses</option>
@@ -403,7 +412,7 @@ export default function AdminAppointmentsPage() {
 
           {/* Appointments Table */}
           <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
-            <div style={{ padding: '14px 20px', borderBottom: '1px solid #E2E8F0', background: '#FAFAFA', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '14px 20px', borderBottom: '1px solid #E2E8F0', background: '#FAFAFA', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <CalendarClock size={16} color="#8B5CF6" /> Confirmed Booking Records ({filteredAppointments.length})
               </div>
@@ -427,9 +436,9 @@ export default function AdminAppointmentsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredAppointments.map(apt => (
+                  {paginatedAppointments.map(apt => (
                     <tr key={apt.id} style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.15s' }} className="hover:bg-slate-50">
-                      
+
                       <td style={{ padding: '12px 16px' }}>
                         <code style={{ fontSize: '0.78rem', background: '#F1F5F9', color: '#475569', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>
                           {apt.id}
@@ -494,7 +503,7 @@ export default function AdminAppointmentsPage() {
                       {/* Actions */}
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                          
+
                           {apt.status === 'SCHEDULED' && (
                             <button
                               onClick={() => handleMarkArrived(apt)}
@@ -545,6 +554,16 @@ export default function AdminAppointmentsPage() {
                 </tbody>
               </table>
             </div>
+            {filteredAppointments.length > 0 && (
+              <Pagination
+                currentPage={rosterPage}
+                totalItems={filteredAppointments.length}
+                pageSize={rosterPageSize}
+                onPageChange={setRosterPage}
+                onPageSizeChange={setRosterPageSize}
+                pageSizeOptions={[5, 10, 20, 50]}
+              />
+            )}
           </div>
         </div>
       )}
@@ -599,7 +618,7 @@ export default function AdminAppointmentsPage() {
                     padding: 16, borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC',
                     opacity: doc.onLeave ? 0.6 : 1
                   }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontWeight: 800, fontSize: '0.98rem', color: '#0F172A' }}>{doc.name}</span>
@@ -644,7 +663,7 @@ export default function AdminAppointmentsPage() {
       {/* TAB 3: CLINIC HOLIDAY LOCKS */}
       {activeTab === 'HOLIDAYS' && (
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Lock size={17} color="#dc2626" /> Clinic Holiday Locks ({holidays.length})
@@ -718,7 +737,7 @@ export default function AdminAppointmentsPage() {
             </div>
 
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              
+
               <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                 <div style={{ fontSize: '0.76rem', color: '#64748B', textTransform: 'uppercase', fontWeight: 700 }}>Current Booking</div>
                 <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
@@ -774,7 +793,7 @@ export default function AdminAppointmentsPage() {
               {/* Slot Grid */}
               <div className="form-group">
                 <label className="form-label required">Available Time Slot ({availableRescheduleSlots.length} available)</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, maxHeight: 160, overflowY: 'auto', padding: 4 }}>
+                <div className="admin-appointments-slots-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, maxHeight: 160, overflowY: 'auto', padding: 4 }}>
                   {SLOTS.map(slot => {
                     const isAvail = availableRescheduleSlots.includes(slot);
                     const isSel = rescheduleSlot === slot;
@@ -922,7 +941,7 @@ export default function AdminAppointmentsPage() {
 
             <form onSubmit={handleCreateAppointment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                
+
                 <div className="form-group">
                   <label className="form-label required">Select Patient</label>
                   <select
@@ -953,7 +972,7 @@ export default function AdminAppointmentsPage() {
                   </select>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="admin-appointments-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div className="form-group">
                     <label className="form-label required">Appointment Date</label>
                     <input

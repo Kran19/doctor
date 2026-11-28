@@ -85,12 +85,12 @@ export default function AdminReportsPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 20 }}>
+      <div className="admin-reports-tab-bar">
         <button
           onClick={() => setActiveTab('FINANCIAL')}
           style={{
             padding: '8px 16px', borderRadius: 8, fontSize: '0.85rem', fontWeight: 700,
-            cursor: 'pointer', border: 'none',
+            cursor: 'pointer', border: 'none', whiteSpace: 'nowrap',
             background: activeTab === 'FINANCIAL' ? '#10B981' : '#F1F5F9',
             color: activeTab === 'FINANCIAL' ? '#FFFFFF' : '#64748B'
           }}
@@ -102,7 +102,7 @@ export default function AdminReportsPage() {
           onClick={() => setActiveTab('INVENTORY')}
           style={{
             padding: '8px 16px', borderRadius: 8, fontSize: '0.85rem', fontWeight: 700,
-            cursor: 'pointer', border: 'none',
+            cursor: 'pointer', border: 'none', whiteSpace: 'nowrap',
             background: activeTab === 'INVENTORY' ? '#059669' : '#F1F5F9',
             color: activeTab === 'INVENTORY' ? '#FFFFFF' : '#64748B'
           }}
@@ -114,7 +114,7 @@ export default function AdminReportsPage() {
           onClick={() => setActiveTab('EPIDEMIOLOGY')}
           style={{
             padding: '8px 16px', borderRadius: 8, fontSize: '0.85rem', fontWeight: 700,
-            cursor: 'pointer', border: 'none',
+            cursor: 'pointer', border: 'none', whiteSpace: 'nowrap',
             background: activeTab === 'EPIDEMIOLOGY' ? '#4338CA' : '#F1F5F9',
             color: activeTab === 'EPIDEMIOLOGY' ? '#FFFFFF' : '#64748B'
           }}
@@ -129,7 +129,7 @@ export default function AdminReportsPage() {
           
           {/* Doctor Payout Table */}
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
                   Physician Consultation Revenue Share Reconciliation (70/30 Model)
@@ -144,28 +144,30 @@ export default function AdminReportsPage() {
               </button>
             </div>
 
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-              <thead>
-                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                  <th style={{ padding: '12px 18px' }}>Physician</th>
-                  <th style={{ padding: '12px 18px' }}>Consultations</th>
-                  <th style={{ padding: '12px 18px' }}>Gross Revenue</th>
-                  <th style={{ padding: '12px 18px' }}>Doctor Share (70%)</th>
-                  <th style={{ padding: '12px 18px', textAlign: 'right' }}>Clinic Share (30%)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {doctorPayouts.map((d, i) => (
-                  <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '14px 18px', fontWeight: 800, color: '#0f172a' }}>{d.name}</td>
-                    <td style={{ padding: '14px 18px', color: '#475569' }}>{d.cases} cases</td>
-                    <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0f172a' }}>₹{d.grossRevenue.toLocaleString('en-IN')}</td>
-                    <td style={{ padding: '14px 18px', fontWeight: 800, color: '#10b981' }}>₹{d.doctorShare.toLocaleString('en-IN')}</td>
-                    <td style={{ padding: '14px 18px', textAlign: 'right', fontWeight: 700, color: '#4338ca' }}>₹{d.clinicShare.toLocaleString('en-IN')}</td>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                    <th style={{ padding: '12px 18px', whiteSpace: 'nowrap' }}>Physician</th>
+                    <th style={{ padding: '12px 18px', whiteSpace: 'nowrap' }}>Consultations</th>
+                    <th style={{ padding: '12px 18px', whiteSpace: 'nowrap' }}>Gross Revenue</th>
+                    <th style={{ padding: '12px 18px', whiteSpace: 'nowrap' }}>Doctor Share (70%)</th>
+                    <th style={{ padding: '12px 18px', textAlign: 'right', whiteSpace: 'nowrap' }}>Clinic Share (30%)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {doctorPayouts.map((d, i) => (
+                    <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '14px 18px', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>{d.name}</td>
+                      <td style={{ padding: '14px 18px', color: '#475569', whiteSpace: 'nowrap' }}>{d.cases} cases</td>
+                      <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>₹{d.grossRevenue.toLocaleString('en-IN')}</td>
+                      <td style={{ padding: '14px 18px', fontWeight: 800, color: '#10b981', whiteSpace: 'nowrap' }}>₹{d.doctorShare.toLocaleString('en-IN')}</td>
+                      <td style={{ padding: '14px 18px', textAlign: 'right', fontWeight: 700, color: '#4338ca', whiteSpace: 'nowrap' }}>₹{d.clinicShare.toLocaleString('en-IN')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* GST Tax Summary Card */}
@@ -173,7 +175,7 @@ export default function AdminReportsPage() {
             <h3 style={{ margin: '0 0 14px', fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
               Goods & Services Tax (GST) Liability Summary
             </h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+            <div className="admin-reports-gst-grid">
               <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                 <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B' }}>5% Pharmaceutical GST</div>
                 <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669', marginTop: 4 }}>₹1,480.00</div>

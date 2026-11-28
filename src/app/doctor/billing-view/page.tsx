@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Wallet, CreditCard, Banknote, Calendar, Search,
@@ -7,6 +7,7 @@ import {
   TrendingUp, Download, ArrowLeft, Filter
 } from 'lucide-react';
 import { useBillingStore, BillRecord } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function DoctorFinancialOverviewPage() {
   const { bills } = useBillingStore();
@@ -14,6 +15,13 @@ export default function DoctorFinancialOverviewPage() {
   const [dateFilter, setDateFilter] = useState('2026-09-19');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Reset page on filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter]);
 
   // Bills for Dr. Raj Valaki
   const doctorBills = useMemo(() => {
@@ -42,6 +50,12 @@ export default function DoctorFinancialOverviewPage() {
     });
   }, [doctorBills, statusFilter, searchQuery]);
 
+  // Paginated bills
+  const paginatedBills = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredBills.slice(start, start + pageSize);
+  }, [filteredBills, currentPage, pageSize]);
+
   return (
     <div className="page-container">
       {/* Header */}
@@ -59,7 +73,7 @@ export default function DoctorFinancialOverviewPage() {
       </div>
 
       {/* KPI Cards (Section 8.1) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div className="stats-grid" style={{ marginBottom: 20 }}>
         <div className="stat-card primary">
           <div className="stat-label">Today's Billing Generated</div>
           <div className="stat-value">₹{todayBilled.toLocaleString('en-IN')}</div>
@@ -131,49 +145,66 @@ export default function DoctorFinancialOverviewPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredBills.map(bill => (
-                <tr key={bill.id}>
-                  <td>
-                    <div style={{ fontWeight: 800, color: '#036d92', fontFamily: 'monospace' }}>
-                      {bill.invoiceNumber}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{bill.date}</div>
-                  </td>
-
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{bill.patientName}</div>
-                    <div style={{ fontSize: 11, color: '#036d92', fontFamily: 'monospace' }}>{bill.mrdNumber}</div>
-                  </td>
-
-                  <td style={{ fontWeight: 800 }}>₹{bill.netAmount.toLocaleString('en-IN')}</td>
-
-                  <td style={{ color: 'var(--success)', fontWeight: 700 }}>
-                    ₹{bill.collectedAmount.toLocaleString('en-IN')}
-                  </td>
-
-                  <td style={{ color: bill.balance > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 700 }}>
-                    ₹{bill.balance.toLocaleString('en-IN')}
-                  </td>
-
-                  <td>
-                    <span className={`badge ${bill.status === 'PAID' ? 'badge-success' : bill.status === 'FOC' ? 'badge-info' : 'badge-warning'}`}>
-                      {bill.status}
-                    </span>
-                  </td>
-
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      onClick={() => alert(`Simulated breakdown for invoice ${bill.invoiceNumber}: Net ₹${bill.netAmount}, Paid ₹${bill.collectedAmount}`)}
-                      className="btn btn-ghost btn-sm"
-                    >
-                      Breakdown
-                    </button>
+              {filteredBills.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                    No billing records found matching your filters.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                paginatedBills.map(bill => (
+                  <tr key={bill.id}>
+                    <td>
+                      <div style={{ fontWeight: 800, color: '#036d92', fontFamily: 'monospace' }}>
+                        {bill.invoiceNumber}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{bill.date}</div>
+                    </td>
+
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{bill.patientName}</div>
+                      <div style={{ fontSize: 11, color: '#036d92', fontFamily: 'monospace' }}>{bill.mrdNumber}</div>
+                    </td>
+
+                    <td style={{ fontWeight: 800 }}>₹{bill.netAmount.toLocaleString('en-IN')}</td>
+
+                    <td style={{ color: 'var(--success)', fontWeight: 700 }}>
+                      ₹{bill.collectedAmount.toLocaleString('en-IN')}
+                    </td>
+
+                    <td style={{ color: bill.balance > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 700 }}>
+                      ₹{bill.balance.toLocaleString('en-IN')}
+                    </td>
+
+                    <td>
+                      <span className={`badge ${bill.status === 'PAID' ? 'badge-success' : bill.status === 'FOC' ? 'badge-info' : 'badge-warning'}`}>
+                        {bill.status}
+                      </span>
+                    </td>
+
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        onClick={() => alert(`Simulated breakdown for invoice ${bill.invoiceNumber}: Net ₹${bill.netAmount}, Paid ₹${bill.collectedAmount}`)}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Breakdown
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredBills.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          pageSizeOptions={[5, 10, 20, 50]}
+        />
       </div>
     </div>
   );

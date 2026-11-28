@@ -101,7 +101,7 @@ export default function AdminHRMSPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="admin-hrms-header-actions" style={{ display: 'flex', gap: 10 }}>
           <button
             onClick={() => setIsLogModalOpen(true)}
             style={{
@@ -143,7 +143,7 @@ export default function AdminHRMSPage() {
       </div>
 
       {/* 2-Section Layout: Daily Log on Left (55%), Payroll Compilation on Right (45%) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1.1fr)', gap: 24 }}>
+      <div className="admin-hrms-workspace-grid">
         
         {/* Left: Daily Attendance Roster */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>

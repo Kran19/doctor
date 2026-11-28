@@ -1,11 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Settings, Plus, Trash2, Edit2, Search, CheckCircle2,
   FileText, Activity, ArrowLeft, X
 } from 'lucide-react';
 import { useInvestigationCatalogStore, useUIStore } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function InvestigationMasterConfigPage() {
   const { catalog, addTest, deleteTest } = useInvestigationCatalogStore();
@@ -14,6 +15,39 @@ export default function InvestigationMasterConfigPage() {
   const [activeTab, setActiveTab] = useState<'PARAMETERS' | 'CATEGORIES'>('PARAMETERS');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddTestModal, setShowAddTestModal] = useState(false);
+
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Reset to first page when search changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+
+  // Filtered & Paginated Catalog
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter(c =>
+      c.name.toLowerCase().includes(q) ||
+      c.category.toLowerCase().includes(q) ||
+      (c.instructions && c.instructions.toLowerCase().includes(q))
+    );
+  }, [catalog, searchQuery]);
+
+  const paginatedCatalog = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredCatalog.slice(start, start + pageSize);
+  }, [filteredCatalog, currentPage, pageSize]);
+
+  // Adjust page if items removed
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(filteredCatalog.length / pageSize));
+    if (currentPage > maxPage) {
+      setCurrentPage(maxPage);
+    }
+  }, [filteredCatalog.length, pageSize, currentPage]);
 
   // New Test State
   const [testName, setTestName] = useState('');
@@ -72,14 +106,14 @@ export default function InvestigationMasterConfigPage() {
 
       {/* Tabs */}
       <div className="card" style={{ marginBottom: 20 }}>
-        <div className="filters-bar" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', gap: 10 }}>
+        <div className="filters-bar" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               onClick={() => setActiveTab('PARAMETERS')}
               className={`btn ${activeTab === 'PARAMETERS' ? 'btn-primary' : 'btn-outline'} btn-sm`}
               style={{ background: activeTab === 'PARAMETERS' ? '#036d92' : undefined }}
             >
-              1. Test Parameters & Ranges ({catalog.length})
+              1. Test Parameters &amp; Ranges ({catalog.length})
             </button>
             <button
               onClick={() => setActiveTab('CATEGORIES')}
@@ -90,7 +124,7 @@ export default function InvestigationMasterConfigPage() {
             </button>
           </div>
 
-          <div className="search-input-wrap" style={{ width: 280 }}>
+          <div className="search-input-wrap" style={{ width: 280, maxWidth: '100%' }}>
             <Search className="search-icon" size={15} />
             <input
               type="text"
@@ -120,9 +154,14 @@ export default function InvestigationMasterConfigPage() {
                 </tr>
               </thead>
               <tbody>
-                {catalog
-                  .filter(c => !searchQuery || c.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                  .map(test => (
+                {filteredCatalog.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}>
+                      No investigation parameters match your search query &ldquo;{searchQuery}&rdquo;.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedCatalog.map(test => (
                     <tr key={test.id}>
                       <td style={{ fontWeight: 700, color: '#036d92' }}>{test.name}</td>
                       <td>
@@ -148,16 +187,27 @@ export default function InvestigationMasterConfigPage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Controls */}
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredCatalog.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            pageSizeOptions={[5, 10, 20, 50]}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       )}
 
       {/* Tab 2: Categories */}
       {activeTab === 'CATEGORIES' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
           {categories.map((cat, idx) => (
             <div key={idx} className="card">
               <div className="card-header">

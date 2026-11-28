@@ -271,7 +271,7 @@ export default function DashboardPage() {
         </div>
 
         {/* 2. Top Main Action Buttons */}
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="reception-top-action-btns" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             className="btn btn-outline"
             style={{ fontWeight: 800, background: '#FFFFFF', borderColor: '#E2E8F0', display: 'flex', alignItems: 'center', gap: 6 }}

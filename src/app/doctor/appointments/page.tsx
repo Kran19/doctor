@@ -9,6 +9,7 @@ import {
   useAppointmentStore, usePatientStore, useUIStore, useQueueStore, useConsultationStore,
   Appointment, SLOTS
 } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function DoctorAppointmentsPage() {
   const [isMounted, setIsMounted] = useState(false);
@@ -109,6 +110,14 @@ export default function DoctorAppointmentsPage() {
       return true;
     });
   }, [doctorAppointments, dateFilter, searchQuery]);
+
+  const [aptPage, setAptPage] = useState(1);
+  const [aptPageSize, setAptPageSize] = useState(10);
+
+  const paginatedAppointments = useMemo(() => {
+    const start = (aptPage - 1) * aptPageSize;
+    return filteredAppointments.slice(start, start + aptPageSize);
+  }, [filteredAppointments, aptPage, aptPageSize]);
 
   const handleCreateAppointment = () => {
     const pat = patients.find(p => p.id === bookingPatientId) || patients[0];
@@ -248,7 +257,7 @@ export default function DoctorAppointmentsPage() {
                   </td>
                 </tr>
               ) : (
-                filteredAppointments.map(apt => (
+                paginatedAppointments.map(apt => (
                   <tr key={apt.id}>
                     <td>
                       <div style={{ fontWeight: 800, color: '#036d92', fontFamily: 'monospace' }}>
@@ -312,6 +321,16 @@ export default function DoctorAppointmentsPage() {
               )}
             </tbody>
           </table>
+          {filteredAppointments.length > 0 && (
+            <Pagination
+              currentPage={aptPage}
+              totalItems={filteredAppointments.length}
+              pageSize={aptPageSize}
+              onPageChange={setAptPage}
+              onPageSizeChange={setAptPageSize}
+              pageSizeOptions={[5, 10, 20]}
+            />
+          )}
         </div>
       </div>
 

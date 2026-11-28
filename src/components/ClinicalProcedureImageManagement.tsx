@@ -1049,7 +1049,7 @@ export default function ClinicalProcedureImageManagement({ patient, caseId }: Pr
       {/* ==================================================================== */}
       {/* 2. TWO-COLUMN WORKSPACE: LEFT PROCEDURES | RIGHT SESSIONS & GALLERY  */}
       {/* ==================================================================== */}
-      <div style={{ display: 'grid', gridTemplateColumns: '330px 1fr', gap: 20, alignItems: 'start' }}>
+      <div className="clinical-procedure-images-grid" style={{ display: 'grid', gridTemplateColumns: '330px 1fr', gap: 20, alignItems: 'start' }}>
 
         {/* ------------------------------------------------------------------ */}
         {/* LEFT COLUMN: PROCEDURES LIST & SELECTION (Requirements 3, 4, 5)     */}

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -8,6 +8,7 @@ import {
   X, CheckCircle2, QrCode, ArrowUpRight, Users, ShieldAlert
 } from 'lucide-react';
 import { usePatientStore, Patient } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function PatientSearchPage() {
   const router = useRouter();
@@ -15,6 +16,13 @@ export default function PatientSearchPage() {
 
   const [filterTag, setFilterTag] = useState<string>('ALL');
   const [stickerPatient, setStickerPatient] = useState<Patient | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Reset page on filter or search change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, filterTag]);
 
   // Filter patients based on search and tag chips
   const filtered = useMemo(() => {
@@ -39,6 +47,12 @@ export default function PatientSearchPage() {
     return list;
   }, [patients, searchQuery, filterTag]);
 
+  // Paginated patients slice
+  const paginatedPatients = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, currentPage, pageSize]);
+
   // Statistics
   const totalCount = patients.length;
   const vipCount = patients.filter(p => p.tags?.includes('VIP')).length;
@@ -61,7 +75,7 @@ export default function PatientSearchPage() {
       </div>
 
       {/* Metric Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 16, marginBottom: 20 }}>
         <div className="stat-card primary">
           <div className="stat-label">Total Registered</div>
           <div className="stat-value">{totalCount}</div>
@@ -158,7 +172,7 @@ export default function PatientSearchPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map(patient => {
+                paginatedPatients.map(patient => {
                   const initials = `${patient.firstName[0]}${patient.lastName[0]}`;
                   return (
                     <tr key={patient.id}>
@@ -294,11 +308,15 @@ export default function PatientSearchPage() {
           </table>
         </div>
 
-        {/* Footer row */}
-        <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-          <span>Showing {filtered.length} of {totalCount} total patient records</span>
-          <span>Indexed by MedFlow Database Engine</span>
-        </div>
+        {/* Pagination */}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          pageSizeOptions={[5, 10, 20, 50]}
+        />
       </div>
 
       {/* Thermal Sticker Modal */}

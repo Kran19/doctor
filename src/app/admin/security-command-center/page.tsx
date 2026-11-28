@@ -44,7 +44,7 @@ export default function AdminSecurityCommandCenterPage() {
   };
 
   return (
-    <div style={{ width: '100%', padding: '24px 20px' }}>
+    <div className="admin-soc-page-container" style={{ width: '100%', padding: '24px 20px' }}>
       
       {/* Top Banner & Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
@@ -66,6 +66,7 @@ export default function AdminSecurityCommandCenterPage() {
         {/* Global Panic Lockdown Button */}
         <button
           onClick={handleToggleLockdown}
+          className="admin-soc-lockdown-btn"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -115,7 +116,7 @@ export default function AdminSecurityCommandCenterPage() {
       </div>
 
       {/* Tabs Filter Bar */}
-      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 20 }}>
+      <div className="admin-soc-tabs-bar" style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 20, overflowX: 'auto' }}>
         <button
           onClick={() => setActiveTab('SESSIONS')}
           style={{
@@ -189,80 +190,82 @@ export default function AdminSecurityCommandCenterPage() {
             </div>
           </div>
 
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-            <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase' }}>
-                <th style={{ padding: '14px 18px' }}>User & Role</th>
-                <th style={{ padding: '14px 18px' }}>Device Name</th>
-                <th style={{ padding: '14px 18px' }}>IP Address</th>
-                <th style={{ padding: '14px 18px' }}>Location</th>
-                <th style={{ padding: '14px 18px' }}>Risk Score</th>
-                <th style={{ padding: '14px 18px' }}>Login Time</th>
-                <th style={{ padding: '14px 18px', textAlign: 'right' }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map(sess => (
-                <tr key={sess.id} style={{ borderBottom: '1px solid #f1f5f9', background: sess.status === 'TERMINATED' ? '#FFF1F2' : 'transparent' }}>
-                  <td style={{ padding: '14px 18px' }}>
-                    <div style={{ fontWeight: 800, color: sess.status === 'TERMINATED' ? '#991B1B' : '#0F172A' }}>{sess.userName}</div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748B' }}>Role: {sess.role}</div>
-                  </td>
-
-                  <td style={{ padding: '14px 18px', color: '#334155' }}>
-                    {sess.deviceName}
-                  </td>
-
-                  <td style={{ padding: '14px 18px', fontFamily: 'monospace', color: '#4338ca' }}>
-                    {sess.ipAddress}
-                  </td>
-
-                  <td style={{ padding: '14px 18px', color: '#64748B', fontSize: '0.82rem' }}>
-                    {sess.location}
-                  </td>
-
-                  <td style={{ padding: '14px 18px' }}>
-                    <span style={{
-                      padding: '3px 8px',
-                      borderRadius: 4,
-                      fontSize: '0.75rem',
-                      fontWeight: 800,
-                      background: sess.riskScore >= 75 ? '#FEE2E2' : sess.riskScore >= 25 ? '#FEF3C7' : '#DCFCE7',
-                      color: sess.riskScore >= 75 ? '#991B1B' : sess.riskScore >= 25 ? '#B45309' : '#15803D'
-                    }}>
-                      Risk {sess.riskScore}/100
-                    </span>
-                  </td>
-
-                  <td style={{ padding: '14px 18px', color: '#64748B', fontSize: '0.82rem' }}>
-                    {sess.loginTime}
-                  </td>
-
-                  <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                    {sess.status === 'ACTIVE' ? (
-                      <button
-                        onClick={() => handleTerminate(sess.id, sess.userName)}
-                        style={{
-                          padding: '5px 12px',
-                          borderRadius: 6,
-                          border: 'none',
-                          background: '#DC2626',
-                          color: '#FFFFFF',
-                          fontWeight: 700,
-                          fontSize: '0.75rem',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Terminate Session
-                      </button>
-                    ) : (
-                      <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#991B1B' }}>TERMINATED</span>
-                    )}
-                  </td>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '14px 18px' }}>User & Role</th>
+                  <th style={{ padding: '14px 18px' }}>Device Name</th>
+                  <th style={{ padding: '14px 18px' }}>IP Address</th>
+                  <th style={{ padding: '14px 18px' }}>Location</th>
+                  <th style={{ padding: '14px 18px' }}>Risk Score</th>
+                  <th style={{ padding: '14px 18px' }}>Login Time</th>
+                  <th style={{ padding: '14px 18px', textAlign: 'right' }}>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {sessions.map(sess => (
+                  <tr key={sess.id} style={{ borderBottom: '1px solid #f1f5f9', background: sess.status === 'TERMINATED' ? '#FFF1F2' : 'transparent' }}>
+                    <td style={{ padding: '14px 18px' }}>
+                      <div style={{ fontWeight: 800, color: sess.status === 'TERMINATED' ? '#991B1B' : '#0F172A' }}>{sess.userName}</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748B' }}>Role: {sess.role}</div>
+                    </td>
+
+                    <td style={{ padding: '14px 18px', color: '#334155' }}>
+                      {sess.deviceName}
+                    </td>
+
+                    <td style={{ padding: '14px 18px', fontFamily: 'monospace', color: '#4338ca' }}>
+                      {sess.ipAddress}
+                    </td>
+
+                    <td style={{ padding: '14px 18px', color: '#64748B', fontSize: '0.82rem' }}>
+                      {sess.location}
+                    </td>
+
+                    <td style={{ padding: '14px 18px' }}>
+                      <span style={{
+                        padding: '3px 8px',
+                        borderRadius: 4,
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        background: sess.riskScore >= 75 ? '#FEE2E2' : sess.riskScore >= 25 ? '#FEF3C7' : '#DCFCE7',
+                        color: sess.riskScore >= 75 ? '#991B1B' : sess.riskScore >= 25 ? '#B45309' : '#15803D'
+                      }}>
+                        Risk {sess.riskScore}/100
+                      </span>
+                    </td>
+
+                    <td style={{ padding: '14px 18px', color: '#64748B', fontSize: '0.82rem' }}>
+                      {sess.loginTime}
+                    </td>
+
+                    <td style={{ padding: '14px 18px', textAlign: 'right' }}>
+                      {sess.status === 'ACTIVE' ? (
+                        <button
+                          onClick={() => handleTerminate(sess.id, sess.userName)}
+                          style={{
+                            padding: '5px 12px',
+                            borderRadius: 6,
+                            border: 'none',
+                            background: '#DC2626',
+                            color: '#FFFFFF',
+                            fontWeight: 700,
+                            fontSize: '0.75rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Terminate Session
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#991B1B' }}>TERMINATED</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -277,7 +280,8 @@ export default function AdminSecurityCommandCenterPage() {
             {securityEvents.map(ev => (
               <div key={ev.id} style={{
                 padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                flexWrap: 'wrap', gap: 12
               }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -311,7 +315,7 @@ export default function AdminSecurityCommandCenterPage() {
 
       {/* Tab 3: Cryptographic Vault & Key Rotation */}
       {activeTab === 'VAULT' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+        <div className="admin-soc-vault-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 22 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Key size={18} color="#4338ca" /> Cryptographic Key & Token Rotation
@@ -357,7 +361,7 @@ export default function AdminSecurityCommandCenterPage() {
             Pre-Scripted Emergency Incident Playbooks
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
             <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#991B1B' }}>Playbook 1: Ransomware Isolation</div>
               <p style={{ fontSize: '0.8rem', color: '#64748B', lineHeight: 1.5, margin: '8px 0 12px' }}>
@@ -394,7 +398,7 @@ export default function AdminSecurityCommandCenterPage() {
             Disaster Recovery & Point-in-Time Recovery (PITR)
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+          <div className="admin-soc-dr-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
             <div style={{ padding: 14, background: '#F0FDF4', borderRadius: 8, border: '1px solid #BBF7D0' }}>
               <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#166534' }}>Last Automated Snapshot</div>
               <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#15803D', marginTop: 4 }}>19/09/2026 18:45</div>

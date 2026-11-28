@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/store';
 import QueueStatusBadge from '@/components/QueueStatusBadge';
 import PaymentModal from '@/components/PaymentModal';
+import Pagination from '@/components/Pagination';
 
 type SortField = 'caseNumber' | 'appointmentTime' | 'checkInTime' | 'patientName' | 'visitType' | 'doctorName' | 'age' | 'gender' | 'status';
 type SortOrder = 'asc' | 'desc';
@@ -44,6 +45,10 @@ export default function OPDQueuePage() {
   const [sortField, setSortField] = useState<SortField>('appointmentTime');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   // Modals
   const [payingEntry, setPayingEntry] = useState<QueueEntry | null>(null);
   const [cancellingEntry, setCancellingEntry] = useState<QueueEntry | null>(null);
@@ -51,6 +56,15 @@ export default function OPDQueuePage() {
 
   // Active audio call entry
   const callingEntry = queue.find(q => q.status === 'CALLING');
+
+  // Reset page when any filter or sort changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    searchQuery, selectedDate, purposeFilter, statusDropdown, ageFilter,
+    filterWaiting, filterInProgress, filterCompleted, filterCancelled, filterNewPatient, filterFoc,
+    sortField, sortOrder
+  ]);
 
   // Reset all filters
   const handleResetFilters = () => {
@@ -67,6 +81,7 @@ export default function OPDQueuePage() {
     setFilterFoc(false);
     setSortField('appointmentTime');
     setSortOrder('asc');
+    setCurrentPage(1);
   };
 
   const handleSort = (field: SortField) => {
@@ -153,6 +168,14 @@ export default function OPDQueuePage() {
     filterWaiting, filterInProgress, filterCompleted, filterCancelled, filterNewPatient, filterFoc,
     sortField, sortOrder
   ]);
+
+  // Paginated slice
+  const paginatedQueue = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredQueue.length / pageSize));
+    const safePage = Math.min(Math.max(1, currentPage), totalPages);
+    const start = (safePage - 1) * pageSize;
+    return filteredQueue.slice(start, start + pageSize);
+  }, [filteredQueue, currentPage, pageSize]);
 
   const handleCallPatient = (entry: QueueEntry) => {
     updateStatus(entry.id, 'CALLING');
@@ -671,7 +694,7 @@ export default function OPDQueuePage() {
         </div>
       </div>
 
-      {/* OPD Queue Table (Exact Replica of Screenshot) */}
+      {/* OPD Queue Table */}
       <div style={{
         marginTop: 14,
         background: '#FFFFFF',
@@ -680,112 +703,121 @@ export default function OPDQueuePage() {
         overflow: 'hidden',
         boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
       }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 1060 }}>
             <thead>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
                 <th
                   onClick={() => handleSort('caseNumber')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    position: 'sticky',
+                    left: 0,
+                    zIndex: 10,
+                    background: '#F8FAFC',
+                    boxShadow: '2px 0 5px -2px rgba(0,0,0,0.12)',
+                    padding: '11px 12px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  CASE NO <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  TOKEN / CASE NO <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'caseNumber' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   onClick={() => handleSort('appointmentTime')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  APPT TIME <span style={{ color: '#0284C7', fontWeight: 900, fontSize: 11 }}>↑</span>
+                  APPT TIME <span style={{ color: sortField === 'appointmentTime' ? '#0284C7' : '#94A3B8', fontWeight: 900, fontSize: 11 }}>
+                    {sortField === 'appointmentTime' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
+                  </span>
                 </th>
 
                 <th
                   onClick={() => handleSort('checkInTime')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  CHECK IN <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  CHECK IN <span style={{ color: sortField === 'checkInTime' ? '#0284C7' : '#94A3B8', fontWeight: 900, fontSize: 11 }}>
+                    {sortField === 'checkInTime' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
+                  </span>
                 </th>
 
                 <th
                   onClick={() => handleSort('patientName')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 12px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  PATIENT NAME <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  PATIENT NAME <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'patientName' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   onClick={() => handleSort('visitType')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  VISIT FOR <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  VISIT FOR <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'visitType' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   onClick={() => handleSort('doctorName')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  DOCTOR <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  DOCTOR <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'doctorName' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   onClick={() => handleSort('age')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 8px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  AGE <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  AGE <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'age' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   onClick={() => handleSort('gender')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 8px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  SEX <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  SEX <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'gender' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     textAlign: 'center', whiteSpace: 'nowrap'
                   }}
                 >
-                  ADDRESS <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  ADDRESS
                 </th>
 
                 <th
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     textAlign: 'center', whiteSpace: 'nowrap'
                   }}
                 >
@@ -795,18 +827,18 @@ export default function OPDQueuePage() {
                 <th
                   onClick={() => handleSort('status')}
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap'
                   }}
                 >
-                  STATUS <span style={{ opacity: 0.35, fontSize: 10 }}>↕</span>
+                  STATUS <span style={{ opacity: 0.45, fontSize: 10 }}>{sortField === 'status' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </th>
 
                 <th
                   style={{
-                    padding: '12px 14px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.06em', textTransform: 'uppercase',
+                    padding: '11px 12px', fontSize: 11, fontWeight: 900,
+                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
                     textAlign: 'center', whiteSpace: 'nowrap'
                   }}
                 >
@@ -835,7 +867,7 @@ export default function OPDQueuePage() {
                   </td>
                 </tr>
               ) : (
-                filteredQueue.map(item => {
+                paginatedQueue.map(item => {
                   const isWaiting = item.status === 'WAITING';
                   const isInSession = item.status === 'IN_SESSION' || item.status === 'CALLING';
                   const isCompleted = item.status === 'COMPLETED';
@@ -850,23 +882,47 @@ export default function OPDQueuePage() {
                         transition: 'background 0.15s ease'
                       }}
                     >
-                      {/* CASE NO */}
+                      {/* TOKEN & CASE NO */}
                       <td style={{
-                        padding: '14px 14px',
-                        fontWeight: 900,
-                        fontSize: 12.5,
-                        color: '#0F172A',
-                        letterSpacing: '-0.01em',
+                        position: 'sticky',
+                        left: 0,
+                        zIndex: 9,
+                        background: isInSession && filterInProgress ? '#F0FDF4' : '#FFFFFF',
+                        boxShadow: '2px 0 5px -2px rgba(0,0,0,0.08)',
+                        padding: '11px 12px',
                         whiteSpace: 'nowrap'
                       }}>
-                        {item.caseNumber}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: '#EFF6FF',
+                            color: '#2563EB',
+                            fontWeight: 900,
+                            fontSize: 11,
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            border: '1px solid #BFDBFE'
+                          }}>
+                            {item.tokenDisplay || item.caseNumber.split('-')[0]}
+                          </span>
+                          <span style={{
+                            fontWeight: 700,
+                            fontSize: 11.5,
+                            color: '#334155',
+                            letterSpacing: '-0.01em'
+                          }}>
+                            {item.caseNumber}
+                          </span>
+                        </div>
                       </td>
 
                       {/* APPT TIME */}
                       <td style={{
-                        padding: '14px 14px',
+                        padding: '11px 10px',
                         fontWeight: 600,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: '#475569',
                         whiteSpace: 'nowrap'
                       }}>
@@ -875,9 +931,9 @@ export default function OPDQueuePage() {
 
                       {/* CHECK IN */}
                       <td style={{
-                        padding: '14px 14px',
+                        padding: '11px 10px',
                         fontWeight: 600,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: '#475569',
                         whiteSpace: 'nowrap'
                       }}>
@@ -885,14 +941,14 @@ export default function OPDQueuePage() {
                       </td>
 
                       {/* PATIENT NAME */}
-                      <td style={{ padding: '14px 14px', whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
                         <Link
                           href={`/reception/patients/${item.patientId}`}
                           style={{
-                            fontWeight: 900,
+                            fontWeight: 800,
                             fontSize: 12.5,
                             color: '#0F172A',
-                            letterSpacing: '0.02em',
+                            letterSpacing: '0.01em',
                             textTransform: 'uppercase',
                             textDecoration: 'none'
                           }}
@@ -903,11 +959,11 @@ export default function OPDQueuePage() {
 
                       {/* VISIT FOR */}
                       <td style={{
-                        padding: '14px 14px',
+                        padding: '11px 10px',
                         fontWeight: 800,
-                        fontSize: 11.5,
+                        fontSize: 11,
                         color: '#334155',
-                        letterSpacing: '0.04em',
+                        letterSpacing: '0.03em',
                         textTransform: 'uppercase',
                         whiteSpace: 'nowrap'
                       }}>
@@ -916,9 +972,9 @@ export default function OPDQueuePage() {
 
                       {/* DOCTOR */}
                       <td style={{
-                        padding: '14px 14px',
+                        padding: '11px 10px',
                         fontWeight: 600,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: '#334155',
                         whiteSpace: 'nowrap'
                       }}>
@@ -927,9 +983,9 @@ export default function OPDQueuePage() {
 
                       {/* AGE */}
                       <td style={{
-                        padding: '14px 14px',
+                        padding: '11px 8px',
                         fontWeight: 800,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: '#0F172A',
                         textAlign: 'center',
                         whiteSpace: 'nowrap'
@@ -939,9 +995,9 @@ export default function OPDQueuePage() {
 
                       {/* SEX */}
                       <td style={{
-                        padding: '14px 14px',
+                        padding: '11px 8px',
                         fontWeight: 800,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: '#0F172A',
                         textAlign: 'center',
                         whiteSpace: 'nowrap'
@@ -951,8 +1007,8 @@ export default function OPDQueuePage() {
 
                       {/* ADDRESS */}
                       <td style={{
-                        padding: '14px 14px',
-                        fontSize: 12.5,
+                        padding: '11px 10px',
+                        fontSize: 12,
                         color: '#94A3B8',
                         textAlign: 'center',
                         whiteSpace: 'nowrap'
@@ -960,12 +1016,12 @@ export default function OPDQueuePage() {
                         {item.city && item.city.trim() ? item.city : '--'}
                       </td>
 
-                      {/* BILLING (Green Bar on Top + Bold PAID Text) */}
-                      <td style={{ padding: '14px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      {/* BILLING */}
+                      <td style={{ padding: '11px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
                           <div style={{
-                            height: 4.5,
-                            width: 44,
+                            height: 4,
+                            width: 36,
                             borderRadius: 9999,
                             marginBottom: 3,
                             background: item.billingStatus === 'PAID' ? '#22C55E' :
@@ -974,7 +1030,7 @@ export default function OPDQueuePage() {
                           }} />
                           <span style={{
                             fontWeight: 900,
-                            fontSize: 11,
+                            fontSize: 10.5,
                             letterSpacing: '0.04em',
                             textTransform: 'uppercase',
                             color: item.billingStatus === 'PAID' ? '#16A34A' :
@@ -986,19 +1042,19 @@ export default function OPDQueuePage() {
                         </div>
                       </td>
 
-                      {/* STATUS (Amber WAITING Badge) */}
-                      <td style={{ padding: '14px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      {/* STATUS */}
+                      <td style={{ padding: '11px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                         {isWaiting ? (
                           <span style={{
                             display: 'inline-block',
                             background: '#FEF3C7',
                             color: '#B45309',
                             border: '1px solid #FDE68A',
-                            padding: '3px 12px',
+                            padding: '3px 10px',
                             borderRadius: 6,
-                            fontWeight: 900,
-                            fontSize: 11,
-                            letterSpacing: '0.06em',
+                            fontWeight: 800,
+                            fontSize: 10.5,
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase'
                           }}>
                             WAITING
@@ -1009,11 +1065,11 @@ export default function OPDQueuePage() {
                             background: '#DCFCE7',
                             color: '#15803D',
                             border: '1px solid #86EFAC',
-                            padding: '3px 12px',
+                            padding: '3px 10px',
                             borderRadius: 6,
-                            fontWeight: 900,
-                            fontSize: 11,
-                            letterSpacing: '0.06em',
+                            fontWeight: 800,
+                            fontSize: 10.5,
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase',
                             animation: filterInProgress ? 'pulse 1.2s infinite' : 'none'
                           }}>
@@ -1025,11 +1081,11 @@ export default function OPDQueuePage() {
                             background: '#F1F5F9',
                             color: '#475569',
                             border: '1px solid #CBD5E1',
-                            padding: '3px 12px',
+                            padding: '3px 10px',
                             borderRadius: 6,
-                            fontWeight: 900,
-                            fontSize: 11,
-                            letterSpacing: '0.06em',
+                            fontWeight: 800,
+                            fontSize: 10.5,
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase'
                           }}>
                             COMPLETED
@@ -1040,11 +1096,11 @@ export default function OPDQueuePage() {
                             background: '#FFE4E6',
                             color: '#BE123C',
                             border: '1px solid #FECDD3',
-                            padding: '3px 12px',
+                            padding: '3px 10px',
                             borderRadius: 6,
-                            fontWeight: 900,
-                            fontSize: 11,
-                            letterSpacing: '0.06em',
+                            fontWeight: 800,
+                            fontSize: 10.5,
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase'
                           }}>
                             CANCELLED
@@ -1054,10 +1110,18 @@ export default function OPDQueuePage() {
                         )}
                       </td>
 
-                      {/* ACTION (VIT ✗ and CMP ✗ Badges) */}
-                      <td style={{ padding: '14px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', justifyContent: 'center' }}>
-                          {/* VIT Button */}
+                      {/* ACTION - Grid Aligned Slots */}
+                      <td style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{
+                          display: 'grid',
+                          gridTemplateColumns: '46px 46px 42px 38px',
+                          gap: 5,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          margin: '0 auto',
+                          width: 'fit-content'
+                        }}>
+                          {/* Slot 1: VIT Button */}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1071,21 +1135,26 @@ export default function OPDQueuePage() {
                             title="Toggle Vitals"
                             style={{
                               cursor: 'pointer',
-                              padding: '3px 8px',
+                              height: 24,
+                              width: 46,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
                               borderRadius: 6,
                               fontWeight: 800,
-                              fontSize: 11,
-                              letterSpacing: '0.02em',
+                              fontSize: 10.5,
+                              letterSpacing: '0.01em',
                               border: item.vitalsRecorded ? '1px solid #BBF7D0' : '1px solid #FECDD3',
                               background: item.vitalsRecorded ? '#F0FDF4' : '#FFF1F2',
                               color: item.vitalsRecorded ? '#16A34A' : '#E11D48',
-                              transition: 'all 0.15s ease'
+                              transition: 'all 0.15s ease',
+                              boxSizing: 'border-box'
                             }}
                           >
                             {item.vitalsRecorded ? 'VIT ✓' : 'VIT ✗'}
                           </button>
 
-                          {/* CMP Button */}
+                          {/* Slot 2: CMP Button */}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1099,96 +1168,121 @@ export default function OPDQueuePage() {
                             title="Toggle Complaints"
                             style={{
                               cursor: 'pointer',
-                              padding: '3px 8px',
+                              height: 24,
+                              width: 46,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
                               borderRadius: 6,
                               fontWeight: 800,
-                              fontSize: 11,
-                              letterSpacing: '0.02em',
+                              fontSize: 10.5,
+                              letterSpacing: '0.01em',
                               border: item.complaintsRecorded ? '1px solid #BBF7D0' : '1px solid #FECDD3',
                               background: item.complaintsRecorded ? '#F0FDF4' : '#FFF1F2',
                               color: item.complaintsRecorded ? '#16A34A' : '#E11D48',
-                              transition: 'all 0.15s ease'
+                              transition: 'all 0.15s ease',
+                              boxSizing: 'border-box'
                             }}
                           >
                             {item.complaintsRecorded ? 'CMP ✓' : 'CMP ✗'}
                           </button>
 
-                          {/* Quick Workflow Action */}
-                          {item.status === 'WAITING' && (
+                          {/* Slot 3: Room Action (Call / Start / Done or empty placeholder) */}
+                          {item.status === 'WAITING' ? (
                             <button
                               onClick={() => handleCallPatient(item)}
                               title="Call to Doctor Room"
                               style={{
                                 cursor: 'pointer',
-                                padding: '3px 8px',
+                                height: 24,
+                                width: 42,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                                 borderRadius: 6,
                                 fontWeight: 800,
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 border: '1px solid #0284C7',
                                 background: '#F0F9FF',
-                                color: '#0284C7'
+                                color: '#0284C7',
+                                boxSizing: 'border-box'
                               }}
                             >
                               Call
                             </button>
-                          )}
-
-                          {item.status === 'CALLING' && (
+                          ) : item.status === 'CALLING' ? (
                             <button
                               onClick={() => handleStartConsultation(item)}
                               title="Patient Entered Room"
                               style={{
                                 cursor: 'pointer',
-                                padding: '3px 8px',
+                                height: 24,
+                                width: 42,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                                 borderRadius: 6,
                                 fontWeight: 800,
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 border: '1px solid #16A34A',
                                 background: '#F0FDF4',
-                                color: '#16A34A'
+                                color: '#16A34A',
+                                boxSizing: 'border-box'
                               }}
                             >
                               Start
                             </button>
-                          )}
-
-                          {item.status === 'IN_SESSION' && (
+                          ) : item.status === 'IN_SESSION' ? (
                             <button
                               onClick={() => handleCompleteConsultation(item)}
                               title="Complete Visit"
                               style={{
                                 cursor: 'pointer',
-                                padding: '3px 8px',
+                                height: 24,
+                                width: 42,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                                 borderRadius: 6,
                                 fontWeight: 800,
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 border: '1px solid #475569',
                                 background: '#F8FAFC',
-                                color: '#334155'
+                                color: '#334155',
+                                boxSizing: 'border-box'
                               }}
                             >
                               Done
                             </button>
+                          ) : (
+                            <span style={{ width: 42, height: 24, display: 'inline-block' }} />
                           )}
 
-                          {/* Collect Fee if pending */}
-                          {item.billingStatus === 'PENDING' && (
+                          {/* Slot 4: Billing Pay Action (Pay or empty placeholder) */}
+                          {item.billingStatus === 'PENDING' ? (
                             <button
                               onClick={() => setPayingEntry(item)}
                               title="Collect Consultation Fee"
                               style={{
                                 cursor: 'pointer',
-                                padding: '3px 8px',
+                                height: 24,
+                                width: 38,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                                 borderRadius: 6,
                                 fontWeight: 800,
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 border: '1px solid #EA580C',
                                 background: '#FFF7ED',
-                                color: '#EA580C'
+                                color: '#EA580C',
+                                boxSizing: 'border-box'
                               }}
                             >
                               Pay
                             </button>
+                          ) : (
+                            <span style={{ width: 38, height: 24, display: 'inline-block' }} />
                           )}
                         </div>
                       </td>
@@ -1199,6 +1293,15 @@ export default function OPDQueuePage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredQueue.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          pageSizeOptions={[10, 20, 50]}
+          onPageSizeChange={setPageSize}
+          className="px-5"
+        />
       </div>
 
       {/* Collect Payment Modal */}

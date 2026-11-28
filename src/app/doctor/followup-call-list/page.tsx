@@ -8,6 +8,7 @@ import {
   CheckCheck, Send, AlertTriangle, Stethoscope
 } from 'lucide-react';
 import { useFollowUpStore, useUIStore, FollowUpTask, formatToDDMMYYYY } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function FollowUpCallListPage() {
   const { tasks, addCallLog, updateStatus, addTask, rescheduleTask, deleteTask } = useFollowUpStore();
@@ -102,6 +103,14 @@ export default function FollowUpCallListPage() {
       return true;
     });
   }, [tasks, activeTab, priorityFilter, statusFilter, doctorFilter, searchQuery]);
+
+  const [followupPage, setFollowupPage] = useState(1);
+  const [followupPageSize, setFollowupPageSize] = useState(10);
+
+  const paginatedTasks = useMemo(() => {
+    const start = (followupPage - 1) * followupPageSize;
+    return filteredTasks.slice(start, start + followupPageSize);
+  }, [filteredTasks, followupPage, followupPageSize]);
 
   // KPIs
   const stats = useMemo(() => {
@@ -476,7 +485,7 @@ export default function FollowUpCallListPage() {
                   </td>
                 </tr>
               ) : (
-                filteredTasks.map(task => (
+                paginatedTasks.map(task => (
                   <tr key={task.id} id={`row-task-${task.id}`}>
                     {/* Patient Details */}
                     <td>
@@ -670,6 +679,16 @@ export default function FollowUpCallListPage() {
               )}
             </tbody>
           </table>
+          {filteredTasks.length > 0 && (
+            <Pagination
+              currentPage={followupPage}
+              totalItems={filteredTasks.length}
+              pageSize={followupPageSize}
+              onPageChange={setFollowupPage}
+              onPageSizeChange={setFollowupPageSize}
+              pageSizeOptions={[5, 10, 20, 50]}
+            />
+          )}
         </div>
       </div>
 

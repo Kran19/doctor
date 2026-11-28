@@ -13,6 +13,7 @@ import {
   useBillingStore, usePatientStore, useUIStore,
   useQueueStore, BillRecord, PaymentMode, BillingStatus
 } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function AdminBillingPage() {
   const { bills, addBill, updateBill } = useBillingStore();
@@ -129,6 +130,14 @@ export default function AdminBillingPage() {
       return (b.date || '').localeCompare(a.date || '');
     });
   }, [bills, searchTerm, selectedChannel, selectedStatus, sortBy]);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const paginatedBills = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredBills.slice(start, start + pageSize);
+  }, [filteredBills, page, pageSize]);
 
   // Open Receipt Modal
   const handleOpenReceipt = (bill: BillRecord) => {
@@ -809,7 +818,7 @@ export default function AdminBillingPage() {
           
           /* ADAPTIVE RESPONSIVE CARD VIEW (Optimal for mobile and tablet touch screens) */
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 12, padding: 14 }}>
-            {filteredBills.map((b) => {
+            {paginatedBills.map((b) => {
               const subtotal = b.items?.reduce((s, it) => s + (it.unitPrice * it.quantity), 0) || b.netAmount;
               const discount = b.items?.reduce((s, it) => s + (it.discount || 0), 0) || 0;
               const hasRemaining = (b.balance || 0) > 0 || b.status === 'PENDING';
@@ -969,7 +978,7 @@ export default function AdminBillingPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredBills.map((b) => {
+                {paginatedBills.map((b) => {
                   const subtotal = b.items?.reduce((s, it) => s + (it.unitPrice * it.quantity), 0) || b.netAmount;
                   const discount = b.items?.reduce((s, it) => s + (it.discount || 0), 0) || 0;
                   const hasRemaining = (b.balance || 0) > 0 || b.status === 'PENDING';
@@ -1184,6 +1193,16 @@ export default function AdminBillingPage() {
           </div>
         )}
 
+        {filteredBills.length > 0 && (
+          <Pagination
+            currentPage={page}
+            totalItems={filteredBills.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+          />
+        )}
       </div>
 
       {/* MODAL 1: OFFICIAL TAX INVOICE & RECEIPT */}

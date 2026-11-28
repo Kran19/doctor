@@ -9,6 +9,7 @@ import {
   RotateCcw, Sliders, LayoutGrid, List, Download, Tag
 } from 'lucide-react';
 import { useDoctorStore, useUIStore, Doctor } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function AdminDoctorsPage() {
   const {
@@ -108,6 +109,14 @@ export default function AdminDoctorsPage() {
       return 0;
     });
   }, [doctors, searchTerm, selectedSpecialty, selectedStatus, sortBy]);
+
+  const [doctorPage, setDoctorPage] = useState(1);
+  const [doctorPageSize, setDoctorPageSize] = useState(10);
+
+  const paginatedDoctors = useMemo(() => {
+    const start = (doctorPage - 1) * doctorPageSize;
+    return filteredDoctors.slice(start, start + doctorPageSize);
+  }, [filteredDoctors, doctorPage, doctorPageSize]);
 
   // Open Add Doctor Modal
   const handleOpenAdd = () => {
@@ -538,7 +547,7 @@ export default function AdminDoctorsPage() {
       {/* ============================================================ */}
       {viewMode === 'CARDS' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16 }}>
-          {filteredDoctors.map(doc => {
+          {paginatedDoctors.map(doc => {
             const isActive = doc.status === 'ACTIVE';
 
             return (
@@ -742,7 +751,7 @@ export default function AdminDoctorsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredDoctors.map(doc => {
+                {paginatedDoctors.map(doc => {
                   const isActive = doc.status === 'ACTIVE';
 
                   return (
@@ -832,6 +841,18 @@ export default function AdminDoctorsPage() {
             </table>
           </div>
         </div>
+      )}
+
+      {filteredDoctors.length > 0 && (
+        <Pagination
+          currentPage={doctorPage}
+          totalItems={filteredDoctors.length}
+          pageSize={doctorPageSize}
+          onPageChange={setDoctorPage}
+          onPageSizeChange={setDoctorPageSize}
+          pageSizeOptions={[5, 10, 20]}
+          className="mt-4"
+        />
       )}
 
       {/* ============================================================ */}

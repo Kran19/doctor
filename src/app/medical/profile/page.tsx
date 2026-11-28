@@ -79,7 +79,7 @@ export default function MedicalProfilePage() {
       </div>
 
       {/* Main 2-Column Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: 24, marginBottom: 28 }}>
+      <div className="medical-profile-workspace-grid">
         
         {/* Left Column: Official License & Identity Card */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -117,7 +117,7 @@ export default function MedicalProfilePage() {
 
             {/* Profile Fields Details */}
             <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: '0.88rem' }}>
+              <div className="medical-profile-fields-grid">
                 <div>
                   <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Licensing Board</label>
                   <div style={{ fontWeight: 600, color: '#0f172a', marginTop: 2 }}>{profile.council}</div>

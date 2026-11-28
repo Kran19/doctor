@@ -208,18 +208,18 @@ function RegisterContent() {
       <div className="page-header" style={{ marginBottom: 20 }}>
         <div>
           <h1 className="page-title" aria-label="Patient registration" style={{ fontSize: 26, fontWeight: 800 }}>
-            Patient Registration & Visitor Pass
+            Patient Registration &amp; Visitor Pass
           </h1>
           <p className="page-subtitle" style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 4 }}>
             Assign permanent Medical Record (MRD) numbers, capture full clinical demographics, issue thermal barcodes, and route to doctor queues.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10, background: 'var(--bg-muted)', padding: 4, borderRadius: 'var(--radius-md)' }}>
+        <div style={{ display: 'flex', gap: 8, background: 'var(--bg-muted)', padding: 4, borderRadius: 'var(--radius-md)', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => setTab('patient')}
             className={`btn btn-sm ${tab === 'patient' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ borderRadius: 'var(--radius-sm)', fontWeight: 700 }}
+            style={{ borderRadius: 'var(--radius-sm)', fontWeight: 700, flex: '1 1 auto', justifyContent: 'center' }}
           >
             <UserPlus size={15} /> Patient Registration
           </button>
@@ -227,9 +227,9 @@ function RegisterContent() {
             type="button"
             onClick={() => setTab('mr')}
             className={`btn btn-sm ${tab === 'mr' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ borderRadius: 'var(--radius-sm)', fontWeight: 700 }}
+            style={{ borderRadius: 'var(--radius-sm)', fontWeight: 700, flex: '1 1 auto', justifyContent: 'center' }}
           >
-            <Briefcase size={15} /> MR & Visitor Pass
+            <Briefcase size={15} /> MR &amp; Visitor Pass
           </button>
         </div>
       </div>
@@ -263,7 +263,7 @@ function RegisterContent() {
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => router.push('/doctor/dashboard')}
@@ -299,15 +299,15 @@ function RegisterContent() {
       )}
 
       {tab === 'patient' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 24, alignItems: 'start' }}>
+        <div className="reception-register-grid">
           {/* Main Registration Form */}
           <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 24px rgba(15,23,42,0.06)' }}>
-            <div className="card-header" style={{ padding: '18px 24px', borderBottom: '1px solid var(--border)' }}>
+            <div className="card-header" style={{ padding: '18px 24px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
               <span className="card-title" style={{ fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                   <UserCheck size={18} />
                 </div>
-                Patient Demographics & Medical Record
+                Patient Demographics &amp; Medical Record
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--primary-light)', padding: '6px 14px', borderRadius: 20 }}>
                 <span style={{ fontSize: 12, color: 'var(--primary-dark)', fontWeight: 600 }}>Assigned MRD:</span>
@@ -365,10 +365,10 @@ function RegisterContent() {
               {/* Row 2: Age, Gender & Contact */}
               <div style={{ background: '#FAFBFD', padding: 18, borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: 14, letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Phone size={13} /> 2. Age, Gender & Contact Information
+                  <Phone size={13} /> 2. Age, Gender &amp; Contact Information
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1.4fr', gap: 16 }}>
+                <div className="reception-age-contact-grid">
                   <div className="form-group">
                     <label htmlFor="mobile" className="form-label required" style={{ fontWeight: 700 }}>Mobile</label>
                     <div style={{ position: 'relative' }}>
@@ -434,7 +434,7 @@ function RegisterContent() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 16, marginTop: 14 }}>
+                <div className="reception-gender-lang-grid">
                   <div className="form-group">
                     <label className="form-label required" style={{ fontWeight: 700 }}>Gender</label>
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -485,10 +485,10 @@ function RegisterContent() {
               {/* Row 3: Address & Emergency Details */}
               <div style={{ background: '#FAFBFD', padding: 18, borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: 14, letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MapPin size={13} /> 3. Address & Emergency Contacts
+                  <MapPin size={13} /> 3. Address &amp; Emergency Contacts
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1.2fr', gap: 16 }}>
+                <div className="reception-address-grid">
                   <div className="form-group">
                     <label htmlFor="city" className="form-label" style={{ fontWeight: 700 }}>City / Town</label>
                     <input
@@ -524,7 +524,7 @@ function RegisterContent() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 16, marginTop: 14 }}>
+                <div className="reception-address-row2-grid">
                   <div className="form-group">
                     <label htmlFor="address" className="form-label" style={{ fontWeight: 700 }}>Residential Address</label>
                     <input
@@ -559,18 +559,8 @@ function RegisterContent() {
                 </div>
               </div>
 
-
-
               {/* Action Buttons Toolbar */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-end',
-                paddingTop: 18,
-                borderTop: '1px solid var(--border)',
-                flexWrap: 'wrap',
-                gap: 12
-              }}>
+              <div className="reception-register-actions">
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
@@ -578,7 +568,7 @@ function RegisterContent() {
                     className="btn btn-outline"
                     style={{ fontWeight: 700, borderColor: 'var(--border-hover)', background: '#FFFFFF' }}
                   >
-                    Save & View Profile
+                    Save &amp; View Profile
                   </button>
                   <button
                     type="button"
@@ -602,7 +592,7 @@ function RegisterContent() {
           </div>
 
           {/* Sticky Thermal Barcode Label Preview */}
-          <div style={{ position: 'sticky', top: 'calc(var(--header-h) + 20px)', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="reception-register-sidebar">
             <div className="card" style={{ borderRadius: 'var(--radius-lg)', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
               <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
                 <span className="card-title" style={{ fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -699,7 +689,7 @@ function RegisterContent() {
             </div>
 
             <div className="card-body" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div className="reception-mr-grid">
                 <div className="form-group">
                   <label htmlFor="companyName" className="form-label required" style={{ fontWeight: 700 }}>Pharmaceutical / Company Name</label>
                   <input
@@ -724,7 +714,7 @@ function RegisterContent() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div className="reception-mr-grid">
                 <div className="form-group">
                   <label htmlFor="mrMobile" className="form-label required" style={{ fontWeight: 700 }}>Contact Mobile Number</label>
                   <input
@@ -777,7 +767,7 @@ function RegisterContent() {
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              <div className="reception-mr-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, paddingTop: 16, borderTop: '1px solid var(--border)', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -797,7 +787,7 @@ function RegisterContent() {
                   className="btn btn-primary"
                   style={{ fontWeight: 700, padding: '10px 22px' }}
                 >
-                  <FileBadge size={16} /> Issue Visitor Badge & Log Entry
+                  <FileBadge size={16} /> Issue Visitor Badge &amp; Log Entry
                 </button>
               </div>
             </div>

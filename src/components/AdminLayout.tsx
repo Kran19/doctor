@@ -418,7 +418,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           padding: '2px 7px',
                           borderRadius: 10,
                           background: item.badgeColor || '#4338CA',
-                          color: '#FFFFFF'
+                          color: '#FFFFFF',
+                          flexShrink: 0,
+                          whiteSpace: 'nowrap'
                         }}>
                           {item.badge}
                         </span>
@@ -697,7 +699,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         {/* Page Content Body */}
-        <main className="admin-main-viewport" style={{ flex: 1, overflowY: 'auto', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
+        <main className="admin-main-viewport" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
           {children}
         </main>
 

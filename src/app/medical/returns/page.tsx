@@ -156,8 +156,8 @@ export default function MedicalReturnsPage() {
 
       {/* Case Search & Verification Bar */}
       <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 18, marginBottom: 24 }}>
-        <form onSubmit={handleCaseSearch} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 280, position: 'relative' }}>
+        <form onSubmit={handleCaseSearch} className="medical-returns-search-form">
+          <div style={{ flex: 1, minWidth: 260, position: 'relative' }}>
             <Search size={18} color="#94a3b8" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
             <input
               type="text"
@@ -176,6 +176,7 @@ export default function MedicalReturnsPage() {
           </div>
           <button
             type="submit"
+            className="medical-returns-submit-btn"
             style={{
               padding: '10px 20px',
               borderRadius: 8,
@@ -187,6 +188,7 @@ export default function MedicalReturnsPage() {
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: 8
             }}
           >
@@ -227,7 +229,7 @@ export default function MedicalReturnsPage() {
       </div>
 
       {/* Main 2-Column Work Area */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: 24, marginBottom: 28 }}>
+      <div className="medical-returns-workspace-grid">
         
         {/* Left: Verified Case Details & Dispensed Items */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

@@ -10,16 +10,29 @@ import {
 } from 'lucide-react';
 import { useUIStore, useQueueStore, useChatStore, playChimeTone, resetAllStoresToDefault } from '@/store';
 
-const NAV_ITEMS = [
-  { label: 'DASHBOARD', href: '/reception/dashboard', icon: LayoutGrid },
-  { label: 'REGISTER PATIENT', href: '/reception/register', icon: UserPlus },
-  { label: 'SEARCH PATIENT', href: '/reception/search', icon: Search },
-  { label: 'CHECK-IN (WALK-IN)', href: '/reception/checkin', icon: SquareCheckBig },
-  { label: 'OPD QUEUE', href: '/reception/queue', icon: Users, showBadge: true },
-  { label: 'BOOK APPOINTMENT', href: '/reception/appointments', icon: Calendar },
-  { label: 'BILLING', href: '/reception/billing', icon: Wallet },
-  { label: 'LAB UPLOAD', href: '/reception/lab-upload', icon: Upload },
+interface NavItem {
+  label: string;
+  drawerLabel: string;
+  href: string;
+  icon: any;
+  showBadge?: boolean;
+}
+
+const PRIMARY_NAV_ITEMS: NavItem[] = [
+  { label: 'Dashboard', drawerLabel: 'Dashboard Overview', href: '/reception/dashboard', icon: LayoutGrid },
+  { label: 'Check-In', drawerLabel: 'Walk-In Check-In', href: '/reception/checkin', icon: SquareCheckBig },
+  { label: 'OPD Queue', drawerLabel: 'Live OPD Queue', href: '/reception/queue', icon: Users, showBadge: true },
+  { label: 'Register', drawerLabel: 'Register New Patient', href: '/reception/register', icon: UserPlus },
+  { label: 'Appointments', drawerLabel: 'Book Appointment', href: '/reception/appointments', icon: Calendar },
 ];
+
+const SECONDARY_NAV_ITEMS: NavItem[] = [
+  { label: 'Search', drawerLabel: 'Search Patient Records', href: '/reception/search', icon: Search },
+  { label: 'Billing', drawerLabel: 'Billing & Cash Desk', href: '/reception/billing', icon: Wallet },
+  { label: 'Lab Upload', drawerLabel: 'Lab Reports Upload', href: '/reception/lab-upload', icon: Upload },
+];
+
+const ALL_NAV_ITEMS: NavItem[] = [...PRIMARY_NAV_ITEMS, ...SECONDARY_NAV_ITEMS];
 
 export default function ReceptionLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -31,12 +44,50 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [showMoreDropdown, setShowMoreDropdown] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [liveToast, setLiveToast] = useState<{ message: string; caseId?: string; token?: string } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
 
   const prevEventTime = useRef<number>(0);
+  const userDropdownRef = useRef<HTMLDivElement>(null);
+  const moreDropdownRef = useRef<HTMLDivElement>(null);
+
+  const activeSecondaryItem = SECONDARY_NAV_ITEMS.find(item =>
+    pathname === item.href || (item.href !== '/reception/dashboard' && pathname.startsWith(item.href))
+  );
+  const isSecondaryActive = !!activeSecondaryItem;
+
+  // Close user profile dropdown on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (userDropdownRef.current && !userDropdownRef.current.contains(e.target as Node)) {
+        setShowUserDropdown(false);
+      }
+    };
+    if (showUserDropdown) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [showUserDropdown]);
+
+  // Close more menu on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (moreDropdownRef.current && !moreDropdownRef.current.contains(e.target as Node)) {
+        setShowMoreDropdown(false);
+      }
+    };
+    if (showMoreDropdown) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [showMoreDropdown]);
 
   const unlockAudio = () => {
     if (typeof window !== 'undefined') {
@@ -196,7 +247,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
 
         {/* Drawer Navigation Links */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '14px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {NAV_ITEMS.map(item => {
+          {ALL_NAV_ITEMS.map(item => {
             const Icon = item.icon;
             const active = pathname === item.href || (item.href !== '/reception/dashboard' && pathname.startsWith(item.href));
             return (
@@ -214,7 +265,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <Icon size={17} color={active ? '#EA580C' : '#64748B'} />
-                  <span>{item.label}</span>
+                  <span>{item.drawerLabel || item.label}</span>
                 </div>
                 {item.showBadge && activeQueueCount > 0 && (
                   <span style={{
@@ -287,7 +338,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
 
         {/* Center: Main Navigation Menu */}
         <nav className="medflow-nav">
-          {NAV_ITEMS.map(item => {
+          {PRIMARY_NAV_ITEMS.map(item => {
             const Icon = item.icon;
             const active = pathname === item.href || (item.href !== '/reception/dashboard' && pathname.startsWith(item.href));
 
@@ -296,8 +347,9 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
                 key={item.href}
                 href={item.href}
                 className={`medflow-nav-item ${active ? 'active' : ''}`}
+                title={item.drawerLabel || item.label}
               >
-                <Icon size={16} strokeWidth={active ? 2.4 : 2} />
+                <Icon size={15} strokeWidth={active ? 2.4 : 1.9} color={active ? '#EA580C' : '#64748B'} />
                 <span>{item.label}</span>
                 {item.showBadge && activeQueueCount > 0 && (
                   <span className="medflow-nav-badge">{activeQueueCount}</span>
@@ -305,6 +357,80 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
               </Link>
             );
           })}
+
+          {SECONDARY_NAV_ITEMS.map(item => {
+            const Icon = item.icon;
+            const active = pathname === item.href || (item.href !== '/reception/dashboard' && pathname.startsWith(item.href));
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`medflow-nav-item medflow-nav-secondary-item ${active ? 'active' : ''}`}
+                title={item.drawerLabel || item.label}
+              >
+                <Icon size={15} strokeWidth={active ? 2.4 : 1.9} color={active ? '#EA580C' : '#64748B'} />
+                <span>{item.label}</span>
+                {item.showBadge && activeQueueCount > 0 && (
+                  <span className="medflow-nav-badge">{activeQueueCount}</span>
+                )}
+              </Link>
+            );
+          })}
+
+          {/* Responsive "More" Dropdown on Medium/Laptop Screens */}
+          <div className="medflow-nav-more" ref={moreDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setShowMoreDropdown(v => !v)}
+              className={`medflow-nav-more-btn ${isSecondaryActive ? 'active' : ''}`}
+              title="More reception tools and workflows"
+            >
+              <span>{activeSecondaryItem ? activeSecondaryItem.label : 'More'}</span>
+              <ChevronDown size={14} />
+            </button>
+
+            {showMoreDropdown && (
+              <div
+                style={{
+                  position: 'absolute', top: 'calc(100% + 6px)', left: 0,
+                  width: 220, background: '#FFFFFF',
+                  border: '1px solid #E2E8F0', borderRadius: 10,
+                  boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+                  zIndex: 200, padding: 6,
+                  animation: 'fadeIn 0.15s ease'
+                }}
+                onClick={e => e.stopPropagation()}
+              >
+                {SECONDARY_NAV_ITEMS.map(item => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href || (item.href !== '/reception/dashboard' && pathname.startsWith(item.href));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setShowMoreDropdown(false)}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        padding: '8px 10px', borderRadius: 6, fontSize: 12.5,
+                        fontWeight: active ? 700 : 500,
+                        color: active ? '#EA580C' : '#334155',
+                        background: active ? '#FFF7ED' : 'transparent',
+                        textDecoration: 'none',
+                        transition: 'background 0.15s ease'
+                      }}
+                      className="hover:bg-slate-50"
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Icon size={15} color={active ? '#EA580C' : '#64748B'} />
+                        <span>{item.drawerLabel || item.label}</span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Right: Audio Status, Fullscreen, Divider & User Profile */}
@@ -313,23 +439,23 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
           <button
             type="button"
             onClick={handleTestAudio}
+            className="reception-audio-callout-btn"
             style={{
               background: audioUnlocked ? '#F0FDF4' : '#FFF7ED',
               border: audioUnlocked ? '1px solid #BBF7D0' : '1px solid #FED7AA',
-              color: audioUnlocked ? '#16A34A' : '#EA580C',
-              fontSize: 11,
-              fontWeight: 800,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '5px 12px',
-              borderRadius: 20,
-              cursor: 'pointer'
+              color: audioUnlocked ? '#15803D' : '#C2410C'
             }}
             title="Click to test Reception PC audio speaker & voice announcement"
           >
-            <div style={{ width: 7, height: 7, borderRadius: '50%', background: audioUnlocked ? '#16A34A' : '#EA580C', animation: audioUnlocked ? 'none' : 'badgePulse 1.5s infinite' }} />
-            <span>{audioUnlocked ? '🔊 Audio Calls: Online' : '🔈 Enable Speaker Callout'}</span>
+            <div style={{
+              width: 7, height: 7, borderRadius: '50%',
+              background: audioUnlocked ? '#16A34A' : '#EA580C',
+              boxShadow: audioUnlocked ? '0 0 0 2px rgba(34, 197, 94, 0.25)' : 'none',
+              animation: audioUnlocked ? 'none' : 'badgePulse 1.5s infinite',
+              flexShrink: 0
+            }} />
+            <span className="audio-callout-text-full">{audioUnlocked ? '🔊 Audio: Online' : '🔈 Enable Audio'}</span>
+            <span className="audio-callout-text-short">{audioUnlocked ? '🔊 Online' : '🔈 Audio'}</span>
           </button>
 
           {/* Fullscreen button */}
@@ -338,26 +464,27 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
             className="medflow-icon-btn"
             title="Toggle Fullscreen"
           >
-            {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
 
           {/* Vertical divider */}
           <div className="medflow-divider" />
 
           {/* User Profile Badge with Dropdown */}
-          <div style={{ position: 'relative' }}>
+          <div style={{ position: 'relative' }} ref={userDropdownRef}>
             <div
               className="medflow-user"
               onClick={() => setShowUserDropdown(v => !v)}
+              title="Current User Profile & Station Options"
             >
               <div className="user-avatar">
                 {currentUser.initials || 'RP'}
               </div>
               <div className="user-info">
                 <span className="user-name">{currentUser.name || 'Riya Patel'}</span>
-                <span className="user-email">{currentUser.role || 'reception@flow.com'}</span>
+                <span className="user-email">Front Desk</span>
               </div>
-              <ChevronDown size={14} color="#64748B" style={{ marginLeft: 2 }} />
+              <ChevronDown size={13} color="#64748B" style={{ marginLeft: 2 }} />
             </div>
 
             {/* Dropdown Menu */}

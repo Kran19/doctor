@@ -249,7 +249,7 @@ export interface MasterDiagnosisItem {
   differentials: string[];
 }
 
-export const MASTER_DIAGNOSIS_CATALOG: MasterDiagnosisItem[] = [
+const MASTER_DIAGNOSIS_CATALOG: MasterDiagnosisItem[] = [
   {
     id: 'diag-tinea',
     primaryDiagnosis: 'Tinea',
@@ -1656,6 +1656,13 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     return () => clearInterval(timer);
   }, []);
 
+  // On mobile / tablet screens (<= 1024px), collapse sidebar by default so clinical tabs have full focus
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+      setShowSidePanel(false);
+    }
+  }, []);
+
   // Format MM:SS
   const formattedTime = useMemo(() => {
     const mins = Math.floor(elapsedSeconds / 60);
@@ -2742,7 +2749,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         }}
       >
         {/* Left: Patient Identification & Demographics */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div className="consultation-patient-info" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <Link
             href="/doctor/dashboard"
             style={{
@@ -2796,7 +2803,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         </div>
 
         {/* Center: Live Consultation Timer */}
-        <div style={{
+        <div className="consultation-timer" style={{
           display: 'flex', alignItems: 'center', gap: 8,
           background: '#0F172A', color: '#FFFFFF',
           padding: '6px 14px', borderRadius: 20, fontSize: 13, fontWeight: 800,
@@ -2813,7 +2820,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         </div>
 
         {/* Right: Modern Clinical Action Toolbar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="consultation-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => {
@@ -2885,7 +2892,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       <div className="consultation-layout-grid" style={{ display: 'grid', gridTemplateColumns: showSidePanel ? '280px minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 16, width: '100%', maxWidth: '100%', minWidth: 0 }}>
         {/* 5.3 Patient Side Panel */}
         {showSidePanel && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="consultation-side-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* Snapshot Card */}
             <div className="card" style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
               <div className="card-header" style={{ padding: '12px 16px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -3064,7 +3071,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
             <div className="card" style={{ borderRadius: '0 0 14px 14px', borderTop: 'none', border: '1px solid #E2E8F0', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
               <div className="card-body" style={{ padding: 22 }}>
                 {/* Main Two-Column Layout: Complaints & History (Left) | Vitals Strip (Right) */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.45fr 1fr', gap: 20, alignItems: 'start' }}>
+                <div className="consultation-tab1-grid" style={{ display: 'grid', gridTemplateColumns: '1.45fr 1fr', gap: 20, alignItems: 'start' }}>
                   {/* Left Column: Complaints & History */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                     {/* Section A: Current Visit Details */}
@@ -3141,7 +3148,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                         </div>
 
                         {/* Duration, Severity, Onset */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
+                        <div className="consultation-duration-grid" style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
                           <div>
                             <label className="form-label" style={{ fontWeight: 700, color: '#334155', fontSize: 12 }}>Duration</label>
                             <div style={{ display: 'flex', gap: 6 }}>
@@ -3380,7 +3387,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                       </div>
 
                       <div style={{ padding: 18 }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                        <div className="consultation-vitals-card-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                           <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px' }}>
                             <label className="form-label" style={{ fontSize: 11, fontWeight: 700, color: '#64748B', marginBottom: 4 }}>Temp (°F)</label>
                             <input
@@ -3569,25 +3576,32 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                 </div>
 
                 {/* Sub-Tabs: ORDER vs RESULTS */}
-                <div style={{ display: 'flex', gap: 10, marginBottom: 16, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
+                <div className="investigation-subtabs-segmented">
                   <button
+                    type="button"
                     onClick={() => setInvestigationSubTab('ORDER')}
-                    className={`btn ${investigationSubTab === 'ORDER' ? 'btn-primary' : 'btn-outline'} btn-sm`}
-                    style={{ background: investigationSubTab === 'ORDER' ? '#036d92' : undefined }}
+                    className={`investigation-subtab-btn ${investigationSubTab === 'ORDER' ? 'active' : ''}`}
                   >
-                    1. Requisition &amp; Order Tests ({selectedRequisitionTests.length} draft / {caseLabOrders.length} placed)
+                    <div className="subtab-btn-content">
+                      <span className="subtab-btn-title">1. Requisition &amp; Order Tests</span>
+                    </div>
+                    <span className="subtab-btn-badge">
+                      {selectedRequisitionTests.length} draft / {caseLabOrders.length} placed
+                    </span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => setInvestigationSubTab('RESULTS')}
-                    className={`btn ${investigationSubTab === 'RESULTS' ? 'btn-primary' : 'btn-outline'} btn-sm`}
-                    style={{ background: investigationSubTab === 'RESULTS' ? '#036d92' : undefined }}
+                    className={`investigation-subtab-btn ${investigationSubTab === 'RESULTS' ? 'active' : ''}`}
                   >
-                    2. Ingestion &amp; Result Parameters
+                    <div className="subtab-btn-content">
+                      <span className="subtab-btn-title">2. Ingestion &amp; Result Parameters</span>
+                    </div>
                   </button>
                 </div>
 
                 {investigationSubTab === 'ORDER' ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 20 }}>
+                  <div className="consultation-tab2-grid" style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 20 }}>
                     
                     {/* LEFT COLUMN: Search Hospital Diagnostic Catalog */}
                     <div>
@@ -4039,46 +4053,20 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                   gap: 12
                 }}>
                   {/* Segmented Clinical Sub-Tabs (2 Distinct Tabs) */}
-                  <div style={{
-                    display: 'inline-flex',
-                    background: '#F1F5F9',
-                    padding: 3,
-                    borderRadius: 9,
-                    border: '1px solid #CBD5E1',
-                    gap: 4
-                  }}>
+                  <div className="rx-subtabs-segmented">
                     {/* Sub-Tab 1: Drug & Medication Prescription */}
                     <button
                       type="button"
                       id="rx-subtab-drugs"
                       onClick={() => setRxActiveSubTab('drugs')}
-                      style={{
-                        border: 'none',
-                        background: rxActiveSubTab === 'drugs' ? '#036d92' : 'transparent',
-                        color: rxActiveSubTab === 'drugs' ? '#FFFFFF' : '#475569',
-                        fontWeight: rxActiveSubTab === 'drugs' ? 800 : 600,
-                        fontSize: 12.5,
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        cursor: 'pointer',
-                        boxShadow: rxActiveSubTab === 'drugs' ? '0 1px 3px rgba(3, 109, 146, 0.25)' : 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        transition: 'all 0.15s ease'
-                      }}
+                      className={`rx-subtab-btn ${rxActiveSubTab === 'drugs' ? 'active' : ''}`}
                       title="Sub-Tab 1: Drug & Medication Prescription"
                     >
-                      <Pill size={15} />
-                      <span>1. Drug &amp; Medication Prescription</span>
-                      <span style={{
-                        fontSize: 11,
-                        padding: '1px 6px',
-                        borderRadius: 10,
-                        fontWeight: 800,
-                        background: rxActiveSubTab === 'drugs' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
-                        color: rxActiveSubTab === 'drugs' ? '#FFFFFF' : '#334155'
-                      }}>
+                      <div className="subtab-btn-content">
+                        <Pill size={15} style={{ flexShrink: 0 }} />
+                        <span className="subtab-btn-title">1. Drug &amp; Medication Prescription</span>
+                      </div>
+                      <span className="subtab-btn-badge drug-badge">
                         {uniquePrescriptions.length} Prescribed
                       </span>
                     </button>
@@ -4091,37 +4079,14 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                         setRxActiveSubTab('procedures');
                         setShowProcSideOption(true);
                       }}
-                      style={{
-                        border: 'none',
-                        background: rxActiveSubTab === 'procedures' ? '#036d92' : 'transparent',
-                        color: rxActiveSubTab === 'procedures' ? '#FFFFFF' : '#475569',
-                        fontWeight: rxActiveSubTab === 'procedures' ? 800 : 600,
-                        fontSize: 12.5,
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        cursor: 'pointer',
-                        boxShadow: rxActiveSubTab === 'procedures' ? '0 1px 3px rgba(3, 109, 146, 0.25)' : 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        transition: 'all 0.15s ease'
-                      }}
+                      className={`rx-subtab-btn ${rxActiveSubTab === 'procedures' ? 'active' : ''}`}
                       title="Sub-Tab 2: Procedure Prescription & Supplies"
                     >
-                      <Scissors size={15} />
-                      <span>2. Procedure Supplies (Clinical Instruments)</span>
-                      <span style={{
-                        fontSize: 11,
-                        padding: '1px 6px',
-                        borderRadius: 10,
-                        fontWeight: 800,
-                        background: rxActiveSubTab === 'procedures'
-                          ? 'rgba(255,255,255,0.25)'
-                          : (uniqueProcedurePrescriptions.length > 0 ? '#E0F2FE' : '#FEF3C7'),
-                        color: rxActiveSubTab === 'procedures'
-                          ? '#FFFFFF'
-                          : (uniqueProcedurePrescriptions.length > 0 ? '#0369A1' : '#92400E')
-                      }}>
+                      <div className="subtab-btn-content">
+                        <Scissors size={15} style={{ flexShrink: 0 }} />
+                        <span className="subtab-btn-title">2. Procedure Supplies (Instruments)</span>
+                      </div>
+                      <span className="subtab-btn-badge procedure-badge">
                         {uniqueProcedurePrescriptions.length > 0
                           ? `Optional · ${uniqueProcedurePrescriptions.length} Added`
                           : 'Optional'}
@@ -5691,46 +5656,20 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                   borderBottom: '2px solid #E2E8F0',
                   flexWrap: 'wrap'
                 }}>
-                  <div style={{
-                    display: 'inline-flex',
-                    background: '#F1F5F9',
-                    padding: 4,
-                    borderRadius: 10,
-                    border: '1px solid #CBD5E1',
-                    gap: 6
-                  }}>
+                  <div className="procedure-subtabs-segmented">
                     {/* Sub-Tab 1: Treatment Protocol & Session Execution */}
                     <button
                       type="button"
                       id="subtab-proc-protocol"
                       onClick={() => setProcedureSubTab('protocol')}
-                      style={{
-                        border: 'none',
-                        background: procedureSubTab === 'protocol' ? '#036d92' : 'transparent',
-                        color: procedureSubTab === 'protocol' ? '#FFFFFF' : '#475569',
-                        fontWeight: procedureSubTab === 'protocol' ? 800 : 700,
-                        fontSize: 12.5,
-                        padding: '8px 18px',
-                        borderRadius: 8,
-                        cursor: 'pointer',
-                        boxShadow: procedureSubTab === 'protocol' ? '0 2px 8px rgba(3, 109, 146, 0.3)' : 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        transition: 'all 0.2s ease'
-                      }}
+                      className={`procedure-subtab-btn ${procedureSubTab === 'protocol' ? 'active' : ''}`}
                       title="Level 1: Treatment Protocol Configuration & Level 2: Session Execution"
                     >
-                      <Layers size={16} />
-                      <span>Level 1 &amp; 2: Treatment Protocol &amp; Session Execution</span>
-                      <span style={{
-                        fontSize: 10.5,
-                        padding: '2px 8px',
-                        borderRadius: 12,
-                        fontWeight: 900,
-                        background: procedureSubTab === 'protocol' ? 'rgba(255, 255, 255, 0.25)' : '#E2E8F0',
-                        color: procedureSubTab === 'protocol' ? '#FFFFFF' : '#334155'
-                      }}>
+                      <div className="subtab-btn-content">
+                        <Layers size={16} style={{ flexShrink: 0 }} />
+                        <span className="subtab-btn-title">Level 1 &amp; 2: Treatment Protocol &amp; Sessions</span>
+                      </div>
+                      <span className="subtab-btn-badge session-badge">
                         4 Sessions Configured
                       </span>
                     </button>
@@ -5740,51 +5679,35 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                       type="button"
                       id="subtab-proc-consent"
                       onClick={() => setProcedureSubTab('consent')}
-                      style={{
-                        border: 'none',
-                        background: procedureSubTab === 'consent' ? '#036d92' : 'transparent',
-                        color: procedureSubTab === 'consent' ? '#FFFFFF' : '#475569',
-                        fontWeight: procedureSubTab === 'consent' ? 800 : 700,
-                        fontSize: 12.5,
-                        padding: '8px 18px',
-                        borderRadius: 8,
-                        cursor: 'pointer',
-                        boxShadow: procedureSubTab === 'consent' ? '0 2px 8px rgba(3, 109, 146, 0.3)' : 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        transition: 'all 0.2s ease'
-                      }}
-                      title="📄 Medico-Legal Informed Consent Form (સંમતિ પત્રક) - Auto-Linked to Procedure"
+                      className={`procedure-subtab-btn ${procedureSubTab === 'consent' ? 'active' : ''}`}
+                      title="Medico-Legal Informed Consent Form (સંમતિ પત્રક) - Auto-Linked to Procedure"
                     >
-                      <FileText size={16} />
-                      <span>📄 Medico-Legal Informed Consent Form (સંમતિ પત્રક)</span>
-                      <span style={{
-                        fontSize: 10.5,
-                        padding: '2px 8px',
-                        borderRadius: 12,
-                        fontWeight: 900,
-                        background: procedureSubTab === 'consent' ? '#10B981' : '#DCFCE7',
-                        color: procedureSubTab === 'consent' ? '#FFFFFF' : '#15803D'
-                      }}>
+                      <div className="subtab-btn-content">
+                        <FileText size={16} style={{ flexShrink: 0 }} />
+                        <span className="subtab-btn-title">Medico-Legal Consent Form (સંમતિ પત્રક)</span>
+                      </div>
+                      <span className="subtab-btn-badge consent-badge">
                         AUTO-LINKED
                       </span>
                     </button>
                   </div>
 
                   {/* Active Context Helper Pill */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', maxWidth: '100%' }}>
                     <div style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 6,
+                      flexWrap: 'wrap',
                       background: '#FFFFFF',
                       border: '1px solid #CBD5E1',
                       padding: '5px 12px',
                       borderRadius: 20,
                       fontSize: 11.5,
                       fontWeight: 700,
-                      color: '#334155'
+                      color: '#334155',
+                      maxWidth: '100%',
+                      boxSizing: 'border-box'
                     }}>
                       <span style={{ color: '#64748B' }}>Active Procedure:</span>
                       <strong style={{ color: '#036d92' }}>HAIR REMOVAL - DIODE</strong>

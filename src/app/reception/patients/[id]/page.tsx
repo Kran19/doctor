@@ -836,8 +836,8 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       <div className="card" style={{ marginBottom: 18, border: '1px solid #E2E8F0', boxShadow: '0 4px 14px rgba(0,0,0,0.04)' }}>
         <div className="card-body" style={{ padding: '20px 24px' }}>
           {/* Top Row: Identity Hero & Action Buttons */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div className="patient-hero-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
+            <div className="patient-hero-identity" style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
               <div className="avatar" suppressHydrationWarning style={{
                 width: 64, height: 64, fontSize: 24, fontWeight: 900,
                 background: patient.gender === 'F' ? 'linear-gradient(135deg, #EC4899, #F43F5E)' : 'linear-gradient(135deg, #0284C7, #0369A1)',
@@ -876,7 +876,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
             </div>
 
             {/* Quick Action Buttons */}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="patient-hero-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <button onClick={() => setShowEditProfileModal(true)} className="btn btn-outline btn-sm">
                 <Edit3 size={13} /> Edit Profile
               </button>
@@ -1119,7 +1119,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
             marginBottom: viewMode === 'all' ? 36 : 0
           }}
         >
-          <div style={{
+          <div className="patient-module-header" style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',

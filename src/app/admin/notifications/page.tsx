@@ -41,7 +41,7 @@ export default function AdminNotificationsPage() {
   };
 
   return (
-    <div style={{ width: '100%', padding: '24px 20px' }}>
+    <div className="admin-notifications-page-container" style={{ width: '100%', padding: '24px 20px' }}>
       
       {/* Header Banner */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
@@ -71,7 +71,7 @@ export default function AdminNotificationsPage() {
       </div>
 
       {/* Main 2-Column Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: 24 }}>
+      <div className="admin-notifications-workspace-grid">
         
         {/* Left: Trigger Rules Roster */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 20 }}>
@@ -136,7 +136,7 @@ export default function AdminNotificationsPage() {
             
             {/* Template Content Box */}
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 22 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
                   Template: {selectedNotif.title}
                 </h3>
@@ -221,7 +221,7 @@ export default function AdminNotificationsPage() {
               </div>
 
               {/* Test Trigger Dispatch Form */}
-              <form onSubmit={handleSendTest} style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid #F1F5F9', display: 'flex', gap: 10 }}>
+              <form onSubmit={handleSendTest} className="admin-notifications-test-form" style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid #F1F5F9', display: 'flex', gap: 10 }}>
                 <input
                   type="tel"
                   value={testMobile}

@@ -145,7 +145,7 @@ function LabReportsContent() {
         </div>
 
         {/* View Switcher Tabs */}
-        <div style={{ display: 'flex', gap: 8, background: '#FFFFFF', padding: 4, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+        <div className="nursing-lab-switcher">
           <button
             onClick={() => setActiveTab('pending_queue')}
             className={`btn btn-sm ${activeTab === 'pending_queue' ? 'btn-primary' : 'btn-ghost'}`}
@@ -174,14 +174,14 @@ function LabReportsContent() {
       {activeTab === 'pending_queue' ? (
         /* 5.1 Global Pending Reports Queue */
         <div className="card" style={{ borderRadius: 18, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <span style={{ fontWeight: 800, fontSize: 14, color: '#0F172A' }}>
               Hospital-Wide Pending Diagnostic Orders ({pendingOrdersList.length})
             </span>
             <span style={{ fontSize: 11, color: '#64748B' }}>Click any requisition to open OCR workspace</span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, padding: 20 }}>
+          <div className="nursing-lab-cards-grid">
             {pendingOrdersList.map(order => (
               <div
                 key={order.id}
@@ -232,26 +232,28 @@ function LabReportsContent() {
           {/* Active Case Banner */}
           <div className="card" style={{ padding: '14px 20px', borderRadius: 16, border: '1px solid #E2E8F0', background: '#FFFFFF', marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 42, height: 42, borderRadius: 10, background: '#059669', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ width: 42, height: 42, borderRadius: 10, background: '#059669', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, flexShrink: 0 }}>
                   {activePatient.firstName[0]}{activePatient.lastName[0]}
                 </div>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#0F172A' }}>
                     {activePatient.firstName} {activePatient.lastName}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
-                    MRD: <strong style={{ color: '#0F172A' }}>{activePatient.mrdNumber}</strong> • Case: <strong style={{ color: '#0F172A' }}>{selectedCaseNumber}</strong> • Doctor: {activeQueueEntry?.doctorName}
+                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+                    <span style={{ whiteSpace: 'nowrap' }}>MRD: <strong style={{ color: '#0F172A' }}>{activePatient.mrdNumber}</strong></span>
+                    <span style={{ whiteSpace: 'nowrap' }}>• Case: <strong style={{ color: '#0F172A' }}>{selectedCaseNumber}</strong></span>
+                    <span style={{ whiteSpace: 'nowrap' }}>• Doctor: <strong>{activeQueueEntry?.doctorName}</strong></span>
                   </div>
                 </div>
               </div>
 
               {/* Select Different Case */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <label style={{ fontSize: 11, fontWeight: 700, color: '#64748B' }}>Switch Case:</label>
+              <div className="nursing-lab-case-switch" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <label style={{ fontSize: 11, fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>Switch Case:</label>
                 <select
                   className="form-select"
-                  style={{ width: 220, fontSize: 12, borderColor: '#CBD5E1' }}
+                  style={{ minWidth: 200, maxWidth: '100%', fontSize: 12, borderColor: '#CBD5E1' }}
                   value={selectedCaseNumber}
                   onChange={e => setSelectedCaseNumber(e.target.value)}
                 >
@@ -265,7 +267,7 @@ function LabReportsContent() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 24, alignItems: 'start' }}>
+          <div className="nursing-lab-workspace-grid">
             {/* Left: Drag and Drop File Uploader */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div className="card" style={{ borderRadius: 18, border: '1px solid #E2E8F0', padding: 20 }}>
@@ -414,7 +416,7 @@ function LabReportsContent() {
                 <button
                   type="button"
                   onClick={handleSaveLabResults}
-                  className="btn btn-primary"
+                  className="btn btn-primary nursing-lab-commit-btn"
                   style={{ background: '#059669', borderColor: '#059669', padding: '10px 20px', fontSize: 13, fontWeight: 800 }}
                 >
                   <CheckCircle2 size={16} /> Commit Results & Notify Doctor Cabin

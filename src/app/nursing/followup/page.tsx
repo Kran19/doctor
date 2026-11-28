@@ -89,7 +89,7 @@ export default function NursingFollowUpPage() {
   return (
     <div className="page-container" style={{ width: '100%', padding: '24px 20px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <Link href="/nursing/dashboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#059669', marginBottom: 6 }}>
             <ArrowLeft size={14} /> Back to Nursing Dashboard
@@ -104,7 +104,7 @@ export default function NursingFollowUpPage() {
       </div>
 
       {/* Two Column Layout: Left Doctor-Forwarded Queue + Right Call Logger */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.3fr', gap: 24, alignItems: 'start' }}>
+      <div className="nursing-followup-workspace">
         {/* Left: 6.1 Doctor-Forwarded Call Queue */}
         <div className="card" style={{ borderRadius: 18, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
           <div style={{ padding: '14px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -134,9 +134,9 @@ export default function NursingFollowUpPage() {
                   }}
                   className="hover:bg-slate-50"
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 900, fontSize: 11, color: '#64748B' }}>Pr {idx + 1}</span>
                         <span style={{ fontWeight: 800, fontSize: 13.5, color: '#0F172A' }}>{task.patientName}</span>
                         <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: '#F1F5F9', color: '#475569' }}>
@@ -151,7 +151,7 @@ export default function NursingFollowUpPage() {
                       </div>
                     </div>
 
-                    <div style={{ textAlign: 'right' }}>
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
                       <span style={{
                         fontSize: 10.5, fontWeight: 900, padding: '2px 8px', borderRadius: 999,
                         background: isCalled ? '#ecfdf5' : isNoShow ? '#FFF1F2' : '#EFF6FF',
@@ -189,7 +189,7 @@ export default function NursingFollowUpPage() {
             {/* Outcome Selection Buttons */}
             <div>
               <label className="form-label required">Call Outcome Classification</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div className="nursing-followup-outcome-grid">
                 <button
                   type="button"
                   onClick={() => setOutcome('Rescheduled')}
@@ -267,7 +267,7 @@ export default function NursingFollowUpPage() {
 
             {/* Rescheduling Fields if Rescheduled */}
             {outcome === 'Rescheduled' && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, padding: 14, background: '#F8FAFC', borderRadius: 12, border: '1px solid #E2E8F0' }}>
+              <div className="nursing-followup-reschedule-grid">
                 <div>
                   <label className="form-label required">New Follow-Up Date</label>
                   <input
@@ -290,7 +290,7 @@ export default function NursingFollowUpPage() {
             )}
 
             {/* Medication & Advice Compliance checks */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="nursing-followup-compliance-grid">
               <div>
                 <label className="form-label">Drug Taken by Patient?</label>
                 <select

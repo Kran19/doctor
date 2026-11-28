@@ -250,7 +250,7 @@ export default function AdminQueuePage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div style={{
+      <div className="admin-queue-filter-bar" style={{
         background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10,
         padding: '14px 18px', marginBottom: 20, display: 'flex', gap: 14,
         alignItems: 'center', flexWrap: 'wrap'
@@ -267,11 +267,11 @@ export default function AdminQueuePage() {
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="admin-queue-select-group" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <select
             value={selectedDoctor}
             onChange={e => setSelectedDoctor(e.target.value)}
-            className="form-select"
+            className="form-select admin-queue-select"
             style={{ fontSize: '0.85rem', width: 190 }}
           >
             <option value="ALL">All Consulting Doctors</option>
@@ -283,7 +283,7 @@ export default function AdminQueuePage() {
           <select
             value={selectedStatus}
             onChange={e => setSelectedStatus(e.target.value)}
-            className="form-select"
+            className="form-select admin-queue-select"
             style={{ fontSize: '0.85rem', width: 170 }}
           >
             <option value="ALL">All Statuses</option>
@@ -298,7 +298,7 @@ export default function AdminQueuePage() {
           <select
             value={selectedPriority}
             onChange={e => setSelectedPriority(e.target.value)}
-            className="form-select"
+            className="form-select admin-queue-select"
             style={{ fontSize: '0.85rem', width: 140 }}
           >
             <option value="ALL">All Priorities</option>
@@ -315,7 +315,7 @@ export default function AdminQueuePage() {
                 setSelectedStatus('ALL');
                 setSelectedPriority('ALL');
               }}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm admin-queue-reset-btn"
               style={{ fontSize: '0.8rem', color: '#64748B' }}
             >
               Reset Filters

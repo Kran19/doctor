@@ -7,6 +7,7 @@ import {
   CreditCard, Banknote, Smartphone, RotateCcw, X
 } from 'lucide-react';
 import { useBillingStore, BillRecord } from '@/store';
+import Pagination from '@/components/Pagination';
 
 export default function BillingHistoryAuditPage() {
   const { bills } = useBillingStore();
@@ -40,6 +41,14 @@ export default function BillingHistoryAuditPage() {
       return true;
     });
   }, [bills, dateFilter, statusFilter, searchQuery]);
+
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(10);
+
+  const paginatedBills = useMemo(() => {
+    const start = (historyPage - 1) * historyPageSize;
+    return filteredBills.slice(start, start + historyPageSize);
+  }, [filteredBills, historyPage, historyPageSize]);
 
   // Aggregate metrics
   const totalBilled = filteredBills.reduce((s, b) => s + b.netAmount, 0);
@@ -86,7 +95,7 @@ export default function BillingHistoryAuditPage() {
       </div>
 
       {/* Audit Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 16, marginBottom: 20 }}>
         <div className="stat-card primary">
           <div className="stat-label">Total Billed ({dateFilter})</div>
           <div className="stat-value">₹{totalBilled.toLocaleString('en-IN')}</div>
@@ -208,7 +217,7 @@ export default function BillingHistoryAuditPage() {
                   </td>
                 </tr>
               ) : (
-                filteredBills.map(b => (
+                paginatedBills.map(b => (
                   <tr key={b.id}>
                     <td>
                       <div style={{ fontWeight: 800, color: 'var(--primary)', fontFamily: 'monospace' }}>
@@ -276,6 +285,16 @@ export default function BillingHistoryAuditPage() {
               )}
             </tbody>
           </table>
+          {filteredBills.length > 0 && (
+            <Pagination
+              currentPage={historyPage}
+              totalItems={filteredBills.length}
+              pageSize={historyPageSize}
+              onPageChange={setHistoryPage}
+              onPageSizeChange={setHistoryPageSize}
+              pageSizeOptions={[5, 10, 20]}
+            />
+          )}
         </div>
       </div>
 
