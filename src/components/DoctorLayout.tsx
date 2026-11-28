@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Activity, LayoutGrid, Users, User, Clock, Wallet,
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
@@ -10,15 +10,28 @@ import {
 } from 'lucide-react';
 import { useQueueStore, useUIStore } from '@/store';
 
-const DOCTOR_NAV_ITEMS = [
+interface DoctorNavItem {
+  label: string;
+  shortLabel?: string;
+  href: string;
+  icon: any;
+  showBadge?: boolean;
+}
+
+const PRIMARY_NAV_ITEMS: DoctorNavItem[] = [
   { label: 'DASHBOARD', href: '/doctor/dashboard', icon: LayoutGrid },
   { label: 'PATIENTS', href: '/doctor/patients/list', icon: User },
   { label: 'OPD QUEUE', href: '/doctor/queue', icon: Users, showBadge: true },
-  { label: 'FOLLOW-UP CALL LIST', href: '/doctor/followup-call-list', icon: Clock },
   { label: 'BILLING', href: '/doctor/billing-view', icon: Wallet },
-  { label: 'APPOINTMENTS', href: '/doctor/appointments', icon: Calendar },
-  { label: 'LAB CONFIG', href: '/doctor/settings/investigation', icon: Settings },
 ];
+
+const SECONDARY_NAV_ITEMS: DoctorNavItem[] = [
+  { label: 'FOLLOW-UP CALL LIST', shortLabel: 'FOLLOW-UP', href: '/doctor/followup-call-list', icon: Clock },
+  { label: 'APPOINTMENTS', shortLabel: 'APPOINTMENTS', href: '/doctor/appointments', icon: Calendar },
+  { label: 'LAB CONFIG', shortLabel: 'LAB CONFIG', href: '/doctor/settings/investigation', icon: Settings },
+];
+
+const ALL_NAV_ITEMS: DoctorNavItem[] = [...PRIMARY_NAV_ITEMS, ...SECONDARY_NAV_ITEMS];
 
 export default function DoctorLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -28,6 +41,30 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [showMoreDropdown, setShowMoreDropdown] = useState(false);
+
+  const moreDropdownRef = useRef<HTMLDivElement>(null);
+  const userDropdownRef = useRef<HTMLDivElement>(null);
+
+  const isSecondaryActive = SECONDARY_NAV_ITEMS.some(item =>
+    pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href))
+  );
+  const activeSecondaryItem = SECONDARY_NAV_ITEMS.find(item =>
+    pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href))
+  );
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (moreDropdownRef.current && !moreDropdownRef.current.contains(event.target as Node)) {
+        setShowMoreDropdown(false);
+      }
+      if (userDropdownRef.current && !userDropdownRef.current.contains(event.target as Node)) {
+        setShowUserDropdown(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Queue waiting count for Dr. Raj Valaki (doc-1)
   const doctorQueueCount = queue.filter(q => q.doctorId === 'doc-1' && (q.status === 'WAITING' || q.status === 'CALLING')).length;
@@ -94,7 +131,7 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
 
         {/* Drawer Navigation Links */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '14px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {DOCTOR_NAV_ITEMS.map(item => {
+          {ALL_NAV_ITEMS.map(item => {
             const Icon = item.icon;
             const active = pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href));
             return (
@@ -162,11 +199,6 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
         <button
           onClick={() => setMobileMenuOpen(true)}
           className="doctor-mobile-menu-btn"
-          style={{
-            background: 'none', border: 'none', color: '#0F172A',
-            display: 'none', alignItems: 'center', justifyContent: 'center',
-            padding: 6, cursor: 'pointer', marginRight: 8
-          }}
           title="Open Doctor Navigation Menu"
         >
           <Menu size={22} />
@@ -185,7 +217,7 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
 
         {/* Center: Main Navigation Menu */}
         <nav className="doctor-nav">
-          {DOCTOR_NAV_ITEMS.map(item => {
+          {PRIMARY_NAV_ITEMS.map(item => {
             const Icon = item.icon;
             const active = pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href));
 
@@ -203,6 +235,76 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
               </Link>
             );
           })}
+
+          {SECONDARY_NAV_ITEMS.map(item => {
+            const Icon = item.icon;
+            const active = pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href));
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`doctor-nav-item doctor-nav-secondary-item ${active ? 'active' : ''}`}
+              >
+                <Icon size={15} strokeWidth={active ? 2.5 : 2} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+
+          {/* Responsive "More" Dropdown on Medium/Laptop Screens */}
+          <div className="doctor-nav-more" ref={moreDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setShowMoreDropdown(v => !v)}
+              className={`doctor-nav-more-btn ${isSecondaryActive ? 'active' : ''}`}
+              title="More doctor tools and settings"
+            >
+              <span>{activeSecondaryItem ? (activeSecondaryItem.shortLabel || activeSecondaryItem.label) : 'MORE'}</span>
+              <ChevronDown size={14} />
+            </button>
+
+            {showMoreDropdown && (
+              <div
+                style={{
+                  position: 'absolute', top: 'calc(100% + 6px)', left: 0,
+                  width: 220, background: '#FFFFFF',
+                  border: '1px solid #E2E8F0', borderRadius: 10,
+                  boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+                  zIndex: 200, padding: 6,
+                  animation: 'fadeIn 0.15s ease'
+                }}
+                onClick={e => e.stopPropagation()}
+              >
+                {SECONDARY_NAV_ITEMS.map(item => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setShowMoreDropdown(false)}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        padding: '8px 10px', borderRadius: 6, fontSize: 12,
+                        fontWeight: active ? 700 : 500,
+                        color: active ? '#036D92' : '#334155',
+                        background: active ? '#E0F2FE' : 'transparent',
+                        textDecoration: 'none',
+                        transition: 'background 0.15s ease'
+                      }}
+                      className="hover:bg-slate-50"
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Icon size={15} color={active ? '#036D92' : '#64748B'} />
+                        <span>{item.label}</span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Right: Fullscreen, User Profile */}
@@ -221,7 +323,7 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
           <div style={{ width: 1, height: 24, background: '#E2E8F0' }} />
 
           {/* Doctor Profile Pill with Dropdown */}
-          <div style={{ position: 'relative' }}>
+          <div style={{ position: 'relative' }} ref={userDropdownRef}>
             <div
               className="doctor-user"
               onClick={() => setShowUserDropdown(v => !v)}
@@ -230,8 +332,8 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
                 RV
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', lineHeight: 1.1 }}>
-                <span style={{ fontWeight: 800, fontSize: 12, color: '#0F172A' }}>Dr. Raj Valaki</span>
-                <span style={{ fontSize: 10, color: '#64748B' }}>Dermatology • Room 1</span>
+                <span className="user-name" style={{ fontWeight: 800, fontSize: 12, color: '#0F172A' }}>Dr. Raj Valaki</span>
+                <span className="user-role" style={{ fontSize: 10, color: '#64748B' }}>Dermatology • Room 1</span>
               </div>
               <ChevronDown size={13} color="#64748B" />
             </div>

@@ -3,13 +3,13 @@ import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Stethoscope, Users, Bell, Play, ArrowRight, AlertTriangle,
+  Stethoscope, Users, Bell, Play, ArrowRight,
   Search, Clock, UserCheck, ShieldAlert, CheckCircle2,
   Calendar, Eye, PhoneCall, RefreshCw, X, Sparkles, PauseCircle,
   CreditCard, Wallet, Check, AlertCircle, RotateCcw
 } from 'lucide-react';
 import {
-  useQueueStore, usePatientStore, useInventoryStore, useBillingStore,
+  useQueueStore, usePatientStore, useBillingStore,
   useConsultationStore, useUIStore, QueueEntry, Patient, Doctor
 } from '@/store';
 import PaymentModal from '@/components/PaymentModal';
@@ -19,7 +19,6 @@ export default function DoctorDashboardPage() {
   const router = useRouter();
   const { queue, doctors, updateStatus, updateQueueEntry, setCallingEntry, resumeFromHold } = useQueueStore();
   const { patients, getPatientById } = usePatientStore();
-  const { inventory } = useInventoryStore();
   const { bills, updateBill } = useBillingStore();
   const { initSession } = useConsultationStore();
   const { addNotification } = useUIStore();
@@ -43,9 +42,6 @@ export default function DoctorDashboardPage() {
     fee?: number;
     queueEntryId?: string;
   }>({ open: false });
-
-  // Filter low stock drugs
-  const lowStockDrugs = inventory.filter(i => i.stock <= i.reorderLevel);
 
   // Doctor-specific queue (or All Doctors)
   const doctorQueue = useMemo(() => {
@@ -313,32 +309,6 @@ export default function DoctorDashboardPage() {
           </select>
         </div>
       </div>
-
-      {/* Low Stock Pharmacy Alert Bar */}
-      {lowStockDrugs.length > 0 && (
-        <div className="doctor-stock-alert">
-          <div className="doctor-stock-alert-content">
-            <div className="doctor-stock-alert-title">
-              <AlertTriangle size={18} color="#D97706" style={{ flexShrink: 0 }} />
-              <span>PHARMACY DISPENSARY STOCK ALERT:</span>
-            </div>
-            <div className="doctor-stock-alert-badges">
-              {lowStockDrugs.slice(0, 3).map(d => (
-                <span
-                  key={d.id}
-                  className={`doctor-stock-alert-badge ${d.stock === 0 ? 'out-of-stock' : ''}`}
-                >
-                  <span className="stock-drug-name">{d.name}:</span>
-                  <span className="stock-drug-qty">{d.stock === 0 ? 'OUT OF STOCK' : `${d.stock} left`}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-          <span className="doctor-stock-alert-footer">
-            AI Alternative formulations suggested in Tab 3 (Drugs)
-          </span>
-        </div>
-      )}
 
       {/* Top 4 Stat Cards */}
       <div className="stats-grid" style={{ marginBottom: 20 }}>
