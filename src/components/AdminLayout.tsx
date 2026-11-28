@@ -6,7 +6,7 @@ import { useState, useMemo } from 'react';
 import {
   Shield, LayoutGrid, Users, User, Clock, Wallet,
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
-  ChevronRight, LogOut, MessageSquare, Send, X, ArrowUpRight,
+  ChevronRight, LogOut, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
   ClipboardList, Package, RotateCcw, AlertCircle,
   FileText, Activity, Lock, Sliders, DollarSign,
@@ -14,7 +14,7 @@ import {
   LifeBuoy, Search, PanelLeftClose, PanelLeftOpen,
   CreditCard, Receipt, Eye, Menu
 } from 'lucide-react';
-import { useAdminStore, useInventoryStore, useChatStore, useQueueStore } from '@/store';
+import { useAdminStore, useInventoryStore, useQueueStore } from '@/store';
 
 interface NavSection {
   title: string;
@@ -32,7 +32,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const { isPanicLockdown, sessions, securityEvents } = useAdminStore();
   const { inventory } = useInventoryStore();
-  const { messages, sendMessage } = useChatStore();
   const { queue } = useQueueStore();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -40,8 +39,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [navSearch, setNavSearch] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
-  const [showChat, setShowChat] = useState(false);
-  const [chatInput, setChatInput] = useState('');
 
   // Active critical/high security events
   const threatCount = securityEvents.filter(e => e.severity === 'CRITICAL' || e.severity === 'HIGH').length;
@@ -58,16 +55,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       document.exitFullscreen().catch(() => {});
       setIsFullscreen(false);
     }
-  };
-
-  const handleSendChat = () => {
-    if (!chatInput.trim()) return;
-    sendMessage({
-      sender: 'Superadmin (Medical Director)',
-      senderRole: 'Doctor',
-      message: `[ADMIN DIRECTIVE]: ${chatInput.trim()}`
-    });
-    setChatInput('');
   };
 
   // Structured Navigation Groups for Admin Left Sidebar
@@ -703,82 +690,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {children}
         </main>
 
-      </div>
-
-      {/* Floating Clinic Internal Staff Chat Widget */}
-      <div className="chat-dock">
-        {showChat ? (
-          <div className="chat-window" style={{ borderColor: 'rgba(67, 56, 202, 0.3)' }}>
-            <div style={{
-              padding: '12px 16px', background: '#1E1B4B', color: '#FFFFFF',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Shield size={16} color="#A5B4FC" />
-                <span style={{ fontWeight: 800, fontSize: 13 }}>Enterprise Intercom (Admin Directive)</span>
-              </div>
-              <button
-                onClick={() => setShowChat(false)}
-                style={{ background: 'transparent', border: 'none', color: '#FFFFFF', cursor: 'pointer' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div style={{ flex: 1, padding: 14, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {messages.map(msg => (
-                <div
-                  key={msg.id}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: msg.senderRole === 'Doctor' ? '#EEF2FF' : '#F8FAFC',
-                    border: msg.senderRole === 'Doctor' ? '1px solid #C7D2FE' : '1px solid #E2E8F0',
-                    alignSelf: msg.senderRole === 'Doctor' ? 'flex-end' : 'flex-start',
-                    maxWidth: '85%'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 2 }}>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: msg.senderRole === 'Doctor' ? '#4338CA' : '#0F172A' }}>
-                      {msg.sender}
-                    </span>
-                    <span style={{ fontSize: 9, color: '#94A3B8' }}>{msg.timestamp}</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#334155' }}>{msg.message}</div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ padding: 10, borderTop: '1px solid #E2E8F0', display: 'flex', gap: 8 }}>
-              <input
-                type="text"
-                className="form-input"
-                style={{ fontSize: 12, padding: '6px 10px' }}
-                placeholder="Broadcast directive to doctors, nursing & front desk..."
-                value={chatInput}
-                onChange={e => setChatInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleSendChat()}
-              />
-              <button
-                onClick={handleSendChat}
-                className="btn btn-primary btn-sm"
-                style={{ background: '#4338CA', borderColor: '#4338CA', padding: '0 12px' }}
-              >
-                <Send size={13} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowChat(true)}
-            className="chat-toggle-btn"
-            style={{ background: '#1E1B4B', boxShadow: '0 4px 18px rgba(30, 27, 75, 0.4)' }}
-            title="Open Clinic Staff Intercom Broadcast"
-          >
-            <MessageSquare size={16} />
-            <span>Staff Intercom ({messages.length})</span>
-          </button>
-        )}
       </div>
 
     </div>

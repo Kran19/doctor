@@ -5,11 +5,11 @@ import { useState } from 'react';
 import {
   Activity, LayoutGrid, Users, User, Clock, Wallet,
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
-  LogOut, Tv, MessageSquare, Send, X, ArrowUpRight,
+  LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
   FileText, PhoneCall, HeartPulse, UserCircle, Menu
 } from 'lucide-react';
-import { useQueueStore, useChatStore, useFollowUpStore } from '@/store';
+import { useQueueStore, useFollowUpStore } from '@/store';
 
 const NURSING_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/nursing/dashboard', icon: LayoutGrid },
@@ -23,14 +23,11 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const router = useRouter();
   const { queue } = useQueueStore();
-  const { messages, sendMessage } = useChatStore();
   const { tasks } = useFollowUpStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
-  const [showChat, setShowChat] = useState(false);
-  const [chatInput, setChatInput] = useState('');
 
   // Triage backlog count: waiting patients who need vitals
   const vitalsPendingCount = queue.filter(q => q.status === 'WAITING' && !q.vitalsRecorded).length;
@@ -47,16 +44,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
       document.exitFullscreen().catch(() => {});
       setIsFullscreen(false);
     }
-  };
-
-  const handleSendChat = () => {
-    if (!chatInput.trim()) return;
-    sendMessage({
-      sender: 'Bhavna Desai (Staff Nurse)',
-      senderRole: 'Nursing',
-      message: chatInput.trim()
-    });
-    setChatInput('');
   };
 
   return (
@@ -366,81 +353,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
         <main style={{ flex: 1 }}>
           {children}
         </main>
-      </div>
-
-      {/* Floating Clinic Chat Widget (Nursing Role, Emerald Accent) */}
-      <div className="chat-dock">
-        {showChat && (
-          <div className="chat-window" style={{ borderColor: 'rgba(5, 150, 105, 0.3)' }}>
-            <div style={{
-              padding: '12px 16px', background: '#059669', color: '#FFFFFF',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <MessageSquare size={16} />
-                <span style={{ fontWeight: 800, fontSize: 13 }}>Clinic Internal Chat</span>
-              </div>
-              <button
-                onClick={() => setShowChat(false)}
-                style={{ background: 'transparent', border: 'none', color: '#FFFFFF', cursor: 'pointer' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div style={{ flex: 1, padding: 14, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {messages.map(msg => (
-                <div
-                  key={msg.id}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: msg.senderRole === 'Nursing' ? '#ecfdf5' : '#F8FAFC',
-                    border: msg.senderRole === 'Nursing' ? '1px solid #A7F3D0' : '1px solid #E2E8F0',
-                    alignSelf: msg.senderRole === 'Nursing' ? 'flex-end' : 'flex-start',
-                    maxWidth: '85%'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 2 }}>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: msg.senderRole === 'Nursing' ? '#059669' : '#0F172A' }}>
-                      {msg.sender}
-                    </span>
-                    <span style={{ fontSize: 9, color: '#94A3B8' }}>{msg.timestamp}</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#334155' }}>{msg.message}</div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ padding: 10, borderTop: '1px solid #E2E8F0', display: 'flex', gap: 8 }}>
-              <input
-                type="text"
-                className="form-input"
-                style={{ fontSize: 12, padding: '6px 10px' }}
-                placeholder="Message doctor / front desk..."
-                value={chatInput}
-                onChange={e => setChatInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleSendChat()}
-              />
-              <button
-                onClick={handleSendChat}
-                className="btn btn-primary btn-sm"
-                style={{ background: '#059669', borderColor: '#059669', padding: '0 12px' }}
-              >
-                <Send size={13} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        <button
-          onClick={() => setShowChat(v => !v)}
-          className="chat-toggle-btn"
-          style={{ background: '#059669', boxShadow: '0 4px 18px rgba(5, 150, 105, 0.35)' }}
-        >
-          <MessageSquare size={16} />
-          <span>Staff Chat ({messages.length})</span>
-        </button>
       </div>
     </div>
   );

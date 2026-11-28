@@ -5,10 +5,10 @@ import { useState } from 'react';
 import {
   Activity, LayoutGrid, Users, User, Clock, Wallet,
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
-  LogOut, Tv, MessageSquare, Send, X, ArrowUpRight,
+  LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles, Menu
 } from 'lucide-react';
-import { useQueueStore, useChatStore, useUIStore } from '@/store';
+import { useQueueStore, useUIStore } from '@/store';
 
 const DOCTOR_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/doctor/dashboard', icon: LayoutGrid },
@@ -24,13 +24,10 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const router = useRouter();
   const { queue } = useQueueStore();
-  const { messages, sendMessage } = useChatStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
-  const [showChat, setShowChat] = useState(false);
-  const [chatInput, setChatInput] = useState('');
 
   // Queue waiting count for Dr. Raj Valaki (doc-1)
   const doctorQueueCount = queue.filter(q => q.doctorId === 'doc-1' && (q.status === 'WAITING' || q.status === 'CALLING')).length;
@@ -43,16 +40,6 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
       document.exitFullscreen().catch(() => {});
       setIsFullscreen(false);
     }
-  };
-
-  const handleSendChat = () => {
-    if (!chatInput.trim()) return;
-    sendMessage({
-      sender: 'Dr. Raj Valaki',
-      senderRole: 'Doctor',
-      message: chatInput.trim()
-    });
-    setChatInput('');
   };
 
   return (
@@ -341,91 +328,6 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
       <main className="main-content">
         {children}
       </main>
-
-      {/* Floating Clinic Staff Chat Widget (Section 5.5) */}
-      <div className="chat-dock">
-        {showChat ? (
-          <div className="chat-window">
-            {/* Header */}
-            <div style={{
-              padding: '12px 16px', background: '#036d92', color: '#FFFFFF',
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <MessageSquare size={16} />
-                <span style={{ fontWeight: 800, fontSize: 13 }}>Clinic Internal Chat</span>
-              </div>
-              <button
-                onClick={() => setShowChat(false)}
-                style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Chat Messages */}
-            <div style={{ flex: 1, padding: 14, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, background: '#F8FAFC' }}>
-              {messages.map(m => {
-                const isMe = m.senderRole === 'Doctor';
-                return (
-                  <div
-                    key={m.id}
-                    style={{
-                      alignSelf: isMe ? 'flex-end' : 'flex-start',
-                      maxWidth: '82%',
-                      background: isMe ? '#036d92' : '#FFFFFF',
-                      color: isMe ? '#FFFFFF' : '#0F172A',
-                      padding: '8px 12px', borderRadius: 10,
-                      border: isMe ? 'none' : '1px solid #E2E8F0',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                    }}
-                  >
-                    <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.8, marginBottom: 2 }}>
-                      {m.sender} ({m.senderRole}) • {m.timestamp}
-                    </div>
-                    <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>
-                      {m.message}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Input Bar */}
-            <div style={{ padding: 10, borderTop: '1px solid #E2E8F0', display: 'flex', gap: 8, background: '#FFFFFF' }}>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="Message reception, nursing, or pharmacy..."
-                style={{ fontSize: 12, padding: '6px 10px' }}
-                value={chatInput}
-                onChange={e => setChatInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
-              />
-              <button
-                onClick={handleSendChat}
-                className="btn btn-primary btn-sm"
-                style={{ background: '#036d92', borderColor: '#036d92', padding: '0 12px' }}
-              >
-                <Send size={13} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowChat(true)}
-            className="chat-toggle-btn"
-            title="Open internal clinic chat with reception & pharmacy"
-          >
-            <MessageSquare size={16} />
-            <span>Staff Chat</span>
-            <span style={{
-              width: 8, height: 8, borderRadius: '50%', background: '#10B981',
-              boxShadow: '0 0 0 2px #FFFFFF'
-            }} />
-          </button>
-        )}
-      </div>
     </div>
   );
 }

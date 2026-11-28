@@ -6,9 +6,9 @@ import {
   LayoutGrid, UserPlus, Search, SquareCheckBig, Users,
   Calendar, Wallet, Upload, Maximize2, Minimize2, ChevronDown,
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
-  MessageSquare, Send, X, Bell, Menu, RefreshCw
+  X, Bell, Menu, RefreshCw
 } from 'lucide-react';
-import { useUIStore, useQueueStore, useChatStore, playChimeTone, resetAllStoresToDefault } from '@/store';
+import { useUIStore, useQueueStore, playChimeTone, resetAllStoresToDefault } from '@/store';
 
 interface NavItem {
   label: string;
@@ -39,14 +39,11 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { currentUser } = useUIStore();
   const { queue, lastEvent } = useQueueStore();
-  const { messages, sendMessage } = useChatStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showMoreDropdown, setShowMoreDropdown] = useState(false);
-  const [showChat, setShowChat] = useState(false);
-  const [chatInput, setChatInput] = useState('');
   const [liveToast, setLiveToast] = useState<{ message: string; caseId?: string; token?: string } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
 
@@ -173,17 +170,6 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   }, [lastEvent]);
 
   const activeQueueCount = queue.filter(q => q.status === 'WAITING' || q.status === 'CALLING').length;
-  const billingPendingCount = queue.filter(q => q.status === 'BILLING_PENDING').length;
-
-  const handleSendChat = () => {
-    if (!chatInput.trim()) return;
-    sendMessage({
-      sender: currentUser.name || 'Reception Desk',
-      senderRole: 'Reception',
-      message: chatInput.trim()
-    });
-    setChatInput('');
-  };
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -660,93 +646,6 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
         </div>
       )}
 
-      {/* Floating Internal Clinic Staff Chat Widget */}
-      <div className="chat-dock">
-        {showChat ? (
-          <div className="chat-window" style={{ animation: 'fadeIn 0.2s ease' }}>
-            {/* Header */}
-            <div style={{
-              padding: '12px 14px', background: '#EA580C', color: '#FFFFFF',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              borderTopLeftRadius: 12, borderTopRightRadius: 12
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <MessageSquare size={16} />
-                <span style={{ fontWeight: 800, fontSize: 13 }}>Front Desk Clinic Chat</span>
-              </div>
-              <button
-                onClick={() => setShowChat(false)}
-                style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Chat Messages */}
-            <div style={{ flex: 1, padding: 14, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, background: '#F8FAFC' }}>
-              {messages.map(m => {
-                const isMe = m.senderRole === 'Reception';
-                return (
-                  <div
-                    key={m.id}
-                    style={{
-                      alignSelf: isMe ? 'flex-end' : 'flex-start',
-                      maxWidth: '82%',
-                      background: isMe ? '#EA580C' : '#FFFFFF',
-                      color: isMe ? '#FFFFFF' : '#0F172A',
-                      padding: '8px 12px', borderRadius: 10,
-                      border: isMe ? 'none' : '1px solid #E2E8F0',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                    }}
-                  >
-                    <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.85, marginBottom: 2 }}>
-                      {m.sender} ({m.senderRole}) • {m.timestamp}
-                    </div>
-                    <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>
-                      {m.message}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Input Bar */}
-            <div style={{ padding: 10, borderTop: '1px solid #E2E8F0', display: 'flex', gap: 8, background: '#FFFFFF' }}>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="Message doctor cabin, pharmacy, or nursing..."
-                style={{ fontSize: 12, padding: '6px 10px' }}
-                value={chatInput}
-                onChange={e => setChatInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
-              />
-              <button
-                onClick={handleSendChat}
-                className="btn btn-primary btn-sm"
-                style={{ background: '#EA580C', borderColor: '#EA580C', padding: '0 12px' }}
-              >
-                <Send size={13} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowChat(true)}
-            className="chat-toggle-btn"
-            style={{ background: '#EA580C', borderColor: '#EA580C' }}
-            title="Open internal clinic chat with doctor cabin & pharmacy"
-          >
-            <MessageSquare size={16} />
-            <span>Clinic Chat</span>
-            {billingPendingCount > 0 && (
-              <span className="badge badge-warning" style={{ fontSize: 10, padding: '2px 6px' }}>
-                {billingPendingCount} Billing
-              </span>
-            )}
-          </button>
-        )}
-      </div>
     </div>
   );
 }
