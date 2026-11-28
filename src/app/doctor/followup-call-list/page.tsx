@@ -462,7 +462,7 @@ export default function FollowUpCallListPage() {
         </div>
 
         <div className="table-container" style={{ border: 'none', borderRadius: 0, overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: 950 }}>
+          <table style={{ width: '100%', minWidth: 780 }}>
             <thead>
               <tr>
                 <th style={{ width: 160 }}>Patient Details</th>
@@ -470,15 +470,13 @@ export default function FollowUpCallListPage() {
                 <th style={{ width: 140 }}>Attending Doctor</th>
                 <th>Clinical Recall Purpose &amp; Nursing Directives</th>
                 <th style={{ width: 120 }}>Due Return</th>
-                <th style={{ width: 90 }}>Priority</th>
-                <th style={{ width: 110 }}>Status</th>
                 <th style={{ width: 180, textAlign: 'right' }}>Care Operations</th>
               </tr>
             </thead>
             <tbody>
               {filteredTasks.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--text-muted)' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--text-muted)' }}>
                     <AlertCircle size={28} color="#94A3B8" style={{ margin: '0 auto 8px' }} />
                     <div style={{ fontWeight: 700, fontSize: 14, color: '#334155' }}>No follow-up records found matching these criteria</div>
                     <div style={{ fontSize: 12, marginTop: 4 }}>Try clearing search or filters, or schedule a new recall above.</div>
@@ -600,33 +598,6 @@ export default function FollowUpCallListPage() {
                           {task.followUpDays}d interval
                         </span>
                       )}
-                    </td>
-
-                    {/* Priority */}
-                    <td>
-                      <span className={`badge ${task.priority === 'High' ? 'badge-danger' : task.priority === 'Medium' ? 'badge-warning' : 'badge-primary'}`} style={{ fontWeight: 700, fontSize: 11 }}>
-                        {task.priority}
-                      </span>
-                    </td>
-
-                    {/* Status */}
-                    <td>
-                      <span
-                        className={`badge ${
-                          task.status === 'CALLED' ? 'badge-success' :
-                          task.status === 'COMPLETED' ? 'badge-success' :
-                          task.status === 'RESCHEDULED' ? 'badge-primary' :
-                          task.status === 'NO_SHOW' ? 'badge-danger' : 'badge-warning'
-                        }`}
-                        style={{
-                          fontWeight: 700, fontSize: 11,
-                          background: task.status === 'COMPLETED' ? '#ECFDF5' : task.status === 'RESCHEDULED' ? '#F3E8FF' : undefined,
-                          color: task.status === 'COMPLETED' ? '#047857' : task.status === 'RESCHEDULED' ? '#6B21A8' : undefined,
-                          border: task.status === 'COMPLETED' ? '1px solid #A7F3D0' : task.status === 'RESCHEDULED' ? '1px solid #E9D5FF' : undefined
-                        }}
-                      >
-                        {task.status}
-                      </span>
                     </td>
 
                     {/* Care Operations */}

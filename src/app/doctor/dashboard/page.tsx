@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Stethoscope, Users, Bell, Play, ArrowRight,
-  Search, Clock, UserCheck, ShieldAlert, CheckCircle2,
-  Calendar, Eye, PhoneCall, RefreshCw, X, Sparkles, PauseCircle,
+  Search, Clock, UserCheck, CheckCircle2,
+  Calendar, Eye, PhoneCall, RefreshCw, X, Sparkles,
   CreditCard, Wallet, Check, AlertCircle, RotateCcw
 } from 'lucide-react';
 import {
@@ -17,7 +17,7 @@ import Pagination from '@/components/Pagination';
 
 export default function DoctorDashboardPage() {
   const router = useRouter();
-  const { queue, doctors, updateStatus, updateQueueEntry, setCallingEntry, resumeFromHold } = useQueueStore();
+  const { queue, doctors, updateStatus, updateQueueEntry, setCallingEntry } = useQueueStore();
   const { patients, getPatientById } = usePatientStore();
   const { bills, updateBill } = useBillingStore();
   const { initSession } = useConsultationStore();
@@ -76,12 +76,6 @@ export default function DoctorDashboardPage() {
   const activeSessionPatient = useMemo(() => {
     return doctorQueue.find(q => q.status === 'IN_SESSION');
   }, [doctorQueue]);
-
-  // Emergency patient
-  const emergencyPatient = doctorQueue.find(q => q.priority === 'EMERGENCY' && (q.status === 'WAITING' || q.status === 'CALLING'));
-
-  // On-hold patients
-  const onHoldPatients = doctorQueue.filter(q => q.status === 'ON_HOLD');
 
   // Filtered queue with ONLINE vs OFFLINE separation
   const filteredQueue = useMemo(() => {
@@ -241,42 +235,6 @@ export default function DoctorDashboardPage() {
       message: `Started 7-tab consultation for ${entry.patientName} (${entry.caseNumber})`
     });
 
-    router.push(`/doctor/consultation/${entry.caseNumber}`);
-  };
-
-  // Resume On-Hold Consultation
-  const handleResumeOnHold = (entry: QueueEntry) => {
-    resumeFromHold(entry.id);
-    const pat: Patient = patients.find(p => p.id === entry.patientId) || {
-      id: entry.patientId || `pat-${Date.now()}`,
-      firstName: entry.patientName.split(' ')[0] || 'Patient',
-      lastName: entry.patientName.split(' ').slice(1).join(' ') || '',
-      mrdNumber: 'MRD-NEW',
-      mobile: '',
-      age: entry.age || 30,
-      ageMonths: 0,
-      ageDays: 0,
-      gender: entry.gender || 'M',
-      language: 'English',
-      bloodGroup: 'B+',
-      city: entry.city || 'Surat',
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-    const doc = doctors.find(d => d.id === entry.doctorId) || {
-      id: entry.doctorId || 'doc-1',
-      name: entry.doctorName || 'Dr. Raj Valaki',
-      specialization: 'General Physician',
-      initials: 'RV',
-      avatarColor: '#036d92',
-      room: 'Cabin 1',
-      consultationFee: 500,
-      status: 'ACTIVE' as const
-    };
-    initSession(entry.caseNumber, pat, {
-      ...doc,
-      consultationFee: doc.consultationFee || 500,
-      status: doc.status || 'ACTIVE'
-    });
     router.push(`/doctor/consultation/${entry.caseNumber}`);
   };
 
@@ -492,89 +450,6 @@ export default function DoctorDashboardPage() {
           </div>
         </div>
       ) : null}
-
-      {/* Emergency Arrival Alert */}
-      {emergencyPatient && (
-        <div className="emergency-arrival-alert" style={{
-          background: 'linear-gradient(135deg, #FEF2F2, #FEE2E2)',
-          border: '2px solid #EF4444', borderRadius: 10,
-          padding: '14px 20px', marginBottom: 20,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14,
-          flexWrap: 'wrap',
-          boxShadow: '0 8px 24px rgba(239,68,68,0.2)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFF', flexShrink: 0 }}>
-              <ShieldAlert size={22} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 900, fontSize: 14, color: '#991B1B' }}>
-                🚨 EMERGENCY ARRIVAL — PREEMPTS WAITING LIST
-              </div>
-              <div style={{ fontSize: 12.5, color: '#7F1D1D', marginTop: 3 }}>
-                <strong>{emergencyPatient.patientName}</strong> (Token: {emergencyPatient.tokenDisplay}) arrived in acute distress.
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              onClick={() => handleCallPatient(emergencyPatient)}
-              className="btn btn-sm btn-outline"
-              style={{ borderColor: '#DC2626', color: '#DC2626', background: '#FFFFFF', fontWeight: 800 }}
-              disabled={Boolean(currentlyCalledPatient && currentlyCalledPatient.id !== emergencyPatient.id)}
-            >
-              <Bell size={13} /> Call Patient 🔔
-            </button>
-            <button
-              onClick={() => handleStartConsultation(emergencyPatient)}
-              className="btn btn-sm btn-danger"
-              style={{ padding: '8px 18px', fontWeight: 800 }}
-            >
-              <Play size={13} /> Start Now ⚡
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Patients on Hold */}
-      {onHoldPatients.length > 0 && (
-        <div className="card" style={{ marginBottom: 20, border: '1.5px solid #F59E0B' }}>
-          <div className="card-header" style={{ background: '#FFFBEB', borderBottom: '1px solid #FDE68A' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <PauseCircle size={16} color="#D97706" />
-              <span className="card-title" style={{ color: '#92400E', fontSize: 14 }}>
-                PATIENTS ON HOLD (Awaiting In-Clinic Diagnostics / Labs)
-              </span>
-            </div>
-            <span className="badge badge-orange">{onHoldPatients.length} Active Hold</span>
-          </div>
-
-          <div className="card-body" style={{ padding: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 12 }}>
-              {onHoldPatients.map(entry => (
-                <div key={entry.id} style={{ padding: 12, borderRadius: 8, border: '1px solid #FDE68A', background: '#FFFDF5', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: 14 }}>
-                      {entry.patientName} <span style={{ fontFamily: 'monospace', color: '#036d92' }}>({entry.tokenDisplay})</span>
-                    </div>
-                    <div style={{ fontSize: 11.5, color: '#B45309', marginTop: 2 }}>
-                      Reason: <em>{entry.onHoldReason || 'Awaiting lab tests'}</em>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleResumeOnHold(entry)}
-                    className="btn btn-sm btn-primary"
-                    style={{ background: '#036d92', borderColor: '#036d92', fontSize: 12, padding: '6px 12px' }}
-                  >
-                    <Play size={12} /> Resume Consult →
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ======================================================== */}
       {/* 2. MY PATIENT QUEUE (ONLINE vs OFFLINE SEPARATION)       */}
