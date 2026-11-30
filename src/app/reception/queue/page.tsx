@@ -811,16 +811,6 @@ export default function OPDQueuePage() {
                     textAlign: 'center', whiteSpace: 'nowrap'
                   }}
                 >
-                  ADDRESS
-                </th>
-
-                <th
-                  style={{
-                    padding: '11px 10px', fontSize: 11, fontWeight: 900,
-                    color: '#475569', letterSpacing: '0.05em', textTransform: 'uppercase',
-                    textAlign: 'center', whiteSpace: 'nowrap'
-                  }}
-                >
                   BILLING
                 </th>
 
@@ -850,7 +840,7 @@ export default function OPDQueuePage() {
             <tbody>
               {filteredQueue.length === 0 ? (
                 <tr>
-                  <td colSpan={12} style={{ textAlign: 'center', padding: '50px 20px', color: '#94A3B8' }}>
+                  <td colSpan={11} style={{ textAlign: 'center', padding: '50px 20px', color: '#94A3B8' }}>
                     <Users size={36} style={{ margin: '0 auto 10px', opacity: 0.4 }} />
                     <p style={{ fontWeight: 700, fontSize: 14, margin: 0 }}>No queue entries match the current filter.</p>
                     <button
@@ -1003,17 +993,6 @@ export default function OPDQueuePage() {
                         whiteSpace: 'nowrap'
                       }}>
                         {item.gender || '--'}
-                      </td>
-
-                      {/* ADDRESS */}
-                      <td style={{
-                        padding: '11px 10px',
-                        fontSize: 12,
-                        color: '#94A3B8',
-                        textAlign: 'center',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        {item.city && item.city.trim() ? item.city : '--'}
                       </td>
 
                       {/* BILLING */}

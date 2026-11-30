@@ -4,7 +4,7 @@ import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   UserPlus, Briefcase, Printer, CheckCircle2, RotateCcw,
-  Calendar, Phone, Mail, MapPin, Tag, ShieldAlert,
+  Calendar, Phone, Mail, Tag, ShieldAlert,
   CreditCard, ArrowRight, UserCheck, QrCode, Stethoscope,
   Sparkles, Check, HeartHandshake, FileBadge
 } from 'lucide-react';
@@ -482,82 +482,7 @@ function RegisterContent() {
                 </div>
               </div>
 
-              {/* Row 3: Address & Emergency Details */}
-              <div style={{ background: '#FAFBFD', padding: 18, borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: 14, letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MapPin size={13} /> 3. Address &amp; Emergency Contacts
-                </div>
 
-                <div className="reception-address-grid">
-                  <div className="form-group">
-                    <label htmlFor="city" className="form-label" style={{ fontWeight: 700 }}>City / Town</label>
-                    <input
-                      id="city"
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Surat"
-                      value={city}
-                      onChange={e => setCity(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="email" className="form-label" style={{ fontWeight: 700 }}>Email Address</label>
-                    <input
-                      id="email"
-                      type="email"
-                      className="form-input"
-                      placeholder="patient@example.com"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="emergencyContact" className="form-label" style={{ fontWeight: 700 }}>Emergency Contact</label>
-                    <input
-                      id="emergencyContact"
-                      type="tel"
-                      className="form-input"
-                      placeholder="Family phone & relation"
-                      value={emergencyContact}
-                      onChange={e => setEmergencyContact(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="reception-address-row2-grid">
-                  <div className="form-group">
-                    <label htmlFor="address" className="form-label" style={{ fontWeight: 700 }}>Residential Address</label>
-                    <input
-                      id="address"
-                      type="text"
-                      className="form-input"
-                      placeholder="House/flat no, street, landmark, area"
-                      value={address}
-                      onChange={e => setAddress(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="state" className="form-label" style={{ fontWeight: 700 }}>State</label>
-                    <input
-                      id="state"
-                      type="text"
-                      className="form-input"
-                      value={state}
-                      onChange={e => setState(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="pincode" className="form-label" style={{ fontWeight: 700 }}>Pincode</label>
-                    <input
-                      id="pincode"
-                      type="text"
-                      className="form-input"
-                      value={pincode}
-                      onChange={e => setPincode(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
 
               {/* Action Buttons Toolbar */}
               <div className="reception-register-actions">

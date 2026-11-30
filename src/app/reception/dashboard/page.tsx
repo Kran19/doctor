@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Users, Clock, CheckCircle2, Activity, RotateCcw, Search,
-  CalendarClock, X, Lock, Bell, ArrowUpRight, Wallet, UserPlus,
+  CalendarClock, X, Lock, Bell, ArrowUpRight, Wallet,
   Calendar, Check, UserCheck, CreditCard, ChevronRight, AlertCircle,
-  FileText, Sparkles, Filter, Receipt, Info, Smartphone, Banknote, ShieldCheck
+  FileText, Sparkles, Filter, Receipt, ShieldCheck
 } from 'lucide-react';
 import {
   useQueueStore, usePatientStore, useAppointmentStore, useBillingStore,
@@ -268,41 +268,6 @@ export default function DashboardPage() {
           <p className="page-subtitle" suppressHydrationWarning>
             Unified Live Reception Desk • Synchronized Online & Offline Patient Intake
           </p>
-        </div>
-
-        {/* 2. Top Main Action Buttons */}
-        <div className="reception-top-action-btns" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            className="btn btn-outline"
-            style={{ fontWeight: 800, background: '#FFFFFF', borderColor: '#E2E8F0', display: 'flex', alignItems: 'center', gap: 6 }}
-            onClick={() => router.push('/reception/register')}
-          >
-            <UserPlus size={16} color="var(--primary)" /> + REGISTER PATIENT
-          </button>
-
-          <button
-            className="btn btn-outline"
-            style={{ fontWeight: 800, background: '#FFFFFF', borderColor: '#E2E8F0', display: 'flex', alignItems: 'center', gap: 6 }}
-            onClick={() => router.push('/reception/appointments')}
-          >
-            <Calendar size={16} color="#0284C7" /> + BOOK APPOINTMENT
-          </button>
-
-          <button
-            className="btn btn-primary"
-            style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, background: '#0284C7', borderColor: '#0284C7', boxShadow: '0 4px 14px rgba(2,132,199,0.3)' }}
-            onClick={() => router.push('/reception/checkin')}
-          >
-            <UserCheck size={16} /> + WALK-IN / CHECK-IN
-          </button>
-
-          <button
-            className="btn btn-ghost"
-            style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--border)', background: '#F8FAFC' }}
-            onClick={() => router.push('/reception/search')}
-          >
-            <Search size={15} /> PATIENT SEARCH
-          </button>
         </div>
       </div>
 
@@ -1158,51 +1123,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* 2. PAYMENT INFORMATION & SETTLEMENT GUIDANCE */}
-                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                    <Info size={16} color="#0284C7" />
-                    <span style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>Payment Information & Settlement Terms</span>
-                  </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                    {/* Mode Channels */}
-                    <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: '#0284C7', textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>
-                        Accepted Counter Modes
-                      </span>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#334155' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Banknote size={14} color="#16A34A" />
-                          <span><strong>Cash:</strong> Direct counter tender with printed receipt.</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Smartphone size={14} color="#7C3AED" />
-                          <span><strong>UPI QR:</strong> Instant soundbox audio verified payment.</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <CreditCard size={14} color="#0284C7" />
-                          <span><strong>POS Card:</strong> RuPay, Debit & Credit card swipe/tap.</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Policy / Settlement Guidance */}
-                    <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: '#EA580C', textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>
-                        Settlement Policy
-                      </span>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#334155' }}>
-                        <div>
-                          <strong>Pay Now:</strong> Settle fee now. Marked as <code>PAID</code>. No counter stop required after consultation unless medicines or tests ordered.
-                        </div>
-                        <div>
-                          <strong>Pay Later:</strong> Enters queue immediately with <code>PENDING</code> billing. Settle consultation + pharmacy + lab tests combined at final discharge.
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
 
                 {/* 3. SETTLEMENT CHOICE CARDS: PAY NOW vs PAY LATER */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -1280,10 +1201,7 @@ export default function DashboardPage() {
               </div>
 
               {/* Modal Footer */}
-              <div className="modal-footer" style={{ padding: '12px 24px', background: '#F8FAFC', borderTop: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 12, color: '#64748B' }}>
-                  Reception Counter OPD Terminal • Settle now or defer to checkout
-                </span>
+              <div className="modal-footer" style={{ padding: '12px 24px', background: '#F8FAFC', borderTop: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
                 <button
                   className="btn btn-ghost"
                   onClick={() => setArrivalDecisionModal({ open: false })}

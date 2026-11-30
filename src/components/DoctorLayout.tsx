@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import {
   Activity, LayoutGrid, Users, User, Clock, Wallet,
-  Calendar, Settings, Maximize2, Minimize2, ChevronDown,
+  Settings, Calendar, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles, Menu
 } from 'lucide-react';
@@ -27,7 +27,6 @@ const PRIMARY_NAV_ITEMS: DoctorNavItem[] = [
 
 const SECONDARY_NAV_ITEMS: DoctorNavItem[] = [
   { label: 'FOLLOW-UP CALL LIST', shortLabel: 'FOLLOW-UP', href: '/doctor/followup-call-list', icon: Clock },
-  { label: 'APPOINTMENTS', shortLabel: 'APPOINTMENTS', href: '/doctor/appointments', icon: Calendar },
   { label: 'LAB CONFIG', shortLabel: 'LAB CONFIG', href: '/doctor/settings/investigation', icon: Settings },
 ];
 

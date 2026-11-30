@@ -580,21 +580,6 @@ export default function NursingDashboardPage() {
                 </span>
                 <ChevronRight size={14} color="#94A3B8" />
               </Link>
-
-              <Link
-                href="/nursing/followup"
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '9px 12px', background: '#F8FAFC', borderRadius: 8, fontSize: 12.5,
-                  fontWeight: 700, color: '#0F172A', textDecoration: 'none'
-                }}
-                className="hover:bg-emerald-50"
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Clock size={15} color="#F59E0B" /> Follow-Up Outreach Roster
-                </span>
-                <ChevronRight size={14} color="#94A3B8" />
-              </Link>
             </div>
           </div>
         </div>

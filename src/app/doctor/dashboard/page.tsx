@@ -241,30 +241,12 @@ export default function DoctorDashboardPage() {
   return (
     <div className="page-container" style={{ maxWidth: 1440, margin: '0 auto', paddingBottom: 60 }}>
       {/* Header */}
-      <div className="page-header" style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+      <div className="page-header" style={{ marginBottom: 16 }}>
         <div>
           <h1 className="page-title" style={{ fontSize: 26, fontWeight: 900 }}>Doctor Consultation Cockpit</h1>
           <p className="page-subtitle">
             Live Patient Queue & Cabin Consultation Workflow • Unified Online & Offline Intake
           </p>
-        </div>
-
-        <div className="doctor-cabin-select-bar" style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg-muted)', padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', maxWidth: '100%', flexWrap: 'wrap' }}>
-          <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, margin: 0, whiteSpace: 'nowrap' }}>
-            <Stethoscope size={14} color="var(--primary)" /> Doctor Cabin:
-          </label>
-          <select
-            value={selectedDoctorId}
-            onChange={e => setSelectedDoctorId(e.target.value)}
-            className="form-select"
-            style={{ fontSize: 12.5, fontWeight: 700, padding: '4px 10px', minWidth: 180, maxWidth: '100%', flex: 1, background: '#FFFFFF' }}
-          >
-            <option value="ALL">All Doctors (Clinic Overview)</option>
-            <option value="doc-1">Dr. Raj Valaki (Cabin 1)</option>
-            <option value="doc-2">Dr. Anita Soni (Cabin 2)</option>
-            <option value="doc-3">Dr. Priya Mehta (Cabin 3)</option>
-            <option value="doc-4">Dr. Suresh Kumar (Cabin 4)</option>
-          </select>
         </div>
       </div>
 

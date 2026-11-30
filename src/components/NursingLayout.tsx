@@ -7,15 +7,14 @@ import {
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
-  FileText, PhoneCall, HeartPulse, UserCircle, Menu
+  FileText, HeartPulse, UserCircle, Menu
 } from 'lucide-react';
-import { useQueueStore, useFollowUpStore } from '@/store';
+import { useQueueStore } from '@/store';
 
 const NURSING_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/nursing/dashboard', icon: LayoutGrid },
   { label: 'VITALS ENTRY', href: '/nursing/vitals', icon: Activity, showBadge: true },
   { label: 'LAB REPORTS', href: '/nursing/lab-reports', icon: FileText, showPendingBadge: true },
-  { label: 'FOLLOW-UP CALLS', href: '/nursing/followup', icon: PhoneCall, showCallBadge: true },
   { label: 'STAFF PROFILE', href: '/nursing/profile', icon: UserCircle },
 ];
 
@@ -23,7 +22,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const router = useRouter();
   const { queue } = useQueueStore();
-  const { tasks } = useFollowUpStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -31,8 +29,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
 
   // Triage backlog count: waiting patients who need vitals
   const vitalsPendingCount = queue.filter(q => q.status === 'WAITING' && !q.vitalsRecorded).length;
-  // Follow-up calls pending
-  const pendingCallsCount = tasks.filter(t => t.status === 'PENDING' || t.status === 'NO_SHOW').length;
   // Lab reports to upload / pending
   const pendingReportsCount = queue.filter(q => q.status === 'ON_HOLD' || (q.vitalsRecorded && !q.labReady)).length;
 
@@ -126,14 +122,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                     {vitalsPendingCount}
                   </span>
                 )}
-                {item.showCallBadge && pendingCallsCount > 0 && (
-                  <span style={{
-                    background: '#F59E0B', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
-                    padding: '2px 7px', borderRadius: 10
-                  }}>
-                    {pendingCallsCount}
-                  </span>
-                )}
                 {item.showPendingBadge && pendingReportsCount > 0 && (
                   <span style={{
                     background: '#059669', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
@@ -220,9 +208,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                 {item.showBadge && vitalsPendingCount > 0 && (
                   <span className="nursing-nav-badge">{vitalsPendingCount}</span>
                 )}
-                {item.showCallBadge && pendingCallsCount > 0 && (
-                  <span className="nursing-nav-badge" style={{ background: '#F59E0B' }}>{pendingCallsCount}</span>
-                )}
                 {item.showPendingBadge && pendingReportsCount > 0 && (
                   <span className="nursing-nav-badge" style={{ background: '#059669' }}>{pendingReportsCount}</span>
                 )}
@@ -294,20 +279,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                   >
                     <UserCircle size={15} color="#059669" />
                     <span>My Profile & Credentials</span>
-                  </Link>
-
-                  <Link
-                    href="/nursing/followup"
-                    onClick={() => setShowUserDropdown(false)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '8px 12px', borderRadius: 6, fontSize: 12.5,
-                      fontWeight: 600, color: '#334155', textDecoration: 'none'
-                    }}
-                    className="hover:bg-slate-50"
-                  >
-                    <PhoneCall size={15} color="#F59E0B" />
-                    <span>Pending Follow-Up Roster</span>
                   </Link>
 
                   <Link

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import {
   LayoutGrid, UserPlus, Search, SquareCheckBig, Users,
-  Calendar, Wallet, Upload, Maximize2, Minimize2, ChevronDown,
+  Calendar, Wallet, Maximize2, Minimize2, ChevronDown,
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
   X, Bell, Menu, RefreshCw
 } from 'lucide-react';
@@ -29,7 +29,6 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
 const SECONDARY_NAV_ITEMS: NavItem[] = [
   { label: 'Search', drawerLabel: 'Search Patient Records', href: '/reception/search', icon: Search },
   { label: 'Billing', drawerLabel: 'Billing & Cash Desk', href: '/reception/billing', icon: Wallet },
-  { label: 'Lab Upload', drawerLabel: 'Lab Reports Upload', href: '/reception/lab-upload', icon: Upload },
 ];
 
 const ALL_NAV_ITEMS: NavItem[] = [...PRIMARY_NAV_ITEMS, ...SECONDARY_NAV_ITEMS];
@@ -113,17 +112,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
     };
   }, []);
 
-  const handleTestAudio = () => {
-    unlockAudio();
-    playChimeTone('calling');
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const testMsg = new SpeechSynthesisUtterance('Reception audio speaker system is online and ready.');
-      testMsg.rate = 1.0;
-      testMsg.pitch = 1.0;
-      window.speechSynthesis.speak(testMsg);
-    }
-  };
+
 
   // SSE Event Listener for Handshake & Audio Notification
   useEffect(() => {
@@ -419,30 +408,8 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
           </div>
         </nav>
 
-        {/* Right: Audio Status, Fullscreen, Divider & User Profile */}
+        {/* Right: Fullscreen, Divider & User Profile */}
         <div className="medflow-right">
-          {/* Audio Callout Status Pill & Test Button */}
-          <button
-            type="button"
-            onClick={handleTestAudio}
-            className="reception-audio-callout-btn"
-            style={{
-              background: audioUnlocked ? '#F0FDF4' : '#FFF7ED',
-              border: audioUnlocked ? '1px solid #BBF7D0' : '1px solid #FED7AA',
-              color: audioUnlocked ? '#15803D' : '#C2410C'
-            }}
-            title="Click to test Reception PC audio speaker & voice announcement"
-          >
-            <div style={{
-              width: 7, height: 7, borderRadius: '50%',
-              background: audioUnlocked ? '#16A34A' : '#EA580C',
-              boxShadow: audioUnlocked ? '0 0 0 2px rgba(34, 197, 94, 0.25)' : 'none',
-              animation: audioUnlocked ? 'none' : 'badgePulse 1.5s infinite',
-              flexShrink: 0
-            }} />
-            <span className="audio-callout-text-full">{audioUnlocked ? '🔊 Audio: Online' : '🔈 Enable Audio'}</span>
-            <span className="audio-callout-text-short">{audioUnlocked ? '🔊 Online' : '🔈 Audio'}</span>
-          </button>
 
           {/* Fullscreen button */}
           <button

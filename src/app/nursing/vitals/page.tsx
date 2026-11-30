@@ -1,13 +1,13 @@
 'use client';
 import { atomic } from '@/store/persistence';
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Activity, User, HeartPulse, Thermometer, Scale,
   Ruler, Droplets, AlertTriangle, CheckCircle2,
   Clock, ArrowLeft, Save, AlertCircle, FileText,
-  ShieldAlert, ChevronRight, Lock
+  ShieldAlert, ChevronRight, Lock, Search, ChevronDown, Check, X
 } from 'lucide-react';
 import { useQueueStore, usePatientStore, useConsultationStore, useUIStore, Patient, QueueEntry } from '@/store';
 
@@ -47,9 +47,99 @@ function VitalsContent() {
   }, [paramPatientId, paramCaseId, queue]);
 
   const activeQueueEntry = queueEntryFromCase
-    || queue.find(q => q.patientId === selectedPatientId && q.status !== 'COMPLETED')
-;
+    || queue.find(q => q.patientId === selectedPatientId && q.status !== 'COMPLETED');
   const selectedPatient = patients.find(p => p.id === (activeQueueEntry?.patientId || selectedPatientId));
+
+  // Smart Search Combobox State
+  const [smartSearchOpen, setSmartSearchOpen] = useState(false);
+  const [smartSearchQuery, setSmartSearchQuery] = useState('');
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Filter & prioritize patients for smart search
+  const filteredPatients = useMemo(() => {
+    const q = smartSearchQuery.trim().toLowerCase();
+
+    // Prioritize patients: active in queue needing vitals first, then in queue, then alphabetical
+    const sorted = [...patients].sort((a, b) => {
+      const qA = queue.find(item => item.patientId === a.id && item.status !== 'COMPLETED');
+      const qB = queue.find(item => item.patientId === b.id && item.status !== 'COMPLETED');
+      const needVitalsA = qA && !qA.vitalsRecorded ? 1 : 0;
+      const needVitalsB = qB && !qB.vitalsRecorded ? 1 : 0;
+      if (needVitalsA !== needVitalsB) return needVitalsB - needVitalsA;
+      if ((qA ? 1 : 0) !== (qB ? 1 : 0)) return (qB ? 1 : 0) - (qA ? 1 : 0);
+      return a.firstName.localeCompare(b.firstName);
+    });
+
+    if (!q) return sorted;
+
+    return sorted.filter(p => {
+      const fullName = `${p.firstName} ${p.middleName || ''} ${p.lastName}`.toLowerCase();
+      const mrd = (p.mrdNumber || '').toLowerCase();
+      const mobile = (p.mobile || '').toLowerCase();
+      const qItem = queue.find(item => item.patientId === p.id && item.status !== 'COMPLETED');
+      const token = (qItem?.tokenDisplay || '').toLowerCase();
+      const doctor = (qItem?.doctorName || '').toLowerCase();
+
+      return fullName.includes(q)
+        || mrd.includes(q)
+        || mobile.includes(q)
+        || token.includes(q)
+        || doctor.includes(q);
+    });
+  }, [patients, queue, smartSearchQuery]);
+
+  // Click outside to close smart search dropdown
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setSmartSearchOpen(false);
+      }
+    }
+    if (smartSearchOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [smartSearchOpen]);
+
+  // Handle patient selection from smart search
+  const handleSelectPatient = (patientId: string) => {
+    setSelectedPatientId(patientId);
+    setSmartSearchOpen(false);
+    setSmartSearchQuery('');
+    setHighlightedIndex(0);
+    router.replace(`/nursing/vitals?patientId=${patientId}`);
+  };
+
+  // Keyboard navigation for smart search
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (!smartSearchOpen) {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault();
+        setSmartSearchOpen(true);
+        setTimeout(() => searchInputRef.current?.focus(), 50);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedIndex(prev => (prev < filteredPatients.length - 1 ? prev + 1 : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedIndex(prev => (prev > 0 ? prev - 1 : filteredPatients.length - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (filteredPatients[highlightedIndex]) {
+        handleSelectPatient(filteredPatients[highlightedIndex].id);
+      }
+    } else if (e.key === 'Escape') {
+      setSmartSearchOpen(false);
+    }
+  };
 
   // Vitals State
   const [height, setHeight] = useState<string>('');
@@ -288,24 +378,274 @@ function VitalsContent() {
           </h1>
         </div>
 
-        {/* Patient Case Switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} className="nursing-patient-select-wrapper">
-          <label style={{ fontSize: 12, fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>Patient:</label>
-          <select
-            className="form-select"
-            style={{ minWidth: 240, maxWidth: '100%', fontSize: 12.5, fontWeight: 700, borderColor: '#CBD5E1' }}
-            value={selectedPatientId}
-            onChange={e => setSelectedPatientId(e.target.value)}
+        {/* Smart Search Patient Switcher */}
+        <div
+          ref={searchContainerRef}
+          className="nursing-patient-select-wrapper"
+          style={{ position: 'relative', minWidth: 320, maxWidth: '100%' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <User size={13} color="#059669" /> Patient Smart Search:
+            </label>
+            {activeQueueEntry?.tokenDisplay && (
+              <span style={{ fontSize: 11, background: '#DCFCE7', color: '#15803D', fontWeight: 800, padding: '1px 8px', borderRadius: 10 }}>
+                Token {activeQueueEntry.tokenDisplay}
+              </span>
+            )}
+          </div>
+
+          {/* Combobox Trigger Button / Input Bar */}
+          <div
+            onClick={() => {
+              setSmartSearchOpen(true);
+              setTimeout(() => searchInputRef.current?.focus(), 50);
+            }}
+            onKeyDown={handleSearchKeyDown}
+            tabIndex={0}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '7px 12px',
+              background: '#FFFFFF',
+              border: smartSearchOpen ? '2px solid #059669' : '1.5px solid #CBD5E1',
+              borderRadius: 10,
+              cursor: 'pointer',
+              boxShadow: smartSearchOpen ? '0 0 0 3px rgba(5, 150, 105, 0.15)' : '0 1px 3px rgba(0,0,0,0.04)',
+              transition: 'all 0.15s ease',
+              minHeight: 40
+            }}
           >
-            {patients.map(p => {
-              const q = queue.find(item => item.patientId === p.id && item.status !== 'COMPLETED');
-              return (
-                <option key={p.id} value={p.id}>
-                  {p.firstName} {p.lastName} ({p.mrdNumber}) {q ? `• Token ${q.tokenDisplay}` : ''}
-                </option>
-              );
-            })}
-          </select>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+              <Search size={15} color="#059669" className="shrink-0" />
+              {smartSearchOpen ? (
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={smartSearchQuery}
+                  onChange={e => {
+                    setSmartSearchQuery(e.target.value);
+                    setHighlightedIndex(0);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Type name, MRD, mobile, or token..."
+                  style={{
+                    border: 'none',
+                    outline: 'none',
+                    background: 'transparent',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: '#0F172A',
+                    width: '100%',
+                    padding: 0
+                  }}
+                  onClick={e => e.stopPropagation()}
+                />
+              ) : selectedPatient ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>
+                    {selectedPatient.firstName} {selectedPatient.lastName}
+                  </span>
+                  <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>
+                    ({selectedPatient.mrdNumber})
+                  </span>
+                  {activeQueueEntry && (
+                    <span style={{ fontSize: 11, color: '#059669', fontWeight: 700 }}>
+                      • Token {activeQueueEntry.tokenDisplay}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span style={{ fontSize: 13, color: '#94A3B8', fontWeight: 500 }}>
+                  Select or search patient...
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {smartSearchQuery && smartSearchOpen && (
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    setSmartSearchQuery('');
+                    searchInputRef.current?.focus();
+                  }}
+                  style={{ background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center' }}
+                  title="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
+              <ChevronDown
+                size={16}
+                color="#64748B"
+                style={{
+                  transform: smartSearchOpen ? 'rotate(180deg)' : 'none',
+                  transition: 'transform 0.2s ease'
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Floating Results Popover Dropdown */}
+          {smartSearchOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 6px)',
+                left: 0,
+                right: 0,
+                background: '#FFFFFF',
+                borderRadius: 12,
+                border: '1.5px solid #E2E8F0',
+                boxShadow: '0 12px 30px rgba(15, 23, 42, 0.16)',
+                zIndex: 100,
+                maxHeight: 340,
+                overflowY: 'auto',
+                padding: '6px 0',
+                animation: 'fadeIn 0.15s ease'
+              }}
+            >
+              {/* Header hint */}
+              <div style={{ padding: '6px 14px', fontSize: 11, fontWeight: 700, color: '#64748B', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{filteredPatients.length} Patients Available</span>
+                {smartSearchQuery && (
+                  <span style={{ color: '#059669' }}>Filtered by "{smartSearchQuery}"</span>
+                )}
+              </div>
+
+              {filteredPatients.length === 0 ? (
+                <div style={{ padding: '24px 16px', textAlign: 'center', color: '#64748B' }}>
+                  <Search size={24} style={{ margin: '0 auto 6px', color: '#CBD5E1' }} />
+                  <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+                    No patient found matching "{smartSearchQuery}"
+                  </p>
+                  <p style={{ margin: '4px 0 0', fontSize: 11, color: '#94A3B8' }}>
+                    Try searching by first name, last name, MRD, or mobile
+                  </p>
+                </div>
+              ) : (
+                filteredPatients.map((p, idx) => {
+                  const q = queue.find(item => item.patientId === p.id && item.status !== 'COMPLETED');
+                  const isSelected = p.id === selectedPatient?.id;
+                  const isHighlighted = idx === highlightedIndex;
+                  const needsVitals = q && !q.vitalsRecorded;
+
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => handleSelectPatient(p.id)}
+                      onMouseEnter={() => setHighlightedIndex(idx)}
+                      style={{
+                        padding: '9px 14px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        cursor: 'pointer',
+                        background: isSelected
+                          ? '#ECFDF5'
+                          : isHighlighted
+                          ? '#F8FAFC'
+                          : 'transparent',
+                        borderLeft: isSelected
+                          ? '3px solid #059669'
+                          : '3px solid transparent',
+                        transition: 'background 0.1s ease'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                        {/* Initials Avatar */}
+                        <div
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: '50%',
+                            background: needsVitals ? '#FEF3C7' : isSelected ? '#D1FAE5' : '#F1F5F9',
+                            color: needsVitals ? '#D97706' : isSelected ? '#059669' : '#475569',
+                            fontWeight: 800,
+                            fontSize: 12,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0
+                          }}
+                        >
+                          {p.firstName[0]}{p.lastName[0]}
+                        </div>
+
+                        {/* Name and Demographics */}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13, fontWeight: isSelected ? 800 : 700, color: '#0F172A' }}>
+                              {p.firstName} {p.lastName}
+                            </span>
+                            <span style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>
+                              {p.age}Y/{p.gender}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                            <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{p.mrdNumber}</span>
+                            {p.mobile && <span>• 📱 {p.mobile}</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right Badges */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {q ? (
+                          <div style={{ textAlign: 'right' }}>
+                            <span style={{
+                              display: 'inline-block',
+                              fontSize: 10.5,
+                              fontWeight: 800,
+                              background: '#F0F9FF',
+                              color: '#0284C7',
+                              border: '1px solid #BAE6FD',
+                              padding: '1px 6px',
+                              borderRadius: 6
+                            }}>
+                              Token {q.tokenDisplay}
+                            </span>
+                            {needsVitals ? (
+                              <span style={{
+                                display: 'block',
+                                fontSize: 9.5,
+                                fontWeight: 800,
+                                color: '#D97706',
+                                marginTop: 2
+                              }}>
+                                ⏳ Needs Vitals
+                              </span>
+                            ) : (
+                              <span style={{
+                                display: 'block',
+                                fontSize: 9.5,
+                                fontWeight: 700,
+                                color: '#16A34A',
+                                marginTop: 2
+                              }}>
+                                ✓ Vitals Done
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: 11, color: '#94A3B8' }}>OPD File</span>
+                        )}
+
+                        {isSelected && (
+                          <Check size={16} color="#059669" style={{ marginLeft: 4 }} />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       </div>
 

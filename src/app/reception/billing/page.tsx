@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {
   Wallet, CreditCard, Receipt, Printer, CheckCircle2,
   AlertCircle, ShieldCheck, ArrowRight, UserCheck, Plus,
-  Trash2, Search, RotateCcw, Clock, ArrowLeft, History,
+  Trash2, Search, RotateCcw, Clock, ArrowLeft,
   FileText, Sparkles, Building2, User, ChevronRight,
   TrendingUp, Banknote, Smartphone, DollarSign, Activity,
   Calendar, Layers, Check, ArrowUpRight, X, Eye, QrCode,
@@ -767,15 +767,6 @@ export default function BillingPage() {
           </Link>
           <span style={{ color: 'var(--border)' }}>/</span>
           <span style={{ color: 'var(--primary)', fontWeight: 700 }}>OPD Cashier & Billing Counter</span>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          <Link href="/reception/billing/history" className="btn btn-outline btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <History size={14} /> Audit Ledger & History
-          </Link>
-          <Link href="/reception/checkin" className="btn btn-ghost btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <UserCheck size={14} /> Walk-In Check-In
-          </Link>
         </div>
       </div>
 

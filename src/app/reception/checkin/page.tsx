@@ -7,7 +7,7 @@ import {
   SquareCheckBig, User, Search, Stethoscope, Clock, Calendar,
   CreditCard, Activity, CheckCircle2, AlertCircle, Heart,
   Printer, ArrowRight, ShieldAlert, Sparkles, Tag, X, QrCode,
-  Users, UserPlus, RotateCcw, Check, ChevronRight, FileText, Lock,
+  Users, UserPlus, RotateCcw, Check, ChevronRight, ChevronDown, FileText, Lock,
   MapPin, Phone
 } from 'lucide-react';
 import {
@@ -17,6 +17,18 @@ import {
 } from '@/store';
 import { checkIn, generateClientId, type Tender } from '@/store/workflow';
 import { atomic } from '@/store/persistence';
+
+const PURPOSE_OPTIONS = [
+  'CONSULTATION',
+  'FOLLOW-UP',
+  'PROCEDURE',
+  'EMERGENCY',
+  'ROUTINE CHECKUP',
+  'VACCINATION',
+  'REPORT REVIEW',
+  'DRESSING',
+  'MR Visit'
+];
 
 function CheckInContent() {
   const router = useRouter();
@@ -78,9 +90,28 @@ function CheckInContent() {
   const defaultDoctor = doctors.find(d => d.id === 'doc-arvind') || doctors[0];
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(defaultDoctor?.id || 'doc-arvind');
   const [visitPurpose, setVisitPurpose] = useState('CONSULTATION');
+  const [isPurposeDropdownOpen, setIsPurposeDropdownOpen] = useState(false);
+  const purposeDropdownRef = useRef<HTMLDivElement>(null);
   const [complaintRemarks, setComplaintRemarks] = useState('');
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<string>(preselectedAppointmentId || '');
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (purposeDropdownRef.current && !purposeDropdownRef.current.contains(event.target as Node)) {
+        setIsPurposeDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredPurposeOptions = useMemo(() => {
+    if (!visitPurpose || !visitPurpose.trim()) return PURPOSE_OPTIONS;
+    const q = visitPurpose.trim().toLowerCase();
+    const matches = PURPOSE_OPTIONS.filter(opt => opt.toLowerCase().includes(q));
+    return matches.length > 0 ? matches : PURPOSE_OPTIONS;
+  }, [visitPurpose]);
 
   // Sorted Doctors to place Dr. Arvind Shah, Dr. Test User, Dr. Sneha Mehta first (matches user screenshot)
   const displayedDoctors = useMemo(() => {
@@ -192,11 +223,12 @@ function CheckInContent() {
         provider: paymentProvider || (paymentMode === 'UPI' ? 'BHIM-UPI' : paymentMode === 'CARD' ? 'HDFC-POS' : 'Cash Counter')
       }] : [];
 
+      const upperPurpose = (visitPurpose || '').trim().toUpperCase();
       const mappedVisitType: VisitType = 
-        visitPurpose === 'FOLLOW-UP' ? 'Follow-Up' :
-        visitPurpose === 'PROCEDURE' ? 'Procedure' :
-        visitPurpose === 'EMERGENCY' ? 'Emergency' :
-        visitPurpose === 'MR Visit' ? 'MR Visit' : 'Consultation';
+        upperPurpose.includes('FOLLOW') ? 'Follow-Up' :
+        upperPurpose.includes('PROCEDURE') ? 'Procedure' :
+        upperPurpose.includes('EMERG') ? 'Emergency' :
+        upperPurpose.includes('MR') ? 'MR Visit' : 'Consultation';
 
       const newEntry: Omit<QueueEntry, 'id'> = {
         caseNumber,
@@ -219,7 +251,11 @@ function CheckInContent() {
         consultationStatus: 'NOT_STARTED',
         overallVisitStatus: 'ACTIVE',
         vitalsRecorded: false,
-        complaintsRecorded: false,
+        complaintsRecorded: Boolean(complaintRemarks?.trim()),
+        complaints: complaintRemarks?.trim()
+          ? [complaintRemarks.trim()]
+          : (visitPurpose && !['CONSULTATION', 'FOLLOW-UP', 'PROCEDURE', 'EMERGENCY', 'ROUTINE CHECKUP'].includes(upperPurpose) ? [visitPurpose.trim()] : []),
+        complaintNotes: complaintRemarks?.trim() || (visitPurpose ? `Purpose: ${visitPurpose.trim()}` : undefined),
         isFoc: billingChoice === 'FOC',
         consultationFee: feeAmount
       };
@@ -407,15 +443,6 @@ function CheckInContent() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <Link href="/reception/register?returnTo=/reception/checkin">
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              style={{ fontWeight: 700, borderRadius: 'var(--radius-sm)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <UserPlus size={14} /> + New Patient Registration
-            </button>
-          </Link>
           <Link href="/reception/queue">
             <button
               type="button"
@@ -564,22 +591,6 @@ function CheckInContent() {
                       Clear Filter
                     </button>
                   )}
-                  <Link href="/reception/register?returnTo=/reception/checkin">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{
-                        padding: '6px 14px',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      <UserPlus size={13} /> + Register New Patient
-                    </button>
-                  </Link>
                 </div>
               </div>
 
@@ -887,32 +898,126 @@ function CheckInContent() {
 
               {/* Purpose of Visit & Complaint / Remarks inputs */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
+                <div ref={purposeDropdownRef} style={{ position: 'relative' }}>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#475569', marginBottom: 6 }}>
                     Purpose of Visit *
                   </label>
-                  <select
-                    value={visitPurpose}
-                    onChange={e => setVisitPurpose(e.target.value)}
-                    style={{
-                      width: '100%',
-                      height: 42,
-                      padding: '0 12px',
-                      borderRadius: 8,
-                      border: '1px solid #E2E8F0',
-                      background: '#FFFFFF',
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: '#0F172A',
-                      outline: 'none'
-                    }}
-                  >
-                    <option value="CONSULTATION">CONSULTATION</option>
-                    <option value="FOLLOW-UP">FOLLOW-UP</option>
-                    <option value="PROCEDURE">PROCEDURE</option>
-                    <option value="EMERGENCY">EMERGENCY</option>
-                    <option value="ROUTINE CHECKUP">ROUTINE CHECKUP</option>
-                  </select>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      list="visit-purpose-options"
+                      value={visitPurpose}
+                      onChange={e => {
+                        setVisitPurpose(e.target.value);
+                        setIsPurposeDropdownOpen(true);
+                      }}
+                      onFocus={() => setIsPurposeDropdownOpen(true)}
+                      onKeyDown={e => {
+                        if (e.key === 'Escape') setIsPurposeDropdownOpen(false);
+                      }}
+                      placeholder="e.g. CONSULTATION, FOLLOW-UP..."
+                      style={{
+                        width: '100%',
+                        height: 42,
+                        padding: '0 34px 0 12px',
+                        borderRadius: 8,
+                        border: isPurposeDropdownOpen ? '1.5px solid #2563EB' : '1px solid #E2E8F0',
+                        background: '#FFFFFF',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: '#0F172A',
+                        outline: 'none'
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsPurposeDropdownOpen(prev => !prev)}
+                      tabIndex={-1}
+                      title="Toggle options"
+                      style={{
+                        position: 'absolute',
+                        right: 8,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'transparent',
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: '4px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#64748B'
+                      }}
+                    >
+                      <ChevronDown
+                        size={16}
+                        style={{
+                          transform: isPurposeDropdownOpen ? 'rotate(180deg)' : 'none',
+                          transition: 'transform 0.15s ease'
+                        }}
+                      />
+                    </button>
+                    <datalist id="visit-purpose-options">
+                      {PURPOSE_OPTIONS.map(opt => (
+                        <option key={opt} value={opt} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  {isPurposeDropdownOpen && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '100%',
+                        left: 0,
+                        right: 0,
+                        marginTop: 4,
+                        background: '#FFFFFF',
+                        border: '1px solid #CBD5E1',
+                        borderRadius: 8,
+                        boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+                        zIndex: 50,
+                        maxHeight: 220,
+                        overflowY: 'auto'
+                      }}
+                    >
+                      {filteredPurposeOptions.map(opt => {
+                        const isSelected = visitPurpose.toUpperCase() === opt.toUpperCase();
+                        return (
+                          <div
+                            key={opt}
+                            onClick={() => {
+                              setVisitPurpose(opt);
+                              setIsPurposeDropdownOpen(false);
+                            }}
+                            style={{
+                              padding: '9px 12px',
+                              fontSize: 12,
+                              fontWeight: isSelected ? 700 : 500,
+                              color: isSelected ? '#2563EB' : '#1E293B',
+                              background: isSelected ? '#EFF6FF' : 'transparent',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              transition: 'background 0.1s'
+                            }}
+                            onMouseEnter={e => {
+                              if (!isSelected) (e.currentTarget as HTMLElement).style.background = '#F8FAFC';
+                            }}
+                            onMouseLeave={e => {
+                              if (!isSelected) (e.currentTarget as HTMLElement).style.background = 'transparent';
+                            }}
+                          >
+                            <span>{opt}</span>
+                            {isSelected && (
+                              <Check size={14} style={{ color: '#2563EB' }} />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -1191,7 +1296,7 @@ function CheckInContent() {
                     Consultation Tariff
                   </div>
                   <div style={{ fontSize: 12, color: '#64748B' }}>
-                    {visitPurpose} • {selectedDoctor?.room || 'OPD Room'}
+                    {visitPurpose || 'Consultation'} • {selectedDoctor?.room || 'OPD Room'}
                   </div>
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: '#EA580C', fontFamily: 'Outfit, sans-serif' }}>
