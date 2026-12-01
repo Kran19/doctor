@@ -10,6 +10,7 @@ import pharmacyRoutes from './pharmacyRoutes';
 import procedureRoutes from './procedureRoutes';
 import followupRoutes from './followupRoutes';
 import authRoutes from './authRoutes';
+import treatmentProtocolRoutes from './treatmentProtocolRoutes';
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.use('/appointments', appointmentRoutes);
 router.use('/pharmacy', pharmacyRoutes);
 router.use('/procedures', procedureRoutes);
 router.use('/followup', followupRoutes);
+router.use('/treatment-protocol', treatmentProtocolRoutes);
 
 export default router;

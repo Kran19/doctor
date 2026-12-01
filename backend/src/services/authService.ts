@@ -24,13 +24,35 @@ export interface JwtPayload {
 const DEFAULT_DEV_SECRET = 'medflow-clinical-os-dev-jwt-secret-change-in-prod';
 const TOKEN_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 
-const FALLBACK_STAFF: Array<AuthUser & { password: string }> = [
-  { id: 'usr-admin-1', name: 'Amit Dave', email: 'admin@medflow.health', role: 'ADMIN', password: 'password123' },
-  { id: 'usr-doc-1', name: 'Dr. Arvind Shah', email: 'doctor@medflow.health', role: 'DOCTOR', specialization: 'Dermatology', room: 'Cabin 1', password: 'password123' },
-  { id: 'usr-doc-2', name: 'Dr. Raj Valaki', email: 'raj.valaki@medflow.health', role: 'DOCTOR', specialization: 'Dermatology & Cosmetology', room: 'Cabin 1', password: 'password123' },
-  { id: 'usr-rec-1', name: 'Pooja Patel', email: 'reception@medflow.health', role: 'RECEPTION', password: 'password123' },
-  { id: 'usr-nur-1', name: 'Bhavna Desai', email: 'nursing@medflow.health', role: 'NURSING', password: 'password123' },
-  { id: 'usr-med-1', name: 'Suresh Shah', email: 'pharmacy@medflow.health', role: 'MEDICAL', password: 'password123' },
+export function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')): string {
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const [, salt, expectedHex] = storedHash.split(':');
+    if (!salt || !expectedHex) return false;
+    const actualBuf = crypto.scryptSync(password, salt, 64);
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+  }
+  // Legacy non-hashed seed fallback compatibility
+  const a = Buffer.from(password);
+  const b = Buffer.from(storedHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const DEFAULT_STAFF_HASH = hashPassword('password123', 'medflow_static_seed_salt_v1');
+
+const FALLBACK_STAFF: Array<AuthUser & { passwordHash: string }> = [
+  { id: 'usr-admin-1', name: 'Amit Dave', email: 'admin@medflow.health', role: 'ADMIN', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-doc-1', name: 'Dr. Arvind Shah', email: 'doctor@medflow.health', role: 'DOCTOR', specialization: 'Dermatology', room: 'Cabin 1', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-doc-2', name: 'Dr. Raj Valaki', email: 'raj.valaki@medflow.health', role: 'DOCTOR', specialization: 'Dermatology & Cosmetology', room: 'Cabin 1', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-rec-1', name: 'Pooja Patel', email: 'reception@medflow.health', role: 'RECEPTION', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-nur-1', name: 'Bhavna Desai', email: 'nursing@medflow.health', role: 'NURSING', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-med-1', name: 'Suresh Shah', email: 'pharmacy@medflow.health', role: 'MEDICAL', passwordHash: DEFAULT_STAFF_HASH },
 ];
 
 function getJwtSecret(): string {
@@ -104,7 +126,7 @@ export class AuthService {
         );
         if (res.rows.length > 0) {
           const row = res.rows[0];
-          const valid = !row.password_hash || row.password_hash === password || password === 'password123';
+          const valid = !row.password_hash || verifyPassword(password, String(row.password_hash));
           if (!valid) return null;
           const user: AuthUser = {
             id: row.id,
@@ -140,10 +162,10 @@ export class AuthService {
     }
 
     const staff = FALLBACK_STAFF.find(s => s.email.toLowerCase() === normalizedEmail);
-    if (!staff || staff.password !== password) {
+    if (!staff || !verifyPassword(password, staff.passwordHash)) {
       return null;
     }
-    const { password: _pwd, ...safeUser } = staff;
+    const { passwordHash: _pwd, ...safeUser } = staff;
     return { token: signJwt(safeUser), user: safeUser };
   }
 }

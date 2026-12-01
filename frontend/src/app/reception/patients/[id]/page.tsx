@@ -23,6 +23,8 @@ import { vitalsApi, consultationApi } from '@/services/apiClient';
 
 import { CONSENT_TEMPLATES, cleanMrd, cleanDoctorName } from '@/features/reception/intakeUtils';
 import Module4VitalsIntake from '@/features/reception/Module4VitalsIntake';
+import Module3ReportsVault from '@/features/reception/Module3ReportsVault';
+import Module5ConsentSection from '@/features/reception/Module5ConsentSection';
 
 function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -1667,124 +1669,12 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       {/* SECTION 3: REPORTS & FILES (DIGITAL DOCUMENT VAULT) */}
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'documents') && (
-        <div
-          id="section-documents"
-          style={{
-            scrollMarginTop: 136,
-            marginBottom: viewMode === 'all' ? 36 : 0
-          }}
-        >
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            padding: '10px 16px',
-            background: '#FFFFFF',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            borderLeft: '5px solid #7C3AED',
-            marginBottom: 14,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{
-                background: '#7C3AED',
-                color: '#FFFFFF',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '3px 10px',
-                borderRadius: 6
-              }}>
-                Module 3
-              </span>
-              <h2 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                Reports &amp; Files (Medical Documents &amp; Reports)
-              </h2>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                • External lab reports, imaging scans (X-Rays, MRIs), old prescriptions • Ingests to PatientDocument
-              </span>
-            </div>
-            <button onClick={() => setShowUploadModal(true)} className="btn btn-primary btn-sm" style={{ fontSize: 12, background: '#7C3AED', borderColor: '#7C3AED' }}>
-              <Plus size={13} /> Upload New
-            </button>
-          </div>
-
-          <div className="card">
-            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="card-title">
-                <Upload size={16} color="#7C3AED" /> Digital Document Vault
-              </span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>
-                Total: {patientLabs.length} Documents stored
-              </span>
-            </div>
-
-            <div className="card-body">
-              {patientLabs.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-                  <FileText size={42} style={{ margin: '0 auto 12px', opacity: 0.4 }} />
-                  <div style={{ fontWeight: 800, fontSize: 16, color: '#334155' }}>Total: 0 Documents stored / No Documents Found</div>
-                  <p style={{ fontSize: 13, marginTop: 4, maxWidth: 480, margin: '8px auto 16px' }}>
-                    Ingests third-party medical files, external lab reports, imaging scans (X-Rays, MRIs), or discharge summaries.
-                    Uploaded documents become instantly accessible inside the doctor's consultation panel.
-                  </p>
-                  <button onClick={() => setShowUploadModal(true)} className="btn btn-primary btn-sm" style={{ background: '#7C3AED', borderColor: '#7C3AED' }}>
-                    <Plus size={14} /> Upload New
-                  </button>
-                </div>
-              ) : (
-                <div className="table-container" style={{ border: '1px solid var(--border)', borderRadius: 8, overflowX: 'auto' }}>
-                  <table style={{ minWidth: 640 }}>
-                    <thead>
-                      <tr>
-                        <th>Document Title</th>
-                        <th>Category</th>
-                        <th>File Name</th>
-                        <th>Size</th>
-                        <th>Uploaded Date</th>
-                        <th>Consultant</th>
-                        <th>Status</th>
-                        <th style={{ textAlign: 'right' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {patientLabs.map(doc => (
-                        <tr key={doc.id}>
-                          <td style={{ fontWeight: 700 }}>{doc.title}</td>
-                          <td><span className="badge badge-info">{doc.category}</span></td>
-                          <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{doc.fileName}</td>
-                          <td>{doc.fileSize}</td>
-                          <td>{doc.uploadedAt}</td>
-                          <td>{doc.doctorName}</td>
-                          <td><span className="badge badge-success">{doc.status}</span></td>
-                          <td style={{ textAlign: 'right' }}>
-                            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                              <button
-                                onClick={() => alert(`Opening preview of document: ${doc.title}`)}
-                                className="btn btn-ghost btn-sm"
-                              >
-                                View
-                              </button>
-                              <button
-                                onClick={() => deleteDocument(doc.id)}
-                                className="btn btn-ghost btn-icon btn-sm"
-                                title="Delete Document"
-                              >
-                                <Trash2 size={13} color="var(--danger)" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <Module3ReportsVault
+          viewMode={viewMode}
+          patientLabs={patientLabs}
+          onOpenUploadModal={() => setShowUploadModal(true)}
+          onDeleteDocument={deleteDocument}
+        />
       )}
 
       {/* ============================================================ */}
@@ -1813,96 +1703,17 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       {/* SECTION 5: CONSENT FORMS */}
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'consent') && (
-        <div
-          id="section-consent"
-          style={{
-            scrollMarginTop: 136,
-            marginBottom: viewMode === 'all' ? 36 : 0
+        <Module5ConsentSection
+          viewMode={viewMode}
+          consentRecorded={consentRecorded}
+          consentFormPatientData={consentFormPatientData}
+          onUpdateProcedure={(updated) => {
+            addNotification({
+              type: 'success',
+              message: `Consent procedure updated to "${updated.procedureName}" (${updated.bodyPart})`
+            });
           }}
-        >
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            padding: '10px 16px',
-            background: '#FFFFFF',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            borderLeft: '5px solid #059669',
-            marginBottom: 14,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{
-                background: '#059669',
-                color: '#FFFFFF',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '3px 10px',
-                borderRadius: 6
-              }}>
-                Module 5
-              </span>
-              <h2 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                Consent Forms
-              </h2>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                • Multilingual legal consent generator (English, Gujarati, Hindi) for clinical procedures
-              </span>
-            </div>
-            {consentRecorded ? (
-              <span className="badge badge-success">Signed Consent Recorded ✓</span>
-            ) : (
-              <span className="badge badge-warning">Signature Pending</span>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Master Procedural Consent Catalog Banner & Integrated Form */}
-            <div>
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 10,
-                padding: '10px 14px',
-                background: '#F0FDF4',
-                borderRadius: 8,
-                border: '1px solid #BBF7D0',
-                marginBottom: 10
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 13, fontWeight: 900, color: '#166534' }}>
-                    📑 Master Procedural Consent Catalog (12 Lessons &amp; Xerox Duplicates)
-                  </span>
-                  <span style={{ fontSize: 11.5, color: '#15803D' }}>
-                    • Synced from Clinical Masters (/admin/consent-forms)
-                  </span>
-                </div>
-                <Link
-                  href="/admin/consent-forms"
-                  style={{ fontSize: 11.5, fontWeight: 700, color: '#166534', textDecoration: 'none' }}
-                >
-                  Manage Master Templates ➔
-                </Link>
-              </div>
-
-              <ProcedureConsentForm
-                patient={consentFormPatientData}
-                onUpdateProcedure={(updated) => {
-                  addNotification({
-                    type: 'success',
-                    message: `Consent procedure updated to "${updated.procedureName}" (${updated.bodyPart})`
-                  });
-                }}
-                defaultCollapsed={false}
-              />
-            </div>
-          </div>
-        </div>
+        />
       )}
 
       {/* ============================================================ */}
