@@ -45,10 +45,20 @@ export function buildCorsOptions(): CorsOptions {
 /**
  * Lightweight in-memory fixed-window rate limiter for API protection.
  */
-export function createRateLimiter(options: { windowMs?: number; max?: number } = {}) {
+export function createRateLimiter(options: { windowMs?: number; max?: number; maxKeys?: number } = {}) {
   const windowMs = options.windowMs ?? 60_000;
   const max = options.max ?? 300;
+  const maxKeys = options.maxKeys ?? 5000;
   const buckets = new Map<string, { count: number; resetAt: number }>();
+
+  // Periodically prune expired IP buckets to prevent unbounded memory growth
+  const pruneInterval = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of buckets.entries()) {
+      if (now > v.resetAt) buckets.delete(k);
+    }
+  }, windowMs);
+  pruneInterval.unref?.();
 
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.path === '/api/health') return next();
@@ -57,6 +67,10 @@ export function createRateLimiter(options: { windowMs?: number; max?: number } =
     const entry = buckets.get(key);
 
     if (!entry || now > entry.resetAt) {
+      if (buckets.size >= maxKeys) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey) buckets.delete(oldestKey);
+      }
       buckets.set(key, { count: 1, resetAt: now + windowMs });
       return next();
     }

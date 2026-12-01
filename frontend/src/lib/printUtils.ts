@@ -57,10 +57,23 @@ export const printElementA4 = (elementId: string, docTitle: string = 'MedFlow_Cl
     : '';
 
   frameDoc.open();
+  const escapeHtml = (input: string) =>
+    String(input)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const safeTitle = escapeHtml(docTitle);
+  const sanitizedClone = sourceEl.cloneNode(true) as HTMLElement;
+  sanitizedClone.querySelectorAll('script, iframe, object, embed').forEach(node => node.remove());
+
+  frameDoc.open();
   frameDoc.write(`<!DOCTYPE html>
 <html>
 <head>
-  <title>${docTitle}</title>
+  <title>${safeTitle}</title>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   ${pageStyles}
@@ -106,7 +119,7 @@ export const printElementA4 = (elementId: string, docTitle: string = 'MedFlow_Cl
   </style>
 </head>
 <body>
-  ${sourceEl.innerHTML}
+  ${sanitizedClone.innerHTML}
 </body>
 </html>`);
   frameDoc.close();

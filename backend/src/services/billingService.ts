@@ -1,4 +1,4 @@
-import { query, isPostgresAvailable, getFallbackStore, saveFallbackStore } from '../config/database';
+import { query, isPostgresAvailable, getFallbackStore, saveFallbackStore, withTransaction } from '../config/database';
 import { QueueService } from './queueService';
 
 export interface BillingInvoice {
@@ -136,30 +136,35 @@ export class BillingService {
 
     if (isPostgresAvailable()) {
       try {
-        const invRes = await query('SELECT * FROM billing_invoices WHERE id = $1', [invoiceId]);
-        if (invRes.rows.length > 0) {
+        const txResult = await withTransaction(async (client) => {
+          const invRes = await client.query('SELECT * FROM billing_invoices WHERE id = $1 FOR UPDATE', [invoiceId]);
+          if (invRes.rows.length === 0) return null;
+
           const inv = invRes.rows[0];
           const newPaid = Number(inv.paid_amount) + amount;
           const newBal = Math.max(0, Number(inv.net_amount) - newPaid);
           const newStatus = newBal === 0 ? 'PAID' : 'PARTIAL';
 
-          await query(`
+          await client.query(`
             INSERT INTO billing_payments (id, invoice_id, receipt_number, patient_id, amount, payment_mode, transaction_reference, received_by, payment_date, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
           `, [`pay-${Date.now()}`, invoiceId, receiptNum, inv.patient_id, amount, mode, paymentData.transaction_reference || '', paymentData.received_by || 'Cashier', now, now]);
 
-          const updated = await query(`
+          const updated = await client.query(`
             UPDATE billing_invoices SET paid_amount = $1, balance_amount = $2, payment_status = $3, payment_mode = $4, updated_at = $5 WHERE id = $6 RETURNING *
           `, [newPaid, newBal, newStatus, mode, now, invoiceId]);
 
-          if (inv.case_id && newStatus === 'PAID') {
-            await QueueService.updateStatus(inv.case_id, 'COMPLETED');
-          }
+          return { invoice: updated.rows[0], caseId: inv.case_id, newStatus };
+        });
 
-          return { success: true, invoice: updated.rows[0], receiptNumber: receiptNum };
+        if (txResult) {
+          if (txResult.caseId && txResult.newStatus === 'PAID') {
+            await QueueService.updateStatus(txResult.caseId, 'COMPLETED');
+          }
+          return { success: true, invoice: txResult.invoice, receiptNumber: receiptNum };
         }
       } catch (e: any) {
-        console.warn('[BillingService] Postgres recordPayment failed:', e.message);
+        console.warn('[BillingService] Postgres recordPayment transaction failed:', e.message);
       }
     }
 

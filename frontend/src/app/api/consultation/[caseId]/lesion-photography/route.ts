@@ -79,6 +79,17 @@ function getDefaultDocument(caseId: string) {
   };
 }
 
+function getDocFilePath(caseId: string) {
+  const safeId = caseId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId) throw new Error('Invalid caseId');
+  const root = path.resolve(DATA_DIR);
+  const resolved = path.resolve(root, `doc-${safeId}.json`);
+  if (!resolved.startsWith(root + path.sep)) {
+    throw new Error('Path traversal attempt blocked');
+  }
+  return resolved;
+}
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ caseId: string }> }
@@ -90,7 +101,7 @@ export async function GET(
     let doc = photographyStore.get(caseId);
 
     // Also check local json file persistence if available
-    const docFilePath = path.join(DATA_DIR, `doc-${encodeURIComponent(caseId)}.json`);
+    const docFilePath = getDocFilePath(caseId);
     if (!doc && fs.existsSync(docFilePath)) {
       try {
         const fileContent = fs.readFileSync(docFilePath, 'utf8');
@@ -137,7 +148,7 @@ export async function PUT(
     photographyStore.set(caseId, body);
 
     // Persist to disk
-    const docFilePath = path.join(DATA_DIR, `doc-${encodeURIComponent(caseId)}.json`);
+    const docFilePath = getDocFilePath(caseId);
     fs.writeFileSync(docFilePath, JSON.stringify(body, null, 2), 'utf8');
 
     return NextResponse.json(

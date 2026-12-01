@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { AuthService, verifyJwt } from '../services/authService';
+import { AuditService } from '../services/auditService';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { requireFields } from '../middleware/validate';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -13,11 +14,26 @@ router.post(
     const { email, password } = req.body;
     const result = await AuthService.authenticate(email, password);
     if (!result) {
+      await AuditService.log({
+        action: 'AUTH_LOGIN_FAILED',
+        resource: 'auth',
+        details: { email: String(email).toLowerCase() },
+        ipAddress: req.ip,
+      }).catch(() => {});
       return res.status(401).json({
         success: false,
         error: 'Invalid email or password',
       });
     }
+    await AuditService.log({
+      userId: result.user.id,
+      userName: result.user.name,
+      action: 'AUTH_LOGIN_SUCCESS',
+      resource: 'auth',
+      resourceId: result.user.id,
+      details: { role: result.user.role },
+      ipAddress: req.ip,
+    }).catch(() => {});
     res.json({
       success: true,
       token: result.token,

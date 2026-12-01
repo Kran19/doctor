@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { ConsultationService } from '../services/consultationService';
+import { AuditService } from '../services/auditService';
 import { asyncHandler } from '../middleware/errorHandler';
-import { requireRoles } from '../middleware/auth';
+import { requireRoles, type AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
 
@@ -37,8 +38,17 @@ router.post(
 router.post(
   '/:caseId/complete',
   requireRoles('DOCTOR'),
-  asyncHandler(async (req: Request, res: Response) => {
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const result = await ConsultationService.completeEncounter(req.params.caseId, req.body);
+    await AuditService.log({
+      userId: req.user?.sub,
+      userName: req.user?.name || req.body?.doctor_name || 'Doctor',
+      action: 'COMPLETE_CONSULTATION',
+      resource: 'consultation',
+      resourceId: req.params.caseId,
+      details: { patientId: req.body?.patient_id },
+      ipAddress: req.ip,
+    }).catch(() => {});
     res.json({ success: true, message: 'Consultation finalized & completed', data: result });
   })
 );

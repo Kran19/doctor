@@ -21,9 +21,17 @@ app.use(securityHeaders);
 app.use(cors(buildCorsOptions()));
 app.use(createRateLimiter({ windowMs: 60_000, max: 300 }));
 
-// Body parsers with sufficient payload size for medical forms & base64 images
-app.use(express.json({ limit: '25mb' }));
-app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+// Scoped JSON payload limits: 2mb globally (DoS mitigation), 15mb only for procedure media routes
+app.use('/api/procedures', express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// Prevent caching of Protected Health Information (PHI) API responses
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
 
 // Static directory for uploaded procedure images & lab documents
 app.use('/uploads', express.static(path.resolve(__dirname, '../../public/uploads')));

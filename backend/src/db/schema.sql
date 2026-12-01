@@ -71,9 +71,10 @@ CREATE TABLE IF NOT EXISTS opd_queue (
     doctor_name VARCHAR(255),
     doctor_cabin VARCHAR(50),
     priority VARCHAR(20) DEFAULT 'NORMAL' CHECK (priority IN ('NORMAL', 'URGENT', 'EMERGENCY')),
-    status VARCHAR(30) DEFAULT 'WAITING' CHECK (status IN ('WAITING', 'CALLING', 'IN_SESSION', 'ON_HOLD', 'BILLING_PENDING', 'COMPLETED', 'CANCELLED', 'MISSED')),
+    status VARCHAR(30) DEFAULT 'WAITING' CHECK (status IN ('WAITING', 'CALLING', 'IN_SESSION', 'ON_HOLD', 'BILLING_PENDING', 'COMPLETED', 'CANCELLED', 'SKIPPED', 'NO_SHOW', 'MISSED')),
     visit_type VARCHAR(50) DEFAULT 'Consultation' CHECK (visit_type IN ('Consultation', 'Follow-Up', 'Procedure', 'Emergency', 'MR Visit')),
     vitals_recorded BOOLEAN DEFAULT FALSE,
+    complaints_recorded BOOLEAN DEFAULT FALSE,
     check_in_time TIMESTAMPTZ DEFAULT NOW(),
     called_time TIMESTAMPTZ,
     session_start_time TIMESTAMPTZ,
@@ -86,6 +87,7 @@ CREATE TABLE IF NOT EXISTS opd_queue (
 CREATE INDEX IF NOT EXISTS idx_queue_status ON opd_queue(status);
 CREATE INDEX IF NOT EXISTS idx_queue_doctor ON opd_queue(doctor_id);
 CREATE INDEX IF NOT EXISTS idx_queue_patient ON opd_queue(patient_id);
+CREATE INDEX IF NOT EXISTS idx_queue_case ON opd_queue(case_id);
 CREATE INDEX IF NOT EXISTS idx_queue_token ON opd_queue(token_number);
 
 -- --------------------------------------------------------------------
@@ -312,8 +314,8 @@ CREATE TABLE IF NOT EXISTS billing_payments (
     id VARCHAR(64) PRIMARY KEY,
     invoice_id VARCHAR(64) NOT NULL REFERENCES billing_invoices(id) ON DELETE CASCADE,
     receipt_number VARCHAR(50) UNIQUE NOT NULL,
-    patient_id VARCHAR(64),
-    amount NUMERIC(10, 2) NOT NULL,
+    patient_id VARCHAR(64) REFERENCES patients(id) ON DELETE SET NULL,
+    amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
     payment_mode VARCHAR(50) NOT NULL CHECK (payment_mode IN ('CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'INSURANCE')),
     transaction_reference VARCHAR(100),
     received_by VARCHAR(255),
@@ -382,6 +384,9 @@ CREATE TABLE IF NOT EXISTS pharmacy_dispensing (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_dispensing_case ON pharmacy_dispensing(case_id);
+CREATE INDEX IF NOT EXISTS idx_dispensing_patient ON pharmacy_dispensing(patient_id);
+
 -- --------------------------------------------------------------------
 -- 16. Outbound Follow-up Recalls & Directives
 -- --------------------------------------------------------------------
@@ -438,3 +443,20 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_resource ON audit_logs(resource, resource_id);
+
+-- --------------------------------------------------------------------
+-- 19. Treatment Protocols & Multi-Session Plans
+-- --------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS treatment_protocols (
+    id VARCHAR(64) PRIMARY KEY,
+    case_id VARCHAR(64) UNIQUE NOT NULL,
+    patient_id VARCHAR(64) REFERENCES patients(id) ON DELETE CASCADE,
+    protocol JSONB DEFAULT '{}'::jsonb,
+    sessions JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_protocols_case ON treatment_protocols(case_id);
+CREATE INDEX IF NOT EXISTS idx_protocols_patient ON treatment_protocols(patient_id);

@@ -5,9 +5,16 @@ export interface AuthenticatedRequest extends Request {
   user?: JwtPayload;
 }
 
+function isAuthEnforced(): boolean {
+  if (process.env.ENFORCE_AUTH === 'false') return false;
+  if (process.env.ENFORCE_AUTH === 'true') return true;
+  if (process.env.NODE_ENV === 'production') return true;
+  return Boolean(process.env.API_AUTH_SECRET);
+}
+
 /**
  * Parses Bearer JWT when present (attaching req.user) and enforces authentication
- * whenever ENFORCE_AUTH=true or API_AUTH_SECRET is configured.
+ * in production or whenever ENFORCE_AUTH=true / API_AUTH_SECRET is configured.
  */
 export function apiAuthMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (req.path === '/health' || req.path.startsWith('/auth/') || req.method === 'OPTIONS') {
@@ -18,7 +25,7 @@ export function apiAuthMiddleware(req: AuthenticatedRequest, res: Response, next
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const apiKey = (req.headers['x-api-key'] as string | undefined)?.trim() || '';
   const staticSecret = process.env.API_AUTH_SECRET;
-  const enforceAuth = process.env.ENFORCE_AUTH === 'true' || Boolean(staticSecret);
+  const enforceAuth = isAuthEnforced();
 
   if (bearerToken) {
     const decoded = verifyJwt(bearerToken);
@@ -55,9 +62,8 @@ export function apiAuthMiddleware(req: AuthenticatedRequest, res: Response, next
  */
 export function requireRoles(...allowedRoles: ClinicRole[]) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    const enforceAuth = process.env.ENFORCE_AUTH === 'true';
     if (!req.user) {
-      if (enforceAuth) {
+      if (isAuthEnforced()) {
         return res.status(401).json({ success: false, error: 'Authentication required.' });
       }
       return next();

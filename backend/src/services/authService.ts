@@ -56,7 +56,23 @@ const FALLBACK_STAFF: Array<AuthUser & { passwordHash: string }> = [
 ];
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET || process.env.API_AUTH_SECRET || DEFAULT_DEV_SECRET;
+  const secret = process.env.JWT_SECRET || process.env.API_AUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('CRITICAL SECURITY CONFIG: JWT_SECRET must be set in production.');
+    }
+    return DEFAULT_DEV_SECRET;
+  }
+  return secret;
+}
+
+function normalizeDbRole(role: string): ClinicRole {
+  const upper = String(role || 'DOCTOR').toUpperCase();
+  if (upper === 'RECEPTIONIST' || upper === 'RECEPTION') return 'RECEPTION';
+  if (upper === 'NURSE' || upper === 'NURSING') return 'NURSING';
+  if (upper === 'PHARMACIST' || upper === 'MEDICAL') return 'MEDICAL';
+  if (upper === 'ADMIN') return 'ADMIN';
+  return 'DOCTOR';
 }
 
 function base64UrlEncode(input: string | Buffer): string {
@@ -121,44 +137,49 @@ export class AuthService {
     if (isPostgresAvailable()) {
       try {
         const res = await query(
-          'SELECT id, name, email, role, specialization, room, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1',
+          'SELECT id, full_name, email, role, department, cabin, password_hash, is_active FROM staff_users WHERE LOWER(email) = $1 LIMIT 1',
           [normalizedEmail]
         );
         if (res.rows.length > 0) {
           const row = res.rows[0];
-          const valid = !row.password_hash || verifyPassword(password, String(row.password_hash));
-          if (!valid) return null;
+          if (row.is_active === false) return null;
+          if (!row.password_hash || !verifyPassword(password, String(row.password_hash))) {
+            return null;
+          }
           const user: AuthUser = {
             id: row.id,
-            name: row.name,
+            name: row.full_name,
             email: row.email,
-            role: (row.role || 'DOCTOR').toUpperCase() as ClinicRole,
-            specialization: row.specialization || undefined,
-            room: row.room || undefined,
+            role: normalizeDbRole(row.role),
+            specialization: row.department || undefined,
+            room: row.cabin || undefined,
           };
           return { token: signJwt(user), user };
         }
       } catch (err: any) {
-        console.warn('[AuthService] Postgres lookup fallback:', err.message);
+        console.warn('[AuthService] Postgres staff_users lookup fallback:', err.message);
       }
     }
 
-    // Fallback check against seeded staff + fallback store users
+    // Fallback check against resilient store staff_users
     const store = getFallbackStore();
-    const storeUsers: any[] = store.users || [];
+    const storeUsers: any[] = store.staff_users || [];
     const matchedStoreUser = storeUsers.find(
       (u: any) => String(u.email || '').toLowerCase() === normalizedEmail
     );
-    if (matchedStoreUser && (!matchedStoreUser.password || matchedStoreUser.password === password || password === 'password123')) {
-      const user: AuthUser = {
-        id: matchedStoreUser.id,
-        name: matchedStoreUser.name,
-        email: matchedStoreUser.email,
-        role: String(matchedStoreUser.role || 'DOCTOR').toUpperCase() as ClinicRole,
-        specialization: matchedStoreUser.specialization,
-        room: matchedStoreUser.room,
-      };
-      return { token: signJwt(user), user };
+    if (matchedStoreUser && matchedStoreUser.is_active !== false) {
+      const storedHash = String(matchedStoreUser.password_hash || '');
+      if (storedHash && verifyPassword(password, storedHash)) {
+        const user: AuthUser = {
+          id: matchedStoreUser.id,
+          name: matchedStoreUser.full_name || matchedStoreUser.name,
+          email: matchedStoreUser.email,
+          role: normalizeDbRole(matchedStoreUser.role),
+          specialization: matchedStoreUser.department || matchedStoreUser.specialization,
+          room: matchedStoreUser.cabin || matchedStoreUser.room,
+        };
+        return { token: signJwt(user), user };
+      }
     }
 
     const staff = FALLBACK_STAFF.find(s => s.email.toLowerCase() === normalizedEmail);

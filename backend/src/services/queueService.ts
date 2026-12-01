@@ -143,19 +143,42 @@ export class QueueService {
     return newItem;
   }
 
+  private static readonly ALLOWED_UPDATE_COLUMNS = new Set([
+    'status',
+    'priority',
+    'doctor_id',
+    'doctor_name',
+    'doctor_cabin',
+    'vitals_recorded',
+    'complaints_recorded',
+    'triage_notes',
+    'called_time',
+    'session_start_time',
+    'session_end_time',
+    'updated_at',
+  ]);
+
   static async updateStatus(id: string, status: QueueItem['status'], extra?: Partial<QueueItem>): Promise<QueueItem | null> {
     const now = new Date().toISOString();
-    const updates: any = { status, updated_at: now, ...extra };
+    const rawUpdates: Record<string, unknown> = { status, updated_at: now, ...(extra || {}) };
 
-    if (status === 'CALLING') updates.called_time = now;
-    if (status === 'IN_SESSION') updates.session_start_time = now;
-    if (status === 'COMPLETED' || status === 'BILLING_PENDING') updates.session_end_time = now;
+    if (status === 'CALLING') rawUpdates.called_time = now;
+    if (status === 'IN_SESSION') rawUpdates.session_start_time = now;
+    if (status === 'COMPLETED' || status === 'BILLING_PENDING') rawUpdates.session_end_time = now;
+
+    // Strictly allowlist column names to eliminate any SQL injection vector via req.body keys
+    const safeUpdates: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rawUpdates)) {
+      if (this.ALLOWED_UPDATE_COLUMNS.has(key) && value !== undefined) {
+        safeUpdates[key] = value;
+      }
+    }
 
     if (isPostgresAvailable()) {
       try {
-        const fields = Object.keys(updates);
-        const setSql = fields.map((f, i) => `${f} = $${i + 1}`).join(', ');
-        const values = Object.values(updates);
+        const fields = Object.keys(safeUpdates);
+        const setSql = fields.map((f, i) => `"${f}" = $${i + 1}`).join(', ');
+        const values = Object.values(safeUpdates);
         values.push(id);
         const res = await query(`UPDATE opd_queue SET ${setSql} WHERE id = $${values.length} RETURNING *;`, values);
         return res.rows[0] || null;
@@ -167,7 +190,7 @@ export class QueueService {
     const store = getFallbackStore();
     const idx = (store.opd_queue || []).findIndex((q: any) => q.id === id || q.case_id === id);
     if (idx === -1) return null;
-    store.opd_queue[idx] = { ...store.opd_queue[idx], ...updates };
+    store.opd_queue[idx] = { ...store.opd_queue[idx], ...safeUpdates };
     saveFallbackStore(store);
     return store.opd_queue[idx];
   }

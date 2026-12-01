@@ -127,7 +127,14 @@ function sanitizeProceduresImages(procs: ClinicalProcedure[]): { procedures: Cli
 }
 
 function getFilePath(caseId: string) {
-  return path.join(DATA_DIR, `procedures-${encodeURIComponent(caseId)}.json`);
+  const safeId = caseId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId) throw new Error('Invalid caseId');
+  const root = path.resolve(DATA_DIR);
+  const resolved = path.resolve(root, `procedures-${safeId}.json`);
+  if (!resolved.startsWith(root + path.sep)) {
+    throw new Error('Path traversal attempt blocked');
+  }
+  return resolved;
 }
 
 function getInitialProcedures(): ClinicalProcedure[] {

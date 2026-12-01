@@ -1,4 +1,4 @@
-import { query, isPostgresAvailable, getFallbackStore, saveFallbackStore } from '../config/database';
+import { query, isPostgresAvailable, getFallbackStore, saveFallbackStore, withTransaction } from '../config/database';
 
 export interface InventoryItem {
   id: string;
@@ -66,18 +66,6 @@ export class PharmacyService {
     const now = new Date().toISOString();
     const id = `disp-${Date.now()}`;
 
-    // Decrement stock for dispensed items
-    if (Array.isArray(items)) {
-      for (const item of items) {
-        const qty = Number(item.quantity) || 1;
-        if (isPostgresAvailable() && item.inventoryId) {
-          try {
-            await query('UPDATE pharmacy_inventory SET total_stock = GREATEST(0, total_stock - $1) WHERE id = $2', [qty, item.inventoryId]);
-          } catch (e) {}
-        }
-      }
-    }
-
     const record = {
       id,
       case_id: caseId,
@@ -92,12 +80,27 @@ export class PharmacyService {
 
     if (isPostgresAvailable()) {
       try {
-        await query(`
-          INSERT INTO pharmacy_dispensing (id, case_id, patient_id, doctor_id, dispensed_items, total_amount, dispensed_by, dispensed_at, status)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        `, [record.id, record.case_id, record.patient_id, record.doctor_id, JSON.stringify(record.dispensed_items), record.total_amount, record.dispensed_by, record.dispensed_at, record.status]);
+        await withTransaction(async (client) => {
+          if (Array.isArray(items)) {
+            for (const item of items) {
+              const qty = Number(item.quantity) || 1;
+              if (item.inventoryId) {
+                await client.query(
+                  'UPDATE pharmacy_inventory SET total_stock = GREATEST(0, total_stock - $1), updated_at = NOW() WHERE id = $2',
+                  [qty, item.inventoryId]
+                );
+              }
+            }
+          }
+          await client.query(`
+            INSERT INTO pharmacy_dispensing (id, case_id, patient_id, doctor_id, dispensed_items, total_amount, dispensed_by, dispensed_at, status)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          `, [record.id, record.case_id, record.patient_id, record.doctor_id, JSON.stringify(record.dispensed_items), record.total_amount, record.dispensed_by, record.dispensed_at, record.status]);
+        });
         return record;
-      } catch (e: any) {}
+      } catch (e: any) {
+        console.warn('[PharmacyService] Postgres dispense transaction fallback:', e.message);
+      }
     }
 
     const store = getFallbackStore();

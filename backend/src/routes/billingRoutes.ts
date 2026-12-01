@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { BillingService } from '../services/billingService';
+import { AuditService } from '../services/auditService';
 import { requireFields } from '../middleware/validate';
 import { asyncHandler } from '../middleware/errorHandler';
+import { requireRoles, type AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
 
@@ -22,9 +24,23 @@ router.post('/', requireFields(['patient_id']), asyncHandler(async (req: Request
   res.status(201).json({ success: true, message: 'Invoice generated successfully', data: invoice });
 }));
 
-router.post('/:invoiceId/payment', requireFields(['amount']), asyncHandler(async (req: Request, res: Response) => {
-  const result = await BillingService.recordPayment(req.params.invoiceId, req.body);
-  res.json({ success: true, message: 'Payment recorded successfully', ...result });
-}));
+router.post(
+  '/:invoiceId/payment',
+  requireRoles('RECEPTION', 'DOCTOR'),
+  requireFields(['amount']),
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const result = await BillingService.recordPayment(req.params.invoiceId, req.body);
+    await AuditService.log({
+      userId: req.user?.sub,
+      userName: req.user?.name || req.body?.received_by || 'Cashier',
+      action: 'SETTLE_PAYMENT',
+      resource: 'billing_invoice',
+      resourceId: req.params.invoiceId,
+      details: { amount: req.body?.amount, mode: req.body?.payment_mode || 'CASH' },
+      ipAddress: req.ip,
+    }).catch(() => {});
+    res.json({ success: true, message: 'Payment recorded successfully', ...result });
+  })
+);
 
 export default router;
