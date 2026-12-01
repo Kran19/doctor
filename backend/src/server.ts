@@ -6,18 +6,20 @@ import apiRouter from './routes';
 import { checkDatabaseConnection } from './config/database';
 import { runMigrations } from './db/migrate';
 import { runSeed } from './db/seed';
+import { securityHeaders, buildCorsOptions, createRateLimiter } from './middleware/security';
+import { apiAuthMiddleware } from './middleware/auth';
+import { notFoundHandler, globalErrorHandler } from './middleware/errorHandler';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5001;
 
-// CORS configuration for decoupled frontend & mobile/tablet access
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-}));
+// Baseline security headers, allowlisted CORS, and rate limiting
+app.disable('x-powered-by');
+app.use(securityHeaders);
+app.use(cors(buildCorsOptions()));
+app.use(createRateLimiter({ windowMs: 60_000, max: 300 }));
 
 // Body parsers with sufficient payload size for medical forms & base64 images
 app.use(express.json({ limit: '25mb' }));
@@ -58,17 +60,12 @@ app.get('/', (_req, res) => {
   });
 });
 
-// Mount all API routes under /api
-app.use('/api', apiRouter);
+// Mount all API routes under /api with configurable API auth protection
+app.use('/api', apiAuthMiddleware, apiRouter);
 
-// Global Error Handler
-app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('[ServerError]', err);
-  res.status(err.status || 500).json({
-    success: false,
-    error: err.message || 'Internal Clinical Server Error',
-  });
-});
+// 404 & Global Error Handlers
+app.use(notFoundHandler);
+app.use(globalErrorHandler);
 
 // Initialize and start server
 async function startServer() {

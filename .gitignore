@@ -41,3 +41,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# runtime data, logs & test reports
+data/medflow_db/fallback_state.json
+debug.log
+playwright-report/
+test-results/
+scratch/
