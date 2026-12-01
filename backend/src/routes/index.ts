@@ -9,6 +9,7 @@ import appointmentRoutes from './appointmentRoutes';
 import pharmacyRoutes from './pharmacyRoutes';
 import procedureRoutes from './procedureRoutes';
 import followupRoutes from './followupRoutes';
+import authRoutes from './authRoutes';
 
 const router = Router();
 
@@ -29,6 +30,7 @@ router.get('/health', async (_req: Request, res: Response) => {
 });
 
 // Mount modular clinical routes
+router.use('/auth', authRoutes);
 router.use('/patients', patientRoutes);
 router.use('/queue', queueRoutes);
 router.use('/vitals', vitalsRoutes);

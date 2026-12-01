@@ -7,13 +7,34 @@ const API_BASE_URL = typeof window !== 'undefined' && (window as any).__MEDFLOW_
   ? (window as any).__MEDFLOW_API_URL__
   : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api');
 
+const AUTH_TOKEN_KEY = 'medflow_jwt_token';
+
+export function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {}
+}
+
 async function apiRequest<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
+  const token = getAuthToken();
   try {
     const res = await fetch(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers || {}),
       },
     });
@@ -29,6 +50,23 @@ async function apiRequest<T = any>(endpoint: string, options: RequestInit = {}):
     throw err;
   }
 }
+
+// 0. Authentication & Session
+export const authApi = {
+  login: async (email: string, password: string) => {
+    const res = await apiRequest<{ success: boolean; token: string; user: any }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    if (res?.token) setAuthToken(res.token);
+    return res;
+  },
+  me: () => apiRequest('/auth/me'),
+  logout: async () => {
+    setAuthToken(null);
+    return apiRequest('/auth/logout', { method: 'POST' }).catch(() => ({ success: true }));
+  },
+};
 
 // 1. Health & Database Connectivity
 export const healthApi = {

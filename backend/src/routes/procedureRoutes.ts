@@ -1,24 +1,22 @@
 import { Router, Request, Response } from 'express';
 import { ProcedureService } from '../services/procedureService';
+import { asyncHandler } from '../middleware/errorHandler';
+import { requireRoles } from '../middleware/auth';
 
 const router = Router();
 
-router.get('/case/:caseId', async (req: Request, res: Response) => {
-  try {
-    const procedures = await ProcedureService.getByCaseId(req.params.caseId);
-    res.json({ success: true, count: procedures.length, data: procedures });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
+router.get('/case/:caseId', asyncHandler(async (req: Request, res: Response) => {
+  const procedures = await ProcedureService.getByCaseId(req.params.caseId);
+  res.json({ success: true, count: procedures.length, data: procedures });
+}));
 
-router.post('/case/:caseId', async (req: Request, res: Response) => {
-  try {
+router.post(
+  '/case/:caseId',
+  requireRoles('DOCTOR', 'NURSING'),
+  asyncHandler(async (req: Request, res: Response) => {
     const procedure = await ProcedureService.saveProcedure(req.params.caseId, req.body);
     res.json({ success: true, message: 'Clinical procedure record saved', data: procedure });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
+  })
+);
 
 export default router;

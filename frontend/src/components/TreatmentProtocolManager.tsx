@@ -272,6 +272,7 @@ export default function TreatmentProtocolManager({
         });
       }
 
+      if (!targetProc) return;
       const nextNum = Math.max(
         (targetProc.sessions?.length || 0),
         (sessionData.procedures?.length || 0)

@@ -1,0 +1,43 @@
+name: MedFlow CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build backend TypeScript
+        run: npm run build:backend
+
+      - name: Type-check frontend TypeScript
+        run: npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json
+
+      - name: Run backend end-to-end clinical workflow test
+        run: |
+          npm run start:backend &
+          SERVER_PID=$!
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:5001/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npm run test:flow
+          kill $SERVER_PID || true
