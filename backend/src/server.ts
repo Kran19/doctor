@@ -1,0 +1,103 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import path from 'path';
+import apiRouter from './routes';
+import { checkDatabaseConnection } from './config/database';
+import { runMigrations } from './db/migrate';
+import { runSeed } from './db/seed';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5001;
+
+// CORS configuration for decoupled frontend & mobile/tablet access
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+}));
+
+// Body parsers with sufficient payload size for medical forms & base64 images
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+
+// Static directory for uploaded procedure images & lab documents
+app.use('/uploads', express.static(path.resolve(__dirname, '../../public/uploads')));
+
+// Request logging middleware
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    if (req.path !== '/api/health') {
+      console.log(`[HTTP] ${req.method} ${req.path} -> ${res.statusCode} (${duration}ms)`);
+    }
+  });
+  next();
+});
+
+// Root welcome & API health
+app.get('/', (_req, res) => {
+  res.json({
+    name: 'MedFlow Clinical OS — Backend API Service',
+    version: '1.0.0',
+    documentation: '/api/health',
+    endpoints: [
+      '/api/patients',
+      '/api/queue',
+      '/api/vitals',
+      '/api/consultations',
+      '/api/billing',
+      '/api/appointments',
+      '/api/pharmacy/inventory',
+      '/api/procedures',
+      '/api/followup'
+    ]
+  });
+});
+
+// Mount all API routes under /api
+app.use('/api', apiRouter);
+
+// Global Error Handler
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('[ServerError]', err);
+  res.status(err.status || 500).json({
+    success: false,
+    error: err.message || 'Internal Clinical Server Error',
+  });
+});
+
+// Initialize and start server
+async function startServer() {
+  console.log('----------------------------------------------------');
+  console.log('  MedFlow Clinical OS — Backend Starting up...');
+  console.log('----------------------------------------------------');
+
+  try {
+    const isDbConnected = await checkDatabaseConnection();
+    if (isDbConnected) {
+      console.log('[PostgreSQL] ✅ Successfully connected to PostgreSQL database!');
+      await runMigrations().catch(e => console.warn('[PostgreSQL] Migration notice:', e.message));
+      await runSeed().catch(e => console.warn('[PostgreSQL] Seed notice:', e.message));
+    } else {
+      console.warn('[PostgreSQL] ⚠️  PostgreSQL is not currently running on port 5432.');
+      console.warn('[PostgreSQL] 💡 Running in resilient local cache mode. Start Docker or Postgres service to activate live PostgreSQL storage.');
+      await runSeed().catch(() => {});
+    }
+  } catch (err: any) {
+    console.warn('[PostgreSQL] Startup probe notice:', err.message);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`[Backend] 🚀 MedFlow REST API running on http://localhost:${PORT}`);
+    console.log(`[Backend] 📋 Health status: http://localhost:${PORT}/api/health`);
+    console.log('----------------------------------------------------');
+  });
+}
+
+startServer();
+
+export default app;

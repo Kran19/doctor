@@ -1,0 +1,74 @@
+services:
+  # ====================================================================
+  # 1. PostgreSQL 16 Relational Database Service
+  # ====================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: medflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: medflow_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./backend/src/db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d medflow_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - medflow-network
+
+  # ====================================================================
+  # 2. Standalone Backend API Microservice (Node.js + Express + TS)
+  # ====================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: medflow-backend
+    restart: unless-stopped
+    ports:
+      - "5001:5001"
+    environment:
+      PORT: 5001
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/medflow_db
+      FRONTEND_URL: http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - medflow-network
+
+  # ====================================================================
+  # 3. Next.js Clinical Frontend Portal
+  # ====================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: medflow-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: http://localhost:5001/api
+    depends_on:
+      - backend
+    networks:
+      - medflow-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  medflow-network:
+    driver: bridge

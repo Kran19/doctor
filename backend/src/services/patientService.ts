@@ -1,0 +1,195 @@
+import { query, isPostgresAvailable, getFallbackStore, saveFallbackStore } from '../config/database';
+
+export interface Patient {
+  id: string;
+  mrd_number: string;
+  first_name: string;
+  last_name?: string;
+  name: string;
+  age: number;
+  gender: 'M' | 'F' | 'Other';
+  phone: string;
+  email?: string;
+  blood_group?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  emergency_contact_name?: string;
+  emergency_contact_phone?: string;
+  emergency_contact_relation?: string;
+  allergies?: string[];
+  chronic_conditions?: string[];
+  medical_history?: string;
+  special_notes?: string[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export class PatientService {
+  static async getAll(search?: string): Promise<Patient[]> {
+    if (isPostgresAvailable()) {
+      try {
+        let sql = 'SELECT * FROM patients';
+        const params: any[] = [];
+        if (search && search.trim()) {
+          sql += ' WHERE name ILIKE $1 OR mrd_number ILIKE $1 OR phone ILIKE $1';
+          params.push(`%${search.trim()}%`);
+        }
+        sql += ' ORDER BY created_at DESC';
+        const result = await query(sql, params);
+        return result.rows;
+      } catch (e) {
+        console.warn('[PatientService] Postgres query failed, falling back to local store');
+      }
+    }
+
+    const store = getFallbackStore();
+    let patients = store.patients || [];
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      patients = patients.filter((p: any) =>
+        (p.name && p.name.toLowerCase().includes(q)) ||
+        (p.mrd_number && p.mrd_number.toLowerCase().includes(q)) ||
+        (p.phone && p.phone.toLowerCase().includes(q))
+      );
+    }
+    return patients;
+  }
+
+  static async getById(id: string): Promise<Patient | null> {
+    if (isPostgresAvailable()) {
+      try {
+        const res = await query('SELECT * FROM patients WHERE id = $1', [id]);
+        if (res.rows.length > 0) return res.rows[0];
+      } catch (e) {}
+    }
+
+    const store = getFallbackStore();
+    return (store.patients || []).find((p: any) => p.id === id || p.mrd_number === id) || null;
+  }
+
+  static async getNextMrd(): Promise<string> {
+    const year = new Date().getFullYear();
+    let count = 1;
+    if (isPostgresAvailable()) {
+      try {
+        const res = await query("SELECT COUNT(*) FROM patients WHERE mrd_number LIKE $1", [`MRD-${year}-%`]);
+        count = parseInt(res.rows[0].count, 10) + 1;
+      } catch (e) {}
+    } else {
+      const store = getFallbackStore();
+      const list = store.patients || [];
+      count = list.length + 1;
+    }
+    return `MRD-${year}-${String(count).padStart(4, '0')}`;
+  }
+
+  static async create(data: Partial<Patient>): Promise<Patient> {
+    const id = data.id || `pat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const mrd = data.mrd_number || await this.getNextMrd();
+    const name = data.name || `${data.first_name || ''} ${data.last_name || ''}`.trim() || 'Patient';
+    const now = new Date().toISOString();
+
+    const newPatient: Patient = {
+      id,
+      mrd_number: mrd,
+      first_name: data.first_name || name.split(' ')[0] || 'Unknown',
+      last_name: data.last_name || name.split(' ').slice(1).join(' ') || '',
+      name,
+      age: Number(data.age) || 30,
+      gender: data.gender || 'M',
+      phone: data.phone || '',
+      email: data.email || '',
+      blood_group: data.blood_group || '',
+      address: data.address || '',
+      city: data.city || 'Mumbai',
+      state: data.state || 'Maharashtra',
+      pincode: data.pincode || '',
+      emergency_contact_name: data.emergency_contact_name || '',
+      emergency_contact_phone: data.emergency_contact_phone || '',
+      emergency_contact_relation: data.emergency_contact_relation || '',
+      allergies: Array.isArray(data.allergies) ? data.allergies : [],
+      chronic_conditions: Array.isArray(data.chronic_conditions) ? data.chronic_conditions : [],
+      medical_history: data.medical_history || '',
+      special_notes: Array.isArray(data.special_notes) ? data.special_notes : [],
+      created_at: now,
+      updated_at: now,
+    };
+
+    if (isPostgresAvailable()) {
+      try {
+        const sql = `
+          INSERT INTO patients (
+            id, mrd_number, first_name, last_name, name, age, gender, phone, email,
+            blood_group, address, city, state, pincode, emergency_contact_name,
+            emergency_contact_phone, emergency_contact_relation, allergies,
+            chronic_conditions, medical_history, special_notes, created_at, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+            $16, $17, $18, $19, $20, $21, $22, $23
+          ) RETURNING *;
+        `;
+        const values = [
+          newPatient.id, newPatient.mrd_number, newPatient.first_name, newPatient.last_name,
+          newPatient.name, newPatient.age, newPatient.gender, newPatient.phone, newPatient.email,
+          newPatient.blood_group, newPatient.address, newPatient.city, newPatient.state,
+          newPatient.pincode, newPatient.emergency_contact_name, newPatient.emergency_contact_phone,
+          newPatient.emergency_contact_relation, JSON.stringify(newPatient.allergies),
+          JSON.stringify(newPatient.chronic_conditions), newPatient.medical_history,
+          JSON.stringify(newPatient.special_notes), newPatient.created_at, newPatient.updated_at
+        ];
+        const res = await query(sql, values);
+        return res.rows[0];
+      } catch (e: any) {
+        console.warn('[PatientService] Postgres insert failed, writing to fallback store:', e.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    store.patients = [newPatient, ...(store.patients || [])];
+    saveFallbackStore(store);
+    return newPatient;
+  }
+
+  static async update(id: string, updates: Partial<Patient>): Promise<Patient | null> {
+    const now = new Date().toISOString();
+    if (isPostgresAvailable()) {
+      try {
+        const existing = await this.getById(id);
+        if (!existing) return null;
+        const merged = { ...existing, ...updates, updated_at: now };
+        const sql = `
+          UPDATE patients SET
+            first_name = $1, last_name = $2, name = $3, age = $4, gender = $5,
+            phone = $6, email = $7, blood_group = $8, address = $9, city = $10,
+            state = $11, pincode = $12, emergency_contact_name = $13,
+            emergency_contact_phone = $14, emergency_contact_relation = $15,
+            allergies = $16, chronic_conditions = $17, medical_history = $18,
+            special_notes = $19, updated_at = $20
+          WHERE id = $21 RETURNING *;
+        `;
+        const values = [
+          merged.first_name, merged.last_name, merged.name, merged.age, merged.gender,
+          merged.phone, merged.email, merged.blood_group, merged.address, merged.city,
+          merged.state, merged.pincode, merged.emergency_contact_name,
+          merged.emergency_contact_phone, merged.emergency_contact_relation,
+          JSON.stringify(merged.allergies || []), JSON.stringify(merged.chronic_conditions || []),
+          merged.medical_history || '', JSON.stringify(merged.special_notes || []),
+          now, id
+        ];
+        const res = await query(sql, values);
+        return res.rows[0];
+      } catch (e: any) {
+        console.warn('[PatientService] Postgres update failed, updating fallback store:', e.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    const idx = (store.patients || []).findIndex((p: any) => p.id === id);
+    if (idx === -1) return null;
+    store.patients[idx] = { ...store.patients[idx], ...updates, updated_at: now };
+    saveFallbackStore(store);
+    return store.patients[idx];
+  }
+}

@@ -1,32 +1,91 @@
-# MedFlow Clinical OS
+# MedFlow Clinical OS — Enterprise OPD & Multi-Doctor Hospital System
 
-Comprehensive enterprise outpatient clinic operating system supporting Doctors, Front Desk / Reception, Nursing & Triage, Pharmacy / Dispensary, and Medical Director administration.
-
-## 📚 Complete System Documentation
-For in-depth architectural guides, full end-to-end clinical workflow diagrams (No Flow Break architecture), state store breakdowns, and layout responsiveness guides, see:
-👉 **[DOCUMENTATION.md](file:///D:/projects/doctor/DOCUMENTATION.md)**
+A multi-department clinical operating system supporting **5 distinct clinical portals** (Reception, Nursing & Triage, Doctor Encounter, Pharmacy & Dispensary, Hospital Administration) with live OPD queue management, 7-tab consultation workspace, and digital procedure consents.
 
 ---
 
-## Getting Started
+## 1. Directory Structure
 
-First, run the development server:
+```
+d:\projects\doctor\
+├── frontend/                     # Standalone Next.js 16 + React 19 Frontend (Port 3000)
+│   ├── src/
+│   │   ├── app/                  # Portals: /doctor, /reception, /nursing, /medical, /admin
+│   │   ├── components/           # Clinical layouts, forms, DatabaseStatusBadge
+│   │   ├── services/             # Typed REST API Client (apiClient.ts)
+│   │   ├── store/                # Reactive Zustand stores synced with backend
+│   │   └── types/                # TypeScript interface declarations
+│   ├── public/                   # Static clinical sample images and icons
+│   ├── e2e/                      # Playwright end-to-end test suite
+│   ├── Dockerfile                # Frontend production container definition
+│   ├── package.json              # Frontend dependencies
+│   ├── tsconfig.json             # Frontend TypeScript configuration
+│   └── .env.local                # Frontend environment settings (NEXT_PUBLIC_API_URL)
+│
+├── backend/                      # Standalone Node.js + Express + TypeScript Backend (Port 5001)
+│   ├── src/
+│   │   ├── config/database.ts    # PostgreSQL pg.Pool connection & resilient fallback
+│   │   ├── controllers/          # Request handlers for clinical domains
+│   │   ├── db/
+│   │   │   ├── schema.sql        # 18 Relational PostgreSQL tables, indices, triggers
+│   │   │   ├── seed.sql          # Realistic clinical seed data
+│   │   │   ├── migrate.ts        # Database schema migration runner
+│   │   │   └── seed.ts           # Clinical database seeder
+│   │   ├── routes/               # Express router mounting /api endpoints
+│   │   ├── services/             # Business logic for all 18 clinical modules
+│   │   └── server.ts             # Express server entrypoint
+│   ├── Dockerfile                # Backend production container definition
+│   ├── package.json              # Backend dependencies (express, pg, cors, dotenv)
+│   ├── tsconfig.json             # Backend TypeScript configuration
+│   └── .env                      # Database credentials and port configuration
+│
+├── data/                         # Local database artifacts and initial state
+├── docker-compose.yml            # Multi-container orchestration (PostgreSQL + Backend + Frontend)
+├── DATABASE.md                   # Complete Database Design & ER Architecture Guide
+├── CLINICAL_WORKFLOW_FLOW.md     # Complete Patient Flow & Operational Guide
+├── DOCUMENTATION.md              # In-depth clinical system workflow guide
+└── package.json                  # Root monorepo workspace orchestrator
+```
 
+---
+
+## 2. Quick Start
+
+### Run Development (Frontend + Backend Concurrently)
 ```bash
 npm run dev
 ```
+- **Frontend Portal**: [http://localhost:3000](http://localhost:3000)
+- **Backend REST API**: [http://localhost:5001/api](http://localhost:5001/api)
+- **API Health Check**: [http://localhost:5001/api/health](http://localhost:5001/api/health)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-### Available Portals
-- **Doctor Consultation OS:** [http://localhost:3000/doctor/dashboard](http://localhost:3000/doctor/dashboard)
-- **Reception / Front Desk:** [http://localhost:3000/reception/dashboard](http://localhost:3000/reception/dashboard)
-- **Nursing & Triage:** [http://localhost:3000/nursing/dashboard](http://localhost:3000/nursing/dashboard)
-- **Pharmacy & Dispensary:** [http://localhost:3000/medical/dashboard](http://localhost:3000/medical/dashboard)
-- **Admin / Medical Director:** [http://localhost:3000/admin/dashboard](http://localhost:3000/admin/dashboard)
-- **Waiting Area TV Signage:** [http://localhost:3000/waiting-screen](http://localhost:3000/waiting-screen)
-
-### Build & Verification
+### Run Backend Only
 ```bash
-npm run build
+npm run dev:backend
+```
+
+### Run Frontend Only
+```bash
+npm run dev:frontend
+```
+
+### Database Setup (PostgreSQL)
+```bash
+# Execute migrations & seed PostgreSQL
+npm run db:setup
+```
+
+### Run End-to-End Automated Clinical Workflow Test
+```bash
+# Validates the complete 8-stage patient journey across all panels & database
+npm run test:flow
+```
+
+### Docker Compose
+```bash
+# Start PostgreSQL 16, Express Backend, and Next.js Frontend
+docker compose up -d
+
+# Stop containers
+docker compose down
 ```
