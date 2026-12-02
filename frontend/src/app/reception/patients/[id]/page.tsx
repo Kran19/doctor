@@ -382,6 +382,8 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   });
 
   const [vitalsSaved, setVitalsSaved] = useState(false);
+  const [isSavingClinical, setIsSavingClinical] = useState(false);
+  const [lastClinicalSavedAt, setLastClinicalSavedAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeSessionEntry?.vitalsRecorded && activeSessionEntry?.complaintsRecorded) {
@@ -523,174 +525,193 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   };
 
   // "Save Clinical Data" Handler — syncs to Queue, Doctor Consultation Store, and Backend PostgreSQL/API
-  const handleSaveClinicalData = () => {
-    if (!patient) return;
+  const handleSaveClinicalData = async () => {
+    if (!patient || isSavingClinical) return;
+    setIsSavingClinical(true);
 
-    const targetQueueEntry = activeSessionEntry || [...queue].reverse().find(q => q.patientId === patient.id);
-    const targetCaseId = targetQueueEntry?.caseNumber || activeCaseNumber;
-    const todayIso = new Date().toISOString().split('T')[0];
+    try {
+      const targetQueueEntry = activeSessionEntry || [...queue].reverse().find(q => q.patientId === patient.id);
+      const targetCaseId = targetQueueEntry?.caseNumber || activeCaseNumber;
+      const todayIso = new Date().toISOString().split('T')[0];
 
-    const normalizedVitals = {
-      temperature: String(vitals.temp || '98.6'),
-      pulse: String(vitals.pulse || '72'),
-      bpSystolic: String(vitals.bpSystolic || '120'),
-      bpDiastolic: String(vitals.bpDiastolic || '80'),
-      spo2: String(vitals.spo2 || '98'),
-      weight: String(vitals.weight || '70'),
-      height: String(vitals.height || '170'),
-    };
+      const normalizedVitals = {
+        temperature: String(vitals.temp || '98.6'),
+        pulse: String(vitals.pulse || '72'),
+        bpSystolic: String(vitals.bpSystolic || '120'),
+        bpDiastolic: String(vitals.bpDiastolic || '80'),
+        spo2: String(vitals.spo2 || '98'),
+        weight: String(vitals.weight || '70'),
+        height: String(vitals.height || '170'),
+      };
 
-    const normalizedComplaints = {
-      presentComplaint: complaintForm.symptoms.trim(),
-      durationYears: parseInt(complaintForm.durationYears, 10) || 0,
-      durationMonths: parseInt(complaintForm.durationMonths, 10) || 0,
-      durationDays: parseInt(complaintForm.durationDays, 10) || 0,
-      severity: complaintForm.severity,
-      onset: complaintForm.onset || 'Gradual',
-      aggravatingFactors: complaintForm.aggravating.trim(),
-      relievingFactors: complaintForm.relieving.trim(),
-    };
+      const normalizedComplaints = {
+        presentComplaint: complaintForm.symptoms.trim(),
+        durationYears: parseInt(complaintForm.durationYears, 10) || 0,
+        durationMonths: parseInt(complaintForm.durationMonths, 10) || 0,
+        durationDays: parseInt(complaintForm.durationDays, 10) || 0,
+        severity: complaintForm.severity,
+        onset: complaintForm.onset || 'Gradual',
+        aggravatingFactors: complaintForm.aggravating.trim(),
+        relievingFactors: complaintForm.relieving.trim(),
+      };
 
-    const normalizedHistory = {
-      pastMedical: complaintForm.medicalHistory.trim(),
-      pastSurgical: complaintForm.pastSurgical.trim(),
-      currentMedications: complaintForm.currentMedications.trim(),
-      allergies: complaintForm.allergies.trim(),
-      personalHistory: complaintForm.personalHistory.trim(),
-      obstetricHistory: complaintForm.obstetricHistory.trim(),
-    };
+      const normalizedHistory = {
+        pastMedical: complaintForm.medicalHistory.trim(),
+        pastSurgical: complaintForm.pastSurgical.trim(),
+        currentMedications: complaintForm.currentMedications.trim(),
+        allergies: complaintForm.allergies.trim(),
+        personalHistory: complaintForm.personalHistory.trim(),
+        obstetricHistory: complaintForm.obstetricHistory.trim(),
+      };
 
-    const normalizedNotes = {
-      nursingNotes: complaintForm.nursingNotes.trim(),
-      patientFeedback: complaintForm.patientFeedback.trim(),
-    };
+      const normalizedNotes = {
+        nursingNotes: complaintForm.nursingNotes.trim(),
+        patientFeedback: complaintForm.patientFeedback.trim(),
+      };
 
-    // 1. Update Queue entry with full vitals + complaints so Reception Dashboard & Doctor Queue reflect immediately
-    if (targetQueueEntry) {
-      updateQueueEntry(targetQueueEntry.id, {
-        vitalsRecorded: true,
-        complaintsRecorded: true,
-        complaints: normalizedComplaints.presentComplaint ? [normalizedComplaints.presentComplaint] : [],
-        complaintNotes: normalizedComplaints.presentComplaint,
-        vitals: {
-          temperature: parseFloat(normalizedVitals.temperature) || 98.6,
-          pulse: parseInt(normalizedVitals.pulse, 10) || 72,
-          bloodPressure: `${normalizedVitals.bpSystolic}/${normalizedVitals.bpDiastolic}`,
-          spo2: parseInt(normalizedVitals.spo2, 10) || 98,
-          weight: parseFloat(normalizedVitals.weight) || 70,
-          height: parseFloat(normalizedVitals.height) || 170,
-          bmi: calculatedBMI !== '—' ? parseFloat(calculatedBMI) : undefined,
-          recordedAt: new Date().toISOString(),
-          recordedBy: 'Reception / Triage',
-        }
+      // 1. Update Queue entry with full vitals + complaints so Reception Dashboard & Doctor Queue reflect immediately
+      if (targetQueueEntry) {
+        updateQueueEntry(targetQueueEntry.id, {
+          vitalsRecorded: true,
+          complaintsRecorded: true,
+          complaints: normalizedComplaints.presentComplaint ? [normalizedComplaints.presentComplaint] : [],
+          complaintNotes: normalizedComplaints.presentComplaint,
+          vitals: {
+            temperature: parseFloat(normalizedVitals.temperature) || 98.6,
+            pulse: parseInt(normalizedVitals.pulse, 10) || 72,
+            bloodPressure: `${normalizedVitals.bpSystolic}/${normalizedVitals.bpDiastolic}`,
+            spo2: parseInt(normalizedVitals.spo2, 10) || 98,
+            weight: parseFloat(normalizedVitals.weight) || 70,
+            height: parseFloat(normalizedVitals.height) || 170,
+            bmi: calculatedBMI !== '—' ? parseFloat(calculatedBMI) : undefined,
+            recordedAt: new Date().toISOString(),
+            recordedBy: 'Reception / Triage',
+          }
+        });
+      }
+
+      // 2. Sync directly into Consultation Store for targetCaseId so Doctor Tab 1 shows exact same data
+      const existingSession = getSession(targetCaseId);
+      const doctorObj = {
+        id: targetQueueEntry?.doctorId || 'doc-1',
+        name: cleanDoctorName(activeDoctorName),
+        specialization: 'Dermatology',
+        initials: 'RV',
+        avatarColor: '#036d92',
+        room: 'Cabin 1',
+        consultationFee: 500,
+        status: 'ACTIVE' as const
+      };
+      if (existingSession) {
+        saveSession({
+          ...existingSession,
+          vitals: normalizedVitals,
+          complaints: normalizedComplaints,
+          history: normalizedHistory,
+          notes: normalizedNotes,
+        });
+      } else {
+        const created = initSession(targetCaseId, patient, doctorObj, {
+          vitals: normalizedVitals,
+          complaints: normalizedComplaints,
+          history: normalizedHistory,
+          notes: normalizedNotes,
+        });
+        saveSession({
+          ...created,
+          vitals: normalizedVitals,
+          complaints: normalizedComplaints,
+          history: normalizedHistory,
+          notes: normalizedNotes,
+        });
+      }
+
+      // 3. Record clinical intake summary in Clinical History store (avoid duplicate triage rows for same day)
+      const alreadyRecordedToday = records.some(
+        r => r.patientId === patient.id && r.date === todayIso && r.department === 'OPD Triage'
+      );
+      if (!alreadyRecordedToday) {
+        addRecord({
+          patientId: patient.id,
+          date: todayIso,
+          doctorName: cleanDoctorName(activeDoctorName),
+          department: 'OPD Triage',
+          chiefComplaint: normalizedComplaints.presentComplaint || 'General OPD Consultation',
+          diagnosis: '',
+          vitals: {
+            bp: `${normalizedVitals.bpSystolic}/${normalizedVitals.bpDiastolic}`,
+            pulse: normalizedVitals.pulse,
+            temp: normalizedVitals.temperature,
+            weight: normalizedVitals.weight,
+            spo2: normalizedVitals.spo2,
+          },
+          prescription: [],
+        });
+      }
+
+      // 4. Persist to Backend API (PostgreSQL / Resilient Store) so Doctor sees exact same data across reloads/devices
+      await Promise.allSettled([
+        vitalsApi.record({
+          patient_id: patient.id,
+          queue_id: targetQueueEntry?.id,
+          case_id: targetCaseId,
+          bp_systolic: parseInt(normalizedVitals.bpSystolic, 10) || undefined,
+          bp_diastolic: parseInt(normalizedVitals.bpDiastolic, 10) || undefined,
+          pulse_rate: parseInt(normalizedVitals.pulse, 10) || undefined,
+          temperature_f: parseFloat(normalizedVitals.temperature) || undefined,
+          spo2_percent: parseInt(normalizedVitals.spo2, 10) || undefined,
+          weight_kg: parseFloat(normalizedVitals.weight) || undefined,
+          height_cm: parseFloat(normalizedVitals.height) || undefined,
+          notes: normalizedNotes.nursingNotes || '',
+          recorded_by: 'Reception / Triage',
+        }),
+        consultationApi.saveDraft(targetCaseId, {
+          patient_id: patient.id,
+          queue_id: targetQueueEntry?.id,
+          doctor_id: targetQueueEntry?.doctorId || 'doc-1',
+          doctor_name: cleanDoctorName(activeDoctorName),
+          status: 'IN_PROGRESS',
+          chief_complaints: normalizedComplaints.presentComplaint
+            ? [{
+                complaint: normalizedComplaints.presentComplaint,
+                durationYears: normalizedComplaints.durationYears,
+                durationMonths: normalizedComplaints.durationMonths,
+                durationDays: normalizedComplaints.durationDays,
+                severity: normalizedComplaints.severity,
+                onset: normalizedComplaints.onset,
+                aggravatingFactors: normalizedComplaints.aggravatingFactors,
+                relievingFactors: normalizedComplaints.relievingFactors,
+              }]
+            : [],
+          hpi: normalizedComplaints.presentComplaint,
+          past_medical_history: normalizedHistory.pastMedical,
+          physical_examination: {
+            ...normalizedVitals,
+            intakeComplaints: normalizedComplaints,
+            intakeHistory: normalizedHistory,
+            intakeNotes: normalizedNotes,
+          },
+          clinical_notes: normalizedNotes.nursingNotes,
+          vitals: normalizedVitals,
+        }),
+      ]);
+
+      const savedTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setVitalsSaved(true);
+      setLastClinicalSavedAt(savedTime);
+      addNotification({
+        type: 'success',
+        message: `Vitals & complaints saved for Case ${targetCaseId} and synced to ${cleanDoctorName(activeDoctorName)}.`
       });
+    } catch (err: any) {
+      console.error('[ReceptionSync] handleSaveClinicalData error:', err);
+      addNotification({
+        type: 'danger',
+        message: err?.message || 'Failed to save clinical data. Please try again.'
+      });
+    } finally {
+      setIsSavingClinical(false);
     }
-
-    // 2. Sync directly into Consultation Store for targetCaseId so Doctor Tab 1 shows exact same data
-    const existingSession = getSession(targetCaseId);
-    const doctorObj = {
-      id: targetQueueEntry?.doctorId || 'usr-doc-1',
-      name: cleanDoctorName(activeDoctorName),
-      specialization: 'Dermatology',
-      initials: 'AS',
-      avatarColor: '#036d92',
-      room: 'Cabin 1',
-      consultationFee: 500,
-      status: 'ACTIVE' as const
-    };
-    if (existingSession) {
-      saveSession({
-        ...existingSession,
-        vitals: normalizedVitals,
-        complaints: normalizedComplaints,
-        history: normalizedHistory,
-        notes: normalizedNotes,
-      });
-    } else {
-      const created = initSession(targetCaseId, patient, doctorObj, {
-        vitals: normalizedVitals,
-        complaints: normalizedComplaints,
-        history: normalizedHistory,
-        notes: normalizedNotes,
-      });
-      saveSession({
-        ...created,
-        vitals: normalizedVitals,
-        complaints: normalizedComplaints,
-        history: normalizedHistory,
-        notes: normalizedNotes,
-      });
-    }
-
-    // 3. Record clinical intake summary in Clinical History store
-    addRecord({
-      patientId: patient.id,
-      date: todayIso,
-      doctorName: cleanDoctorName(activeDoctorName),
-      department: 'OPD Triage',
-      chiefComplaint: normalizedComplaints.presentComplaint || 'General OPD Consultation',
-      diagnosis: '',
-      vitals: {
-        bp: `${normalizedVitals.bpSystolic}/${normalizedVitals.bpDiastolic}`,
-        pulse: normalizedVitals.pulse,
-        temp: normalizedVitals.temperature,
-        weight: normalizedVitals.weight,
-        spo2: normalizedVitals.spo2,
-      },
-      prescription: [],
-    });
-
-    // 4. Persist to Backend API (PostgreSQL / Resilient Store) so Doctor sees exact same data even across reloads or devices
-    vitalsApi.record({
-      patient_id: patient.id,
-      queue_id: targetQueueEntry?.id,
-      case_id: targetCaseId,
-      bp_systolic: parseInt(normalizedVitals.bpSystolic, 10) || undefined,
-      bp_diastolic: parseInt(normalizedVitals.bpDiastolic, 10) || undefined,
-      pulse_rate: parseInt(normalizedVitals.pulse, 10) || undefined,
-      temperature_f: parseFloat(normalizedVitals.temperature) || undefined,
-      spo2_percent: parseInt(normalizedVitals.spo2, 10) || undefined,
-      weight_kg: parseFloat(normalizedVitals.weight) || undefined,
-      height_cm: parseFloat(normalizedVitals.height) || undefined,
-      notes: normalizedNotes.nursingNotes || '',
-      recorded_by: 'Reception / Triage',
-    }).catch(err => console.warn('[ReceptionSync] vitalsApi.record warning:', err.message));
-
-    consultationApi.saveDraft(targetCaseId, {
-      patient_id: patient.id,
-      queue_id: targetQueueEntry?.id,
-      doctor_id: targetQueueEntry?.doctorId || 'usr-doc-1',
-      doctor_name: cleanDoctorName(activeDoctorName),
-      status: 'IN_PROGRESS',
-      chief_complaints: normalizedComplaints.presentComplaint
-        ? [{
-            complaint: normalizedComplaints.presentComplaint,
-            durationYears: normalizedComplaints.durationYears,
-            durationMonths: normalizedComplaints.durationMonths,
-            durationDays: normalizedComplaints.durationDays,
-            severity: normalizedComplaints.severity,
-            onset: normalizedComplaints.onset,
-            aggravatingFactors: normalizedComplaints.aggravatingFactors,
-            relievingFactors: normalizedComplaints.relievingFactors,
-          }]
-        : [],
-      hpi: normalizedComplaints.presentComplaint,
-      past_medical_history: normalizedHistory.pastMedical,
-      physical_examination: {
-        ...normalizedVitals,
-        intakeComplaints: normalizedComplaints,
-        intakeHistory: normalizedHistory,
-        intakeNotes: normalizedNotes,
-      },
-      clinical_notes: normalizedNotes.nursingNotes,
-      vitals: normalizedVitals,
-    }).catch(err => console.warn('[ReceptionSync] consultationApi.saveDraft warning:', err.message));
-
-    setVitalsSaved(true);
-    addNotification({
-      type: 'success',
-      message: `Vitals & complaints saved for Case ${targetCaseId} and synced to Doctor Consultation.`
-    });
   };
 
   // ============================================================
@@ -1696,6 +1717,9 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           getBMICategory={getBMICategory}
           onCopyPreviousVitals={handleCopyPreviousVitals}
           onSaveClinicalData={handleSaveClinicalData}
+          isSavingClinical={isSavingClinical}
+          lastClinicalSavedAt={lastClinicalSavedAt}
+          onGoToQueue={() => router.push('/reception/queue')}
         />
       )}
 

@@ -46,6 +46,9 @@ export interface Module4VitalsIntakeProps {
   getBMICategory: (bmi: number) => { label: string; color: string };
   onCopyPreviousVitals: () => void;
   onSaveClinicalData: () => void;
+  isSavingClinical?: boolean;
+  lastClinicalSavedAt?: string | null;
+  onGoToQueue?: () => void;
 }
 
 export default function Module4VitalsIntake({
@@ -63,6 +66,9 @@ export default function Module4VitalsIntake({
   getBMICategory,
   onCopyPreviousVitals,
   onSaveClinicalData,
+  isSavingClinical = false,
+  lastClinicalSavedAt = null,
+  onGoToQueue,
 }: Module4VitalsIntakeProps) {
   return (
         <div
@@ -502,12 +508,69 @@ export default function Module4VitalsIntake({
                 <button
                   type="button"
                   onClick={onSaveClinicalData}
-                  disabled={isFileLocked}
+                  disabled={isFileLocked || isSavingClinical}
                   className="btn btn-primary"
-                  style={{ width: '100%', justifyContent: 'center', background: '#EF4444', borderColor: '#EF4444', padding: 12, fontWeight: 800 }}
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    background: vitalsSaved ? '#059669' : '#EF4444',
+                    borderColor: vitalsSaved ? '#059669' : '#EF4444',
+                    padding: 12,
+                    fontWeight: 800,
+                    opacity: isSavingClinical ? 0.75 : 1,
+                    transition: 'background 0.2s ease'
+                  }}
                 >
-                  <CheckCircle2 size={16} /> Save Clinical Data (Update Queue Vit ✓ / Cmp ✓)
+                  <CheckCircle2 size={16} />{' '}
+                  {isSavingClinical
+                    ? 'Saving Clinical Data...'
+                    : vitalsSaved
+                      ? 'Clinical Data Saved — Click to Update (Vit ✓ / Cmp ✓)'
+                      : 'Save Clinical Data (Update Queue Vit ✓ / Cmp ✓)'}
                 </button>
+
+                {(vitalsSaved || lastClinicalSavedAt) && (
+                  <div
+                    role="status"
+                    style={{
+                      marginTop: 12,
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      background: '#ECFDF5',
+                      border: '1px solid #A7F3D0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#065F46', fontSize: 12.5, fontWeight: 700 }}>
+                      <CheckCircle2 size={16} color="#059669" />
+                      <span>
+                        Saved &amp; synced to Queue (Vit ✓ / Cmp ✓) &amp; {activeDoctorName}
+                        {lastClinicalSavedAt ? ` • ${lastClinicalSavedAt}` : ''}
+                      </span>
+                    </div>
+                    {onGoToQueue && (
+                      <button
+                        type="button"
+                        onClick={onGoToQueue}
+                        className="btn btn-sm"
+                        style={{
+                          background: '#059669',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          fontWeight: 700,
+                          fontSize: 12,
+                          padding: '6px 12px'
+                        }}
+                      >
+                        View in OPD Queue →
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
