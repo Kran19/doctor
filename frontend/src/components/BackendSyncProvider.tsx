@@ -26,7 +26,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
       try {
         // 1. Sync Patients (map backend snake_case -> frontend Patient interface)
         const patRes = await patientApi.getAll().catch(() => null);
-        if (patRes && patRes.success && Array.isArray(patRes.data) && patRes.data.length > 0) {
+        if (patRes && patRes.success && Array.isArray(patRes.data)) {
           const mappedPatients: Patient[] = patRes.data.map((p: any) => {
             const fullName = (p.name || `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`).trim();
             const parts = fullName.split(/\s+/);
@@ -67,7 +67,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
 
         // 2. Sync OPD Queue (map backend snake_case -> frontend QueueEntry interface)
         const qRes = await queueApi.getAll().catch(() => null);
-        if (qRes && qRes.success && Array.isArray(qRes.data) && qRes.data.length > 0) {
+        if (qRes && qRes.success && Array.isArray(qRes.data)) {
           const mappedQueue: QueueEntry[] = qRes.data.map((item: any) => {
             const tokenDisplay = item.tokenDisplay || item.token_number || item.tokenNumber || `T-${String(item.id || '').slice(-3)}`;
             const caseNumber = item.caseNumber || item.case_id || item.caseId || `${tokenDisplay}-${item.id}`;

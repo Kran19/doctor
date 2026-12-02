@@ -16,20 +16,7 @@ interface ProtocolRecord {
   sessions: ProcedureExecutionItem[];
 }
 
-const serverProtocolDatabase: Record<string, ProtocolRecord> = {
-  'C005-001-23092026': {
-    protocol: {
-      ...DEFAULT_TREATMENT_PROTOCOL,
-      caseId: 'C005-001-23092026',
-      patientId: 'pat-1789991704297'
-    },
-    sessions: DEFAULT_TREATMENT_SESSIONS.map(s => ({
-      ...s,
-      caseId: 'C005-001-23092026',
-      patientId: 'pat-1789991704297'
-    }))
-  }
-};
+const serverProtocolDatabase: Record<string, ProtocolRecord> = {};
 
 export async function GET(
   request: NextRequest,

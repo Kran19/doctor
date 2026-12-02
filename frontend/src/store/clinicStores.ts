@@ -456,10 +456,6 @@ export const useQueueStore = create<QueueState>()(
                 caseNumber,
               };
             });
-            if (!state.queue.some(q => q.caseNumber === 'C001-002-270926' || q.patientName?.toUpperCase() === 'KALP SHAH')) {
-              const kalpEntry = QUEUE_ENTRIES.find(q => q.id === 'q-kalp');
-              if (kalpEntry) state.queue = [kalpEntry, ...state.queue];
-            }
           }
           if (state.callingEntry) {
             const ce: any = state.callingEntry;
@@ -477,13 +473,7 @@ export const useQueueStore = create<QueueState>()(
 // Appointment Store
 // ============================================================
 
-const APPOINTMENTS: Appointment[] = [
-  { id: 'apt-1', patientId: 'pat-2', patientName: 'Anita Sharma', doctorId: 'doc-2', doctorName: 'Dr. Anita Soni', date: '2026-09-19', time: '11:30', visitType: 'Follow-Up', status: 'SCHEDULED' },
-  { id: 'apt-2', patientId: 'pat-4', patientName: 'Amit Shah', doctorId: 'doc-3', doctorName: 'Dr. Priya Mehta', date: '2026-09-19', time: '11:00', visitType: 'Consultation', status: 'ARRIVED' },
-  { id: 'apt-3', patientId: 'pat-8', patientName: 'Deepak Trivedi', doctorId: 'doc-4', doctorName: 'Dr. Suresh Kumar', date: '2026-09-19', time: '12:00', visitType: 'Procedure', status: 'SCHEDULED' },
-  { id: 'apt-4', patientId: 'pat-3', patientName: 'Rekha Patel', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', date: '2026-09-20', time: '09:30', visitType: 'Consultation', status: 'SCHEDULED' },
-  { id: 'apt-5', patientId: 'pat-6', patientName: 'Rahul Sharma', doctorId: 'doc-1', doctorName: 'Dr. Raj Valaki', date: '2026-09-20', time: '10:00', visitType: 'Follow-Up', status: 'SCHEDULED' },
-];
+const APPOINTMENTS: Appointment[] = [];
 
 export const SLOTS = ['09:00', '09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45', '14:00', '14:15', '14:30', '14:45', '15:00', '15:15', '15:30', '16:00', '16:30', '17:00'];
 

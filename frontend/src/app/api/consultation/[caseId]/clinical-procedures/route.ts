@@ -556,7 +556,7 @@ export async function GET(
     }
 
     if (!procs || !Array.isArray(procs) || procs.length === 0) {
-      procs = getInitialProcedures();
+      procs = [];
       proceduresCache.set(caseId, procs);
       fs.writeFileSync(filePath, JSON.stringify(procs, null, 2), 'utf8');
     }
@@ -597,7 +597,7 @@ export async function POST(
     }
 
     if (!procs) {
-      procs = getInitialProcedures();
+      procs = [];
     }
 
     const { action } = body;

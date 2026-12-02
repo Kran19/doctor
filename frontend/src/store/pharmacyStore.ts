@@ -74,78 +74,11 @@ export interface PrescriptionFulfillment {
   };
 }
 
-export const INITIAL_DRUG_BATCHES: DrugBatch[] = [
-  { id: 'b-1', drugId: 'd-1', drugName: 'Amoxicillin 500mg', batchNumber: 'BAT-2601', expiryDate: '2026-10-15', stockQuantity: 8, unitCost: 9.5, supplier: 'Sun Pharma Distributors' },
-  { id: 'b-2', drugId: 'd-1', drugName: 'Amoxicillin 500mg', batchNumber: 'BAT-2602', expiryDate: '2027-08-31', stockQuantity: 0, unitCost: 9.5, supplier: 'Sun Pharma Distributors' },
-  { id: 'b-3', drugId: 'd-2', drugName: 'Paracetamol 650mg (Dolo)', batchNumber: 'BAT-2605', expiryDate: '2026-11-20', stockQuantity: 12, unitCost: 2.1, supplier: 'Micro Labs Logistics' },
-  { id: 'b-4', drugId: 'd-3', drugName: 'Mometasone 0.1% Cream', batchNumber: 'BAT-2590', expiryDate: '2027-05-15', stockQuantity: 45, unitCost: 110, supplier: 'Glenmark Pharmaceuticals' },
-  { id: 'b-5', drugId: 'd-4', drugName: 'Bilastine 20mg (Bilaxten)', batchNumber: 'BAT-2580', expiryDate: '2027-12-31', stockQuantity: 35, unitCost: 14, supplier: 'Zydus Healthcare' },
-  { id: 'b-6', drugId: 'd-5', drugName: 'Levocetirizine 5mg', batchNumber: 'BAT-2575', expiryDate: '2026-12-10', stockQuantity: 80, unitCost: 3.5, supplier: 'Cipla Medpro' },
-  { id: 'b-7', drugId: 'd-6', drugName: 'Telmisartan 40mg', batchNumber: 'BAT-2560', expiryDate: '2028-02-28', stockQuantity: 40, unitCost: 6.8, supplier: 'Torrent Pharmaceuticals' },
-  { id: 'b-8', drugId: 'd-7', drugName: 'Nitrofurantoin SR 100mg', batchNumber: 'BAT-2550', expiryDate: '2026-08-30', stockQuantity: 0, unitCost: 12, supplier: 'Alkem Laboratories', isQuarantined: true },
-  { id: 'b-9', drugId: 'd-8', drugName: 'Diacerein 50mg + Glucosamine', batchNumber: 'BAT-2540', expiryDate: '2027-09-30', stockQuantity: 50, unitCost: 16.5, supplier: "Dr. Reddy's Lab" },
-  { id: 'b-10', drugId: 'd-9', drugName: 'Emollient Moisturizer Lotion', batchNumber: 'BAT-2530', expiryDate: '2028-01-31', stockQuantity: 30, unitCost: 210, supplier: 'Galderma India' },
-];
+export const INITIAL_DRUG_BATCHES: DrugBatch[] = [];
 
-export const INITIAL_STOCK_MOVEMENTS: StockMovement[] = [
-  { id: 'sm-1', drugId: 'd-1', drugName: 'Amoxicillin 500mg', movementType: 'DISPENSE', quantity: -10, batchNumber: 'BAT-2601', reference: 'CASE-987110', date: '2026-09-19 09:45 AM', performedBy: 'Suresh Shah' },
-  { id: 'sm-2', drugId: 'd-3', drugName: 'Mometasone 0.1% Cream', movementType: 'RECEIVE', quantity: 50, batchNumber: 'BAT-2590', reference: 'Invoice INV-9844', date: '2026-09-18 04:20 PM', performedBy: 'Suresh Shah' },
-  { id: 'sm-3', drugId: 'd-2', drugName: 'Paracetamol 650mg (Dolo)', movementType: 'DISPENSE', quantity: -18, batchNumber: 'BAT-2605', reference: 'CASE-986920', date: '2026-09-18 11:15 AM', performedBy: 'Suresh Shah' },
-  { id: 'sm-4', drugId: 'd-7', drugName: 'Nitrofurantoin SR 100mg', movementType: 'DISPOSAL', quantity: -5, batchNumber: 'BAT-2550', reference: 'Expired Quarantine Write-Off', date: '2026-09-17 02:00 PM', performedBy: 'Suresh Shah' },
-  { id: 'sm-5', drugId: 'd-4', drugName: 'Bilastine 20mg (Bilaxten)', movementType: 'RETURN', quantity: 5, batchNumber: 'BAT-2580', reference: 'Adverse rash reaction (CASE-98650)', date: '2026-09-16 03:40 PM', performedBy: 'Suresh Shah' },
-];
+export const INITIAL_STOCK_MOVEMENTS: StockMovement[] = [];
 
-export const INITIAL_PRESCRIPTIONS: PrescriptionFulfillment[] = [
-  {
-    id: 'rx-c003-1',
-    caseId: 'C003-001-190926',
-    patientId: 'pat-1',
-    patientName: 'Mahesh Kumar',
-    mrdNumber: 'MRD-2026-0001',
-    age: 45,
-    gender: 'M',
-    mobile: '9825100001',
-    doctorName: 'Dr. Raj Valaki',
-    consultationDate: '19/09/2026',
-    allergies: ['Penicillin (Severe urticaria/anaphylactoid)', 'Sulfa drugs (Mild rash)'],
-    status: 'PHARMACY_PENDING',
-    items: [
-      {
-        id: 'rxi-1',
-        drugId: 'd-1',
-        drugName: 'Amoxicillin 500mg',
-        formulation: 'Capsule',
-        dosage: '1 Cap TDS',
-        frequency: '1-1-1',
-        durationDays: 5,
-        prescribedQty: 15,
-        dispensedQty: 15,
-        unitPrice: 12,
-        instructions: 'Take with food, full 5-day course',
-        isDispensed: false
-      },
-      {
-        id: 'rxi-2',
-        drugId: 'd-2',
-        drugName: 'Paracetamol 650mg (Dolo)',
-        formulation: 'Tablet',
-        dosage: '1 Tab SOS',
-        frequency: '1-0-1',
-        durationDays: 3,
-        prescribedQty: 6,
-        dispensedQty: 6,
-        unitPrice: 3.5,
-        instructions: 'After meals for discomfort',
-        isDispensed: false
-      }
-    ],
-    billing: {
-      subtotal: 201,
-      tax: 10.05,
-      totalPayable: 211.05
-    }
-  }
-];
+export const INITIAL_PRESCRIPTIONS: PrescriptionFulfillment[] = [];
 
 interface PharmacyState {
   prescriptions: PrescriptionFulfillment[];

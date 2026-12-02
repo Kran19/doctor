@@ -86,11 +86,15 @@ async function startServer() {
     if (isDbConnected) {
       console.log('[PostgreSQL] ✅ Successfully connected to PostgreSQL database!');
       await runMigrations().catch(e => console.warn('[PostgreSQL] Migration notice:', e.message));
-      await runSeed().catch(e => console.warn('[PostgreSQL] Seed notice:', e.message));
+      if (process.env.SEED_DEMO_DATA === 'true') {
+        await runSeed().catch(e => console.warn('[PostgreSQL] Seed notice:', e.message));
+      }
     } else {
       console.warn('[PostgreSQL] ⚠️  PostgreSQL is not currently running on port 5432.');
       console.warn('[PostgreSQL] 💡 Running in resilient local cache mode. Start Docker or Postgres service to activate live PostgreSQL storage.');
-      await runSeed().catch(() => {});
+      if (process.env.SEED_DEMO_DATA === 'true') {
+        await runSeed().catch(() => {});
+      }
     }
   } catch (err: any) {
     console.warn('[PostgreSQL] Startup probe notice:', err.message);

@@ -1421,21 +1421,6 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     const existing = getSession(caseId);
     if (existing) {
       loadSession(caseId);
-      // Ensure Complete Blood Count (CBC) with ESR is populated in the basket
-      const hasCbc = existing.investigations?.some(i =>
-        i.testName.toLowerCase().includes('cbc') ||
-        i.testName.toLowerCase().includes('complete blood count')
-      );
-      if (!hasCbc || existing.investigations.length === 0) {
-        addInvestigation({
-          testId: 'inv-1',
-          testName: 'Complete Blood Count (CBC) with ESR',
-          category: 'Hematology',
-          price: 350,
-          status: 'ORDERED',
-          notes: 'Routine hematological workup, check ESR and platelet count'
-        });
-      }
     } else if (activeQueueEntry) {
       const qPatient = patients.find(p => p.id === activeQueueEntry.patientId) || patient;
       const doc = {
@@ -1487,22 +1472,12 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           nursingNotes: '',
           patientFeedback: ''
         },
-        investigations: [
-          {
-            testId: 'inv-1',
-            testName: 'Complete Blood Count (CBC) with ESR',
-            category: 'Hematology',
-            price: 350,
-            status: 'ORDERED',
-            notes: 'Routine hematological workup, check ESR and platelet count'
-          }
-        ],
-        prescriptions: DEFAULT_DEMO_PRESCRIPTIONS,
-        procedurePrescriptions: DEFAULT_DEMO_PROCEDURE_PRESCRIPTIONS,
-        procedures: DEFAULT_DEMO_TREATMENT_SESSIONS
+        investigations: [],
+        prescriptions: [],
+        procedurePrescriptions: [],
+        procedures: []
       });
     } else {
-      // Direct URL consultation visit e.g. /doctor/consultation/C004-001-22092026
       const qPatient = patient || fallbackPatient;
       const doc = {
         id: 'doc-1',
@@ -1544,19 +1519,10 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           nursingNotes: '',
           patientFeedback: ''
         },
-        investigations: [
-          {
-            testId: 'inv-1',
-            testName: 'Complete Blood Count (CBC) with ESR',
-            category: 'Hematology',
-            price: 350,
-            status: 'ORDERED',
-            notes: 'Routine hematological workup, check ESR and platelet count'
-          }
-        ],
-        prescriptions: DEFAULT_DEMO_PRESCRIPTIONS,
-        procedurePrescriptions: DEFAULT_DEMO_PROCEDURE_PRESCRIPTIONS,
-        procedures: DEFAULT_DEMO_TREATMENT_SESSIONS
+        investigations: [],
+        prescriptions: [],
+        procedurePrescriptions: [],
+        procedures: []
       });
     }
   }, [caseId, activeQueueEntry, getSession, loadSession, initSession, patient, patients, fallbackPatient, addInvestigation]);
@@ -1678,71 +1644,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     }
   }, [invCatalog]);
 
-  // Ensure default demo prescriptions, procedure items and investigations exist if activeSession has none
-  useEffect(() => {
-    if (!activeSession) return;
-    const currentRx = activeSession.prescriptions || [];
-    if (currentRx.length === 0) {
-      DEFAULT_DEMO_PRESCRIPTIONS.forEach(item => {
-        addPrescription(item);
-      });
-    }
-    const currentProc = activeSession.procedurePrescriptions || [];
-    if (currentProc.length === 0) {
-      DEFAULT_DEMO_PROCEDURE_PRESCRIPTIONS.forEach(item => {
-        addProcedurePrescription(item);
-      });
-    }
-    const currentInv = activeSession.investigations || [];
-    if (currentInv.length === 0) {
-      addInvestigation({
-        testId: 'inv-1',
-        testName: 'Complete Blood Count (CBC) with ESR',
-        category: 'Hematology',
-        price: 350,
-        status: 'ORDERED',
-        specimenTube: 'EDTA (Purple Tube)',
-        notes: 'Routine hematological workup, check ESR and platelet count'
-      });
-    }
-    const currentProcs = activeSession.procedures || [];
-    if (currentProcs.length <= 1) {
-      setProcedures(DEFAULT_DEMO_TREATMENT_SESSIONS);
-    }
-    if (!activeSession.diagnosis?.followUpDate) {
-      const defaultDays = 7;
-      const defaultDate = formatToDDMMYYYY(new Date(Date.now() + defaultDays * 86400000));
-      const defaultPurpose = 'Assess clinical clearance of fungal lesions';
-      const defaultNursingInstructions = 'Call patient at day 5 to verify compliance and assess clinical clearance of fungal lesions';
-      updateDiagnosis({
-        followUpDays: defaultDays,
-        followUpDate: defaultDate,
-        followUpPurpose: defaultPurpose,
-        nursingInstructions: defaultNursingInstructions,
-        visibility: {
-          ...(activeSession.diagnosis?.visibility || {
-            diagnosis: true, diagnosisNote: true, advice: true, dietAdvice: false, investigation: true, procedure: true, followUp: true, referral: false
-          }),
-          followUp: true
-        }
-      });
-      useFollowUpStore.getState().upsertConsultationTask({
-        caseId,
-        patientId: patient.id,
-        patientName: `${patient.firstName} ${patient.lastName}`,
-        mrdNumber: patient.mrdNumber || 'MRD-2026-0004',
-        mobile: patient.mobile || '9825100004',
-        doctorName: activeSession?.doctorName || 'Dr. Raj Valaki',
-        originalVisitDate: formatToDDMMYYYY(new Date()),
-        reason: defaultPurpose,
-        dueDate: defaultDate,
-        followUpDays: defaultDays,
-        nursingInstructions: defaultNursingInstructions,
-        priority: 'High',
-        status: 'PENDING'
-      });
-    }
-  }, [activeSession, addPrescription, addProcedurePrescription, addInvestigation, setProcedures]);
+  // Live production mode: do not auto-inject dummy prescriptions, labs, procedures, or follow-ups into empty sessions.
 
   // Guaranteed Unique Prescriptions and Procedure Items for React Keys
   const uniquePrescriptions = useMemo(() => {
