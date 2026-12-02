@@ -286,7 +286,7 @@ function CheckInContent() {
         message: `Checked in: ${selectedPatient.firstName} ${selectedPatient.lastName} → Token ${tokenCode} (${activeDoctor.name}). Opening patient file...`
       });
 
-      router.push(`/reception/patients/${selectedPatient.id}#vitals`);
+      router.push(`/reception/patients/${selectedPatient.id}?caseId=${encodeURIComponent(caseNumber)}#vitals`);
     } catch (err: any) {
       console.error('CHECKIN_ERROR_DETAILS:', err?.message, err?.stack || err);
       alert(err instanceof Error ? err.message : 'Check-in failed.');

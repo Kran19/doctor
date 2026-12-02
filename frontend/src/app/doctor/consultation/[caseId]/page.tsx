@@ -1431,6 +1431,15 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         avatarColor: 'linear-gradient(135deg,#036d92,#0284c7)',
         room: 'Cabin 1'
       };
+      // Check if receptionist already recorded intake under another active session for this same patient
+      const samePatientSession = Object.values(allConsultationSessions || {}).find(
+        s => s && s.patientId === qPatient.id && s.caseId !== caseId && (
+          Boolean(s.complaints?.presentComplaint) ||
+          Boolean(s.history?.pastMedical) ||
+          Boolean(s.notes?.nursingNotes) ||
+          Boolean(s.notes?.patientFeedback)
+        )
+      );
       const v = activeQueueEntry.vitals;
       initSession(caseId, qPatient, doc, {
         vitals: v ? {
@@ -1441,7 +1450,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           spo2: String(v.spo2 || '98'),
           weight: String(v.weight || '70'),
           height: String(v.height || '170'),
-        } : {
+        } : (samePatientSession?.vitals || {
           temperature: '98.6',
           pulse: '72',
           bpSystolic: '120',
@@ -1449,9 +1458,18 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           spo2: '98',
           weight: '70',
           height: '170'
-        },
-        complaints: {
+        }),
+        complaints: (activeQueueEntry.complaints?.length || activeQueueEntry.complaintNotes) ? {
           presentComplaint: activeQueueEntry.complaints?.join(', ') || activeQueueEntry.complaintNotes || '',
+          durationYears: samePatientSession?.complaints?.durationYears ?? 0,
+          durationMonths: samePatientSession?.complaints?.durationMonths ?? 0,
+          durationDays: samePatientSession?.complaints?.durationDays ?? 1,
+          severity: samePatientSession?.complaints?.severity || 'MODERATE',
+          onset: samePatientSession?.complaints?.onset || 'Gradual',
+          aggravatingFactors: samePatientSession?.complaints?.aggravatingFactors || '',
+          relievingFactors: samePatientSession?.complaints?.relievingFactors || ''
+        } : (samePatientSession?.complaints || {
+          presentComplaint: '',
           durationYears: 0,
           durationMonths: 0,
           durationDays: 1,
@@ -1459,8 +1477,8 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           onset: 'Gradual',
           aggravatingFactors: '',
           relievingFactors: ''
-        },
-        history: {
+        }),
+        history: samePatientSession?.history || {
           pastMedical: '',
           pastSurgical: '',
           currentMedications: '',
@@ -1468,7 +1486,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           personalHistory: '',
           obstetricHistory: ''
         },
-        notes: {
+        notes: samePatientSession?.notes || {
           nursingNotes: '',
           patientFeedback: ''
         },
@@ -1528,20 +1546,82 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
   }, [caseId, activeQueueEntry, getSession, loadSession, initSession, patient, patients, fallbackPatient, addInvestigation]);
 
   // Hydrate Tab 1 (Vitals, Complaints, Systemic History, Clinical Notes) from Backend API (Reception Triage / Saved Drafts)
+  // Includes patient-level fallback so receptionist intake saved under another active case for the same patient still pre-fills Tab 1
   const hydratedBackendCaseRef = useRef<string | null>(null);
+  const resolvedPatientIdForHydration =
+    activeQueueEntry?.patientId ||
+    activeSession?.patientId ||
+    (patient?.id && patient.id !== 'pat-1789991704297' ? patient.id : '');
+
   useEffect(() => {
     if (!caseId) return;
-    if (hydratedBackendCaseRef.current === caseId) return;
-    hydratedBackendCaseRef.current = caseId;
+    const hydrationKey = `${caseId}::${resolvedPatientIdForHydration || 'pending'}`;
+    if (hydratedBackendCaseRef.current === hydrationKey) return;
 
     let cancelled = false;
-    Promise.all([
-      consultationApi.getByCaseId(caseId).catch(() => null),
-      vitalsApi.getByCaseId(caseId).catch(() => null),
-    ]).then(([consRes, vitRes]: any[]) => {
+
+    const hydrateFromBackend = async () => {
+      const [consRes, vitRes] = await Promise.all([
+        consultationApi.getByCaseId(caseId).catch(() => null),
+        vitalsApi.getByCaseId(caseId).catch(() => null),
+      ]);
       if (cancelled) return;
-      const c = consRes?.success ? consRes.data : null;
-      const v = (vitRes?.success && vitRes.data) ? vitRes.data : c?.vitals;
+
+      let c: any = consRes?.success ? consRes.data : null;
+      let v: any = (vitRes?.success && vitRes.data) ? vitRes.data : c?.vitals || null;
+
+      // Resolve patientId even if queue store hasn't loaded yet in this browser
+      let targetPatientId = resolvedPatientIdForHydration || c?.patient_id || v?.patient_id || '';
+      if (!targetPatientId) {
+        const qRes = await queueApi.getAll().catch(() => null);
+        if (cancelled) return;
+        const qList = Array.isArray(qRes?.data) ? qRes.data : [];
+        const matchedQ = qList.find((q: any) => q.case_id === caseId || q.id === caseId);
+        if (matchedQ?.patient_id) targetPatientId = matchedQ.patient_id;
+      }
+
+      // If this exact caseId doesn't have intake consultation or vitals yet, fall back to the patient's latest receptionist intake
+      if (targetPatientId && (!c || !v)) {
+        const [patConsRes, patVitRes] = await Promise.all([
+          !c ? consultationApi.getByPatientId(targetPatientId).catch(() => null) : Promise.resolve(null),
+          !v ? vitalsApi.getByPatientId(targetPatientId).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+
+        if (!c && patConsRes?.success && Array.isArray(patConsRes.data) && patConsRes.data.length > 0) {
+          const sortedCons = [...patConsRes.data].sort((a: any, b: any) =>
+            new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime()
+          );
+          c = sortedCons.find((item: any) => {
+            const pe = typeof item.physical_examination === 'string'
+              ? (() => { try { return JSON.parse(item.physical_examination); } catch { return {}; } })()
+              : (item.physical_examination || {});
+            return Boolean(
+              item.hpi ||
+              item.past_medical_history ||
+              item.clinical_notes ||
+              (Array.isArray(item.chief_complaints) && item.chief_complaints.length > 0) ||
+              pe.intakeComplaints?.presentComplaint ||
+              pe.intakeHistory?.pastMedical ||
+              pe.intakeNotes?.nursingNotes
+            );
+          }) || sortedCons[0];
+        }
+
+        if (!v) {
+          if (patVitRes?.success && Array.isArray(patVitRes.data) && patVitRes.data.length > 0) {
+            const sortedVit = [...patVitRes.data].sort((a: any, b: any) =>
+              new Date(b.recorded_at || b.created_at || 0).getTime() - new Date(a.recorded_at || a.created_at || 0).getTime()
+            );
+            v = sortedVit[0];
+          } else if (c?.vitals) {
+            v = c.vitals;
+          }
+        }
+      }
+
+      if (cancelled) return;
+      hydratedBackendCaseRef.current = `${caseId}::${targetPatientId || resolvedPatientIdForHydration || 'done'}`;
 
       if (v) {
         updateVitals({
@@ -1607,24 +1687,37 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           });
         }
 
-        const hasNotesData = Boolean(inotes.nursingNotes || c.clinical_notes || inotes.patientFeedback);
+        const hasNotesData = Boolean(inotes.nursingNotes || c.clinical_notes || inotes.patientFeedback || v?.notes);
         if (hasNotesData) {
           updateNotes({
-            nursingNotes: inotes.nursingNotes ?? c.clinical_notes ?? '',
+            nursingNotes: inotes.nursingNotes ?? c.clinical_notes ?? v?.notes ?? '',
             patientFeedback: inotes.patientFeedback ?? '',
           });
         }
+      } else if (v?.notes) {
+        updateNotes({ nursingNotes: v.notes });
       }
-    });
+    };
+
+    hydrateFromBackend();
 
     return () => { cancelled = true; };
-  }, [caseId, updateVitals, updateComplaints, updateHistory, updateNotes]);
+  }, [caseId, resolvedPatientIdForHydration, updateVitals, updateComplaints, updateHistory, updateNotes]);
 
   // Also keep activeSession synced if Receptionist saves intake for this case in another browser tab
   const syncedStoredSession = allConsultationSessions?.[caseId];
   useEffect(() => {
     if (!caseId || !syncedStoredSession) return;
     if (!activeSession || activeSession.caseId !== caseId) {
+      loadSession(caseId);
+      return;
+    }
+    const storedChanged =
+      JSON.stringify(syncedStoredSession.vitals) !== JSON.stringify(activeSession.vitals) ||
+      JSON.stringify(syncedStoredSession.complaints) !== JSON.stringify(activeSession.complaints) ||
+      JSON.stringify(syncedStoredSession.history) !== JSON.stringify(activeSession.history) ||
+      JSON.stringify(syncedStoredSession.notes) !== JSON.stringify(activeSession.notes);
+    if (storedChanged) {
       loadSession(caseId);
     }
   }, [caseId, syncedStoredSession, activeSession, loadSession]);
