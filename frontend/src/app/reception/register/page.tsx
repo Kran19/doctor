@@ -498,14 +498,6 @@ function RegisterContent() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => savePatient('book')}
-                    className="btn btn-outline"
-                    style={{ fontWeight: 700, borderColor: '#0284C7', color: '#0284C7', background: '#F0F9FF', display: 'flex', alignItems: 'center', gap: 6 }}
-                  >
-                    <Calendar size={15} /> Book Appointment
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => savePatient('checkin')}
                     className="btn btn-success"
                     style={{ fontWeight: 700, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 6 }}

@@ -166,7 +166,14 @@ function CheckInContent() {
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentProvider, setPaymentProvider] = useState('');
 
-  // Synchronize fee amount when doctor selection changes
+  // Synchronize selected doctor and fee amount when doctor directory loads or selection changes
+  useEffect(() => {
+    if (doctors.length > 0 && !doctors.some(d => d.id === selectedDoctorId)) {
+      const preferred = doctors.find(d => d.id === 'doc-1') || doctors.find(d => d.id === 'doc-arvind') || doctors[0];
+      if (preferred) setSelectedDoctorId(preferred.id);
+    }
+  }, [doctors, selectedDoctorId]);
+
   useEffect(() => {
     if (selectedDoctor && selectedDoctor.consultationFee) {
       setFeeAmount(selectedDoctor.consultationFee);
@@ -202,6 +209,11 @@ function CheckInContent() {
       alert('Please select a patient.');
       return;
     }
+    const activeDoctor = selectedDoctor || doctors[0];
+    if (!activeDoctor) {
+      alert('No active doctor found in the clinic directory. Please add a doctor in Admin → Doctors first.');
+      return;
+    }
     if (lockRef.current) return;
     lockRef.current = true;
 
@@ -235,8 +247,8 @@ function CheckInContent() {
         tokenDisplay: tokenCode,
         patientId: selectedPatient.id,
         patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
-        doctorId: selectedDoctor.id,
-        doctorName: selectedDoctor.name,
+        doctorId: activeDoctor.id,
+        doctorName: activeDoctor.name,
         visitType: mappedVisitType,
         appointmentTime: checkInTime,
         checkInTime,
@@ -271,7 +283,7 @@ function CheckInContent() {
 
       addNotification({
         type: 'success',
-        message: `Checked in: ${selectedPatient.firstName} ${selectedPatient.lastName} → Token ${tokenCode} (${selectedDoctor.name}). Opening patient file...`
+        message: `Checked in: ${selectedPatient.firstName} ${selectedPatient.lastName} → Token ${tokenCode} (${activeDoctor.name}). Opening patient file...`
       });
 
       router.push(`/reception/patients/${selectedPatient.id}#vitals`);

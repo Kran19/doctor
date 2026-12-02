@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import {
   LayoutGrid, UserPlus, Search, SquareCheckBig, Users,
-  Calendar, Wallet, Maximize2, Minimize2, ChevronDown,
+  Wallet, Maximize2, Minimize2, ChevronDown,
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
   X, Bell, Menu, RefreshCw
 } from 'lucide-react';
@@ -23,7 +23,6 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Check-In', drawerLabel: 'Walk-In Check-In', href: '/reception/checkin', icon: SquareCheckBig },
   { label: 'OPD Queue', drawerLabel: 'Live OPD Queue', href: '/reception/queue', icon: Users, showBadge: true },
   { label: 'Register', drawerLabel: 'Register New Patient', href: '/reception/register', icon: UserPlus },
-  { label: 'Appointments', drawerLabel: 'Book Appointment', href: '/reception/appointments', icon: Calendar },
 ];
 
 const SECONDARY_NAV_ITEMS: NavItem[] = [

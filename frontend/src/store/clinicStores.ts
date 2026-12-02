@@ -628,10 +628,10 @@ export const useDoctorStore = create<DoctorState>()(
       name: 'doctor-directory',
       storage: safeStorage,
       onRehydrateStorage: () => (state) => {
-        if (state) {
-          if (!state.doctors || state.doctors.length === 0) {
-            state.doctors = DOCTORS;
-          }
+        if (!state || !state.doctors || state.doctors.length === 0) {
+          queueMicrotask(() => {
+            useDoctorStore.setState({ doctors: DOCTORS });
+          });
         }
       }
     }
