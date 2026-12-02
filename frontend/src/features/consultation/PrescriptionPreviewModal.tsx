@@ -2,6 +2,7 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
 import type { ConsultationSession, Patient, PrescriptionItem, ProcedurePrescriptionItem } from '@/store';
+import { printElementA4 } from '@/lib/printUtils';
 
 export interface PrescriptionPreviewModalProps {
   patient: Patient;
@@ -38,22 +39,25 @@ export default function PrescriptionPreviewModal({
                 const rxBaseFontSize = rxFontSize === 'A-' ? 10.8 : rxFontSize === 'A+' ? 13.8 : 12;
                 const rxTableFontSize = rxFontSize === 'A-' ? 9.9 : rxFontSize === 'A+' ? 12.65 : 11;
                 return (
-                  <div style={{
-                    background: '#FFFFFF', padding: 24, border: '1px solid #E2E8F0',
-                    borderRadius: 8, fontFamily: 'inherit', fontSize: rxBaseFontSize
-                  }}>
+                  <div
+                    id="prescription-printable-document"
+                    style={{
+                      background: '#FFFFFF', padding: 24, border: '1px solid #E2E8F0',
+                      borderRadius: 8, fontFamily: 'inherit', fontSize: rxBaseFontSize, color: '#0F172A'
+                    }}
+                  >
                     {/* Clinic Rx Header */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #036d92', paddingBottom: 12, marginBottom: 14 }}>
                       <div>
-                        <h2 style={{ fontSize: 20, fontWeight: 900, color: '#036d92' }}>
+                        <h2 style={{ fontSize: 20, fontWeight: 900, color: '#036d92', margin: 0 }}>
                           MEDFLOW MULTISPECIALITY CLINIC
                         </h2>
-                        <div style={{ fontSize: 12, fontWeight: 700 }}>Dr. Raj Valaki, MBBS, MD (Dermatology)</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Reg No: G-34891 • Surat Central Cabin 1</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>{activeSession?.doctorName || 'Attending Physician'}</div>
+                        <div style={{ fontSize: 11, color: '#475569' }}>Outpatient Clinical Prescription</div>
                       </div>
 
-                      <div style={{ textAlign: 'right', fontSize: 11, color: 'var(--text-muted)' }}>
-                        <div>Date: 19/09/2026</div>
+                      <div style={{ textAlign: 'right', fontSize: 11, color: '#475569' }}>
+                        <div>Date: {new Date().toLocaleDateString('en-IN')}</div>
                         <div style={{ fontWeight: 800, color: '#036d92', fontFamily: 'monospace' }}>Case: {caseId}</div>
                       </div>
                     </div>
@@ -97,16 +101,16 @@ export default function PrescriptionPreviewModal({
                     <table style={{ width: '100%', fontSize: rxTableFontSize, marginBottom: 18, borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ borderBottom: '1.5px solid #036d92', background: '#F8FAFC', textAlign: 'left', fontSize: rxTableFontSize - 0.5, textTransform: 'uppercase' }}>
-                          <th style={{ padding: '6px 4px', width: 30, textAlign: 'center' }}>NO</th>
-                          <th style={{ padding: '6px 4px' }}>Content name/cobinatin</th>
-                          <th style={{ padding: '6px 4px' }}>Brand name</th>
-                          <th style={{ padding: '6px 4px' }}>brand</th>
-                          <th style={{ padding: '6px 4px' }}>dose</th>
-                          <th style={{ padding: '6px 4px' }}>frequncy</th>
-                          <th style={{ padding: '6px 4px' }}>day</th>
-                          <th style={{ padding: '6px 4px', textAlign: 'center' }}>total</th>
-                          <th style={{ padding: '6px 4px' }}>note</th>
-                          <th style={{ padding: '6px 4px' }}>price</th>
+                          <th style={{ padding: '6px 4px', width: 30, textAlign: 'center' }}>No</th>
+                          <th style={{ padding: '6px 4px' }}>Content / Generic</th>
+                          <th style={{ padding: '6px 4px' }}>Brand Name</th>
+                          <th style={{ padding: '6px 4px' }}>Company</th>
+                          <th style={{ padding: '6px 4px' }}>Dose</th>
+                          <th style={{ padding: '6px 4px' }}>Frequency</th>
+                          <th style={{ padding: '6px 4px' }}>Days</th>
+                          <th style={{ padding: '6px 4px', textAlign: 'center' }}>Total</th>
+                          <th style={{ padding: '6px 4px' }}>Instructions</th>
+                          <th style={{ padding: '6px 4px' }}>Price</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -260,9 +264,9 @@ export default function PrescriptionPreviewModal({
                     <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #E2E8F0', paddingTop: 14 }}>
                       <div style={{ textAlign: 'center' }}>
                         <div style={{ fontFamily: 'monospace', fontWeight: 800, color: '#036d92', fontSize: 12 }}>
-                          PRESCRIPTION VERIFIED & PREVIEWED — DR. RAJ VALAKI, MBBS, MD
+                          AUTHORIZED PHYSICIAN — {(activeSession?.doctorName || 'ATTENDING PHYSICIAN').toUpperCase()}
                         </div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Electronic Clinical Preview (Ready for Physical Print / Final Sign-Off)</div>
+                        <div style={{ fontSize: 10, color: '#475569' }}>Electronic Clinical Prescription</div>
                       </div>
                     </div>
                   </div>
@@ -270,12 +274,16 @@ export default function PrescriptionPreviewModal({
               })()}
             </div>
 
-            <div className="modal-footer">
+            <div className="modal-footer no-print">
               <button className="btn btn-ghost" onClick={onCloseAndDashboard}>
                 Close & Return to Dashboard
               </button>
 
-              <button className="btn btn-primary" onClick={() => window.print()} style={{ background: '#036d92', borderColor: '#036d92' }}>
+              <button
+                className="btn btn-primary"
+                onClick={() => printElementA4('prescription-printable-document', `MedFlow_Prescription_${caseId}`)}
+                style={{ background: '#036d92', borderColor: '#036d92' }}
+              >
                 <Printer size={15} /> Print Prescription
               </button>
             </div>

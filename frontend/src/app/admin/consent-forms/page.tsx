@@ -11,7 +11,8 @@ import { useAdminStore, useUIStore, usePatientStore } from '@/store';
 import ProcedureConsentForm, {
   ConsentPatientInfo,
   TWELVE_CONSENT_TEMPLATES,
-  ConsentTemplateItem
+  ConsentTemplateItem,
+  printElementA4
 } from '@/components/ProcedureConsentForm';
 
 export default function AdminConsentFormsPage() {
@@ -120,7 +121,13 @@ export default function AdminConsentFormsPage() {
           </div>
 
           <button
-            onClick={() => window.print()}
+            onClick={() => {
+              if (activeAdminTab === 'interactive' && document.getElementById('consent-printable-document')) {
+                printElementA4('consent-printable-document', `MedFlow_Consent_${activePatientInfo.mrdNo || 'Template'}`);
+              } else {
+                window.print();
+              }
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',

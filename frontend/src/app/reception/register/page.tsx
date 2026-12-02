@@ -2,6 +2,7 @@
 
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   UserPlus, Briefcase, Printer, CheckCircle2, RotateCcw,
   Calendar, Phone, Mail, Tag, ShieldAlert,
@@ -529,7 +530,7 @@ function RegisterContent() {
 
               <div className="card-body" style={{ padding: 18 }}>
                 {/* Physical thermal sticker look */}
-                <div style={{
+                <div id="register-sticker-printable" style={{
                   background: '#FFFFFF',
                   border: '2px dashed #94A3B8',
                   borderRadius: 10,
@@ -572,10 +573,10 @@ function RegisterContent() {
                   </div>
                 </div>
 
-                <div style={{ marginTop: 14 }}>
+                <div style={{ marginTop: 14 }} className="no-print">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => printElementA4('register-sticker-printable', `MedFlow_Sticker_${nextMrd}`)}
                     className="btn btn-outline"
                     style={{ width: '100%', justifyContent: 'center', fontWeight: 700, fontSize: 13, padding: '10px 0', background: '#FFF' }}
                   >

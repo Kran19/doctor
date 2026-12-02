@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   CalendarPlus, Calendar, Clock, User, Stethoscope,
   CheckCircle2, Search, ArrowRight, Printer, X, Tag,
@@ -1383,7 +1384,10 @@ function AppointmentsContent() {
             </div>
 
             <div className="modal-body">
-              <div style={{ textAlign: 'center', padding: '10px 0' }}>
+              <div id="appointment-slip-printable" style={{ textAlign: 'center', padding: '16px 12px', background: '#FFFFFF', color: '#0F172A' }}>
+                <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: '0.06em', color: '#0F172A', borderBottom: '1px solid #CBD5E1', paddingBottom: 8, marginBottom: 12 }}>
+                  MEDFLOW CLINIC — APPOINTMENT SLIP
+                </div>
                 <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>
                   {bookedAppointment.patientName}
                 </div>
@@ -1397,12 +1401,12 @@ function AppointmentsContent() {
                   {formatDisplayDate(bookedAppointment.date)} at {format12Hour(bookedAppointment.time)}
                 </div>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  An automated SMS and WhatsApp confirmation voucher has been simulated to the patient's phone.
+                  Please arrive 10 minutes before your scheduled consultation slot.
                 </p>
               </div>
             </div>
 
-            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div className="modal-footer no-print" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
               <button className="btn btn-ghost" onClick={() => {
                 setBookedAppointment(null);
                 setSelectedPatient(null);
@@ -1419,7 +1423,10 @@ function AppointmentsContent() {
                 >
                   <Calendar size={15} /> View Schedule ➔
                 </button>
-                <button className="btn btn-primary" onClick={() => window.print()}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => printElementA4('appointment-slip-printable', `MedFlow_Appointment_${bookedAppointment.patientName}`)}
+                >
                   <Printer size={15} /> Print Slip
                 </button>
               </div>

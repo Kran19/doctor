@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect, use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   Pill, ShieldAlert, ArrowLeft, CheckCircle2, Clock,
   Trash2, Plus, Minus, CreditCard, Banknote, Receipt,
@@ -672,6 +673,7 @@ export default function PatientDispensingPosPage({ params }: { params: Promise<{
             {/* Modal Body - Receipt Paper Styling */}
             <div style={{ padding: '20px 22px', background: '#F8FAFC' }}>
               <div
+                id="pharmacy-receipt-printable"
                 style={{
                   background: '#FFFFFF',
                   border: '2px dashed #CBD5E1',
@@ -857,8 +859,7 @@ export default function PatientDispensingPosPage({ params }: { params: Promise<{
                   fontWeight: 700
                 }}
                 onClick={() => {
-                  window.print();
-                  setIsReceiptModalOpen(false);
+                  printElementA4('pharmacy-receipt-printable', `MedFlow_Pharmacy_Receipt_${completedInvoice || prescription.caseId}`);
                 }}
               >
                 <Printer size={15} /> Print Official Receipt

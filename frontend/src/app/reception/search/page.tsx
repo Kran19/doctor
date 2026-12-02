@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   Search, UserPlus, Phone, MapPin, Calendar, Clock,
   Filter, Tag, Eye, SquareCheckBig, CalendarPlus, Printer,
@@ -335,7 +336,7 @@ export default function PatientSearchPage() {
 
             <div className="modal-body">
               {/* Sticker Card */}
-              <div style={{
+              <div id="search-sticker-printable" style={{
                 background: '#FFFFFF',
                 border: '2px dashed #94A3B8',
                 borderRadius: 8,
@@ -382,11 +383,14 @@ export default function PatientSearchPage() {
               </div>
             </div>
 
-            <div className="modal-footer">
+            <div className="modal-footer no-print">
               <button className="btn btn-ghost" onClick={() => setStickerPatient(null)}>
                 Close
               </button>
-              <button className="btn btn-primary" onClick={() => window.print()}>
+              <button
+                className="btn btn-primary"
+                onClick={() => printElementA4('search-sticker-printable', `MedFlow_Sticker_${stickerPatient.mrdNumber}`)}
+              >
                 <Printer size={15} /> Print Sticker (50×25mm)
               </button>
             </div>

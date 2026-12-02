@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   Wallet, QrCode, CheckCircle2, Save, Printer,
   Building, DollarSign, Smartphone, ShieldCheck, ArrowRight,
@@ -1242,12 +1243,12 @@ export default function AdminPaymentManagementPage() {
       {/* MODAL: PAYMENT RECEIPT PREVIEW                               */}
       {/* ============================================================ */}
       {isReceiptModalOpen && activeReceiptBill && (
-        <div style={{
+        <div className="modal-overlay" style={{
           position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.65)',
           backdropFilter: 'blur(3px)', zIndex: 1050, display: 'flex',
           alignItems: 'center', justifyContent: 'center', padding: 16
         }}>
-          <div style={{
+          <div id="admin-payment-receipt-printable" style={{
             background: '#ffffff', borderRadius: 12, maxWidth: 'min(94vw, 500px)',
             width: '100%', padding: 22, boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
           }}>
@@ -1261,6 +1262,7 @@ export default function AdminPaymentManagementPage() {
                 </div>
               </div>
               <button
+                className="no-print"
                 onClick={() => setIsReceiptModalOpen(false)}
                 style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
               >
@@ -1293,7 +1295,7 @@ export default function AdminPaymentManagementPage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <div className="no-print" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button
                 onClick={() => setIsReceiptModalOpen(false)}
                 style={{ padding: '8px 14px', borderRadius: 6, background: '#f1f5f9', border: 'none', color: '#475569', fontWeight: 600, fontSize: '0.82rem', cursor: 'pointer' }}
@@ -1302,7 +1304,7 @@ export default function AdminPaymentManagementPage() {
               </button>
               <button
                 onClick={() => {
-                  window.print();
+                  printElementA4('admin-payment-receipt-printable', `MedFlow_Payment_Voucher_${activeReceiptBill.invoiceNumber}`);
                 }}
                 style={{ padding: '8px 14px', borderRadius: 6, background: '#0284c7', border: 'none', color: '#ffffff', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
               >

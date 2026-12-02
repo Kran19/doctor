@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   Wallet, DollarSign, Search, Filter, CheckCircle2,
   Calendar, ArrowUpRight, TrendingUp, FileText, Download,
@@ -1207,8 +1208,8 @@ export default function AdminBillingPage() {
 
       {/* MODAL 1: OFFICIAL TAX INVOICE & RECEIPT */}
       {isReceiptModalOpen && selectedBillForReceipt && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 14 }}>
-          <div style={{ background: '#ffffff', borderRadius: 12, width: '100%', maxWidth: 'min(94vw, 620px)', maxHeight: '92vh', overflowY: 'auto', padding: '22px 24px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)', boxSizing: 'border-box' }}>
+        <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 14 }}>
+          <div id="admin-billing-receipt-printable" style={{ background: '#ffffff', borderRadius: 12, width: '100%', maxWidth: 'min(94vw, 620px)', maxHeight: '92vh', overflowY: 'auto', padding: '22px 24px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)', boxSizing: 'border-box' }}>
             
             {/* Receipt Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0f172a', paddingBottom: 12, marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
@@ -1296,7 +1297,7 @@ export default function AdminBillingPage() {
             </div>
 
             {/* Modal Actions */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <button
                 onClick={() => setIsReceiptModalOpen(false)}
                 style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontWeight: 600, cursor: 'pointer' }}
@@ -1304,7 +1305,7 @@ export default function AdminBillingPage() {
                 Close
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => printElementA4('admin-billing-receipt-printable', `MedFlow_Receipt_${selectedBillForReceipt.invoiceNumber}`)}
                 style={{ padding: '7px 18px', borderRadius: 6, border: 'none', background: '#059669', color: '#ffffff', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 <Printer size={15} /> Print Official Receipt

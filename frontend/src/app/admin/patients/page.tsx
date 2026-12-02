@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   User, Search, ShieldCheck, Key, Edit2, Clock,
   Calendar, Phone, Mail, FileText, CheckCircle2,
@@ -1884,8 +1885,8 @@ export default function AdminPatientsPage() {
 
       {/* MODAL 3: PRINTABLE MEDICAL DOSSIER */}
       {isPrintModalOpen && selectedPatient && patientAggregatedData && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
-          <div style={{ background: '#ffffff', borderRadius: 12, width: '100%', maxWidth: 760, maxHeight: '92vh', overflowY: 'auto', padding: 28, boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)' }}>
+        <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
+          <div id="admin-patient-dossier-printable" style={{ background: '#ffffff', borderRadius: 12, width: '100%', maxWidth: 760, maxHeight: '92vh', overflowY: 'auto', padding: 28, boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)' }}>
             
             {/* Print Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0f172a', paddingBottom: 14, marginBottom: 16 }}>
@@ -1969,7 +1970,7 @@ export default function AdminPatientsPage() {
             </div>
 
             {/* Modal Actions */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
                 onClick={() => setIsPrintModalOpen(false)}
                 style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontWeight: 600, cursor: 'pointer' }}
@@ -1977,7 +1978,7 @@ export default function AdminPatientsPage() {
                 Close Preview
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => printElementA4('admin-patient-dossier-printable', `MedFlow_Patient_Dossier_${selectedPatient.mrdNumber}`)}
                 style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: '#0284c7', color: '#ffffff', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 <Printer size={15} /> Print Record

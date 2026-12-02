@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   Wallet, Printer, Search, Calendar, Filter, CheckCircle2,
   AlertCircle, ArrowLeft, ArrowUpRight, Download, Receipt,
@@ -310,7 +311,7 @@ export default function BillingHistoryAuditPage() {
             </div>
 
             <div className="modal-body">
-              <div style={{
+              <div id="billing-history-invoice-printable" style={{
                 background: '#FFFFFF', padding: 24, border: '1px solid var(--border)',
                 borderRadius: 8, fontFamily: 'inherit'
               }}>
@@ -409,11 +410,14 @@ export default function BillingHistoryAuditPage() {
               </div>
             </div>
 
-            <div className="modal-footer">
+            <div className="modal-footer no-print">
               <button className="btn btn-ghost" onClick={() => setSelectedBillForPrint(null)}>
                 Close
               </button>
-              <button className="btn btn-primary" onClick={() => window.print()}>
+              <button
+                className="btn btn-primary"
+                onClick={() => printElementA4('billing-history-invoice-printable', `MedFlow_Invoice_${selectedBillForPrint.invoiceNumber}`)}
+              >
                 <Printer size={15} /> Print Invoice
               </button>
             </div>

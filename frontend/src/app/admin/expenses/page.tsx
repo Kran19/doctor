@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   DollarSign, Plus, Search, Filter, CheckCircle2,
   Calendar, Building, FileText, TrendingDown, TrendingUp,
@@ -1128,12 +1129,13 @@ export default function AdminExpensesPage() {
       {/* MODAL 2: PRINTABLE CLINIC DISBURSEMENT VOUCHER PREVIEW       */}
       {/* ============================================================ */}
       {selectedVoucherForView && (
-        <div style={{
+        <div className="modal-overlay" style={{
           position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)',
           backdropFilter: 'blur(3px)', zIndex: 1060, display: 'flex',
           alignItems: 'center', justifyContent: 'center', padding: 16
         }}>
           <div
+            id="admin-expense-voucher-printable"
             data-testid="disbursement-voucher-modal"
             style={{
               background: '#ffffff', borderRadius: 12, maxWidth: 'min(94vw, 680px)',
@@ -1160,6 +1162,7 @@ export default function AdminExpensesPage() {
               </div>
 
               <button
+                className="no-print"
                 onClick={() => setSelectedVoucherForView(null)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
               >
@@ -1271,9 +1274,9 @@ export default function AdminExpensesPage() {
             </div>
 
             {/* Print & Close */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 22 }}>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 22 }}>
               <button
-                onClick={() => window.print()}
+                onClick={() => printElementA4('admin-expense-voucher-printable', `MedFlow_Voucher_${selectedVoucherForView.receiptNumber}`)}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px',
                   borderRadius: 6, background: '#4338ca', color: '#ffffff', border: 'none',

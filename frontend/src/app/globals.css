@@ -2832,56 +2832,201 @@ tbody tr.row-completed { opacity: 0.7; }
 }
 
 /* ============================================================
-   MEDFLOW CLINICAL PRINT SYSTEM (Clean A4 Document Printing)
+   MEDFLOW CLINICAL PRINT SYSTEM (Universal Clean A4 Document Printing)
    ============================================================ */
 @media print {
-  /* Hide all interactive web elements, navigations, sidebars and headers */
-  body * {
-    visibility: hidden;
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm;
   }
 
-  /* Show ONLY the printable document containers */
-  #consent-printable-document,
-  #consent-printable-document *,
-  #print-area-consent,
-  #print-area-consent *,
-  #print-area-xerox,
-  #print-area-xerox *,
-  #print-area-protocol,
-  #print-area-protocol *,
-  #print-area-homecare,
-  #print-area-homecare *,
-  #print-area-all-documents,
-  #print-area-all-documents *,
-  .clinical-print-only,
-  .clinical-print-only * {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide navigation chrome, sidebars, top bars, toasts, and interactive buttons */
+  aside,
+  header,
+  nav,
+  .admin-sidebar,
+  .doctor-header,
+  .medflow-header,
+  .medical-header,
+  .nursing-header,
+  .doctor-nav,
+  .medflow-nav,
+  .medical-nav,
+  .nursing-nav,
+  .sidebar,
+  .topbar,
+  .toast-container,
+  .notification-container,
+  .no-print,
+  .no-print *,
+  .modal-footer,
+  .modal-header button,
+  button:not(.print-visible) {
+    display: none !important;
+  }
+
+  /* Unwrap fixed-height app shells and scrollable tables so full multi-page content prints cleanly */
+  .admin-shell-root,
+  .admin-main-viewport,
+  main,
+  .page-container,
+  .table-container,
+  .billing-responsive-table-scroll,
+  .rx-table-scroll {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+  }
+
+  .card {
+    box-shadow: none !important;
+    border: 1px solid #CBD5E1 !important;
+    background: #FFFFFF !important;
+    overflow: visible !important;
+    break-inside: auto !important;
+  }
+
+  /* Crisp full-width printable tables */
+  table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr,
+  tbody tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  th,
+  td {
+    border: 1px solid #CBD5E1 !important;
+    color: #0F172A !important;
+    padding: 6px 8px !important;
+    word-break: break-word !important;
+  }
+
+  th {
+    background: #F1F5F9 !important;
+    font-weight: 700 !important;
+  }
+
+  /* Smart Modal Isolation: when any print modal (Rx, Invoice, Receipt, Slip) is open, print ONLY the modal cleanly */
+  body:has(.modal-overlay) * {
+    visibility: hidden !important;
+  }
+
+  body:has(.modal-overlay) .modal-overlay,
+  body:has(.modal-overlay) .modal-overlay .modal,
+  body:has(.modal-overlay) .modal-overlay .modal * {
     visibility: visible !important;
   }
 
-  #consent-printable-document,
-  #print-area-consent,
-  #print-area-xerox,
-  #print-area-protocol,
-  #print-area-homecare,
-  #print-area-all-documents,
-  .clinical-print-only {
+  body:has(.modal-overlay) .modal-overlay {
     position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    inset: 0 !important;
     width: 100% !important;
     height: auto !important;
-    margin: 0 !important;
-    padding: 10mm 14mm !important;
+    min-height: 0 !important;
+    max-height: none !important;
     background: #FFFFFF !important;
-    color: #000000 !important;
-    box-shadow: none !important;
-    border: none !important;
-    z-index: 99999 !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
     display: block !important;
+    overflow: visible !important;
   }
 
-  .no-print,
-  .no-print * {
+  body:has(.modal-overlay) .modal-overlay .modal,
+  body:has(.modal-overlay) .modal-overlay .modal-body {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body:has(.modal-backdrop) * {
+    visibility: hidden !important;
+  }
+
+  body:has(.modal-backdrop) .modal-backdrop,
+  body:has(.modal-backdrop) .modal-backdrop > div,
+  body:has(.modal-backdrop) .modal-backdrop > div * {
+    visibility: visible !important;
+  }
+
+  body:has(.modal-backdrop) .modal-backdrop {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  body:has(.modal-backdrop) .modal-backdrop > div {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Ensure modal-footer, modal buttons, and .no-print remain completely hidden even inside visible modals */
+  body:has(.modal-overlay) .modal-footer,
+  body:has(.modal-overlay) .modal-header button,
+  body:has(.modal-overlay) .no-print,
+  body:has(.modal-overlay) button:not(.print-visible),
+  body:has(.modal-backdrop) .modal-footer,
+  body:has(.modal-backdrop) .no-print,
+  body:has(.modal-backdrop) button:not(.print-visible) {
     display: none !important;
     visibility: hidden !important;
   }
@@ -2889,11 +3034,6 @@ tbody tr.row-completed { opacity: 0.7; }
   .page-break {
     page-break-after: always !important;
     break-after: page !important;
-  }
-
-  @page {
-    size: A4 portrait;
-    margin: 10mm 12mm;
   }
 }
 /* ============================================================

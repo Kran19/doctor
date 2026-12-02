@@ -18,7 +18,7 @@ import {
   Patient, BillRecord, BillItem, ClinicalRecord, LabDocument
 } from '@/store';
 import EncounterTimeline from '@/components/EncounterTimeline';
-import ProcedureConsentForm, { TWELVE_CONSENT_TEMPLATES, ConsentPatientInfo } from '@/components/ProcedureConsentForm';
+import ProcedureConsentForm, { TWELVE_CONSENT_TEMPLATES, ConsentPatientInfo, printElementA4 } from '@/components/ProcedureConsentForm';
 import { vitalsApi, consultationApi } from '@/services/apiClient';
 
 import { CONSENT_TEMPLATES, cleanMrd, cleanDoctorName } from '@/features/reception/intakeUtils';
@@ -2595,7 +2595,10 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                 >
                   <Send size={14} /> Send SMS / WhatsApp Copy
                 </button>
-                <button className="btn btn-primary" onClick={() => window.print()}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => printElementA4('tax-invoice-receipt', `MedFlow_Invoice_${createdInvoiceData.invoiceNumber}`)}
+                >
                   <Printer size={15} /> Print Official Tax Invoice
                 </button>
               </div>

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { printElementA4 } from '@/lib/printUtils';
 import {
   RotateCcw, Search, CheckCircle2, AlertTriangle, ArrowRight,
   User, Calendar, DollarSign, FileText, Printer, ShieldAlert,
@@ -570,7 +571,7 @@ export default function MedicalReturnsPage() {
           zIndex: 1000,
           padding: 20
         }}>
-          <div style={{
+          <div id="pharmacy-return-slip-printable" style={{
             background: '#ffffff',
             borderRadius: 12,
             width: '100%',
@@ -586,7 +587,7 @@ export default function MedicalReturnsPage() {
                   <div style={{ fontSize: '0.78rem', opacity: 0.9 }}>Ref: {returnReceipt.returnRef}</div>
                 </div>
               </div>
-              <button onClick={() => setReturnReceipt(null)} style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer' }}>
+              <button className="no-print" onClick={() => setReturnReceipt(null)} style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer' }}>
                 <X size={20} />
               </button>
             </div>
@@ -625,9 +626,9 @@ export default function MedicalReturnsPage() {
                 <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#059669' }}>₹{returnReceipt.refundTotal.toFixed(2)}</span>
               </div>
 
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div className="no-print" style={{ display: 'flex', gap: 10 }}>
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => printElementA4('pharmacy-return-slip-printable', `MedFlow_Return_Slip_${returnReceipt.returnRef}`)}
                   style={{
                     flex: 1,
                     display: 'flex',
