@@ -25,21 +25,21 @@ export default function AdminDashboardPage() {
 
   const [dateRange, setDateRange] = useState<'TODAY' | 'WEEK' | 'MONTH'>('TODAY');
 
-  // Active Consent Form State for Dashboard (Bound to Mahesh Kumar C003-001-190926 • Face Diode Laser)
+  // Active Consent Form State for Dashboard
   const [dashboardConsentPatient, setDashboardConsentPatient] = useState<ConsentPatientInfo>({
-    name: 'Mahesh Kumar',
-    gender: 'M (Male / પુરૂષ)',
-    age: '45 Yrs',
-    place: 'Surat',
-    ipdNo: 'IPD-2026-089',
-    mrdNo: 'MRD-2026-0001',
-    caseNo: 'C003-001-190926',
-    procedureName: 'HAIR REMOVAL - DIODE (TRIPLE WAVELENGTH)',
-    bodyPart: 'FACE',
-    date: '2026-03-25',
-    doctorName: 'Dr. Raj Valaki, MBBS, MD (Dermatology)',
-    clinicName: 'MEDFLOW MULTISPECIALITY CLINIC & LASER AESTHETICS CENTRE',
-    language: 'Gujarati'
+    name: '',
+    gender: '',
+    age: '',
+    place: '',
+    ipdNo: '',
+    mrdNo: '',
+    caseNo: '',
+    procedureName: '',
+    bodyPart: '',
+    date: new Date().toISOString().split('T')[0],
+    doctorName: '',
+    clinicName: 'MEDFLOW MULTISPECIALITY CLINIC',
+    language: 'English'
   });
 
   // Key Metrics Calculations
@@ -56,27 +56,35 @@ export default function AdminDashboardPage() {
   const lowStockItems = inventory.filter(i => i.stock <= i.reorderLevel);
   const outOfStockItems = inventory.filter(i => i.stock === 0);
 
-  // Consultations by Doctor
+  // Consultations by Doctor (live from queue)
   const doctorCaseCounts = useMemo(() => {
-    return [
-      { name: 'Dr. Raj Valaki', specialty: 'General & Internal Medicine', count: 18, color: '#4338ca' },
-      { name: 'Dr. Sarah Jenkins', specialty: 'Dermatology & Cosmetology', count: 14, color: '#0284c7' },
-      { name: 'Dr. Kalp Patel', specialty: 'Orthopedics & Joint Care', count: 10, color: '#059669' }
-    ];
-  }, []);
+    const palette = ['#4338ca', '#0284c7', '#059669', '#d97706', '#7c3aed'];
+    const counts = new Map<string, number>();
+    for (const q of queue) {
+      const name = q.doctorName || 'Unassigned';
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([name, count], idx) => ({
+      name,
+      specialty: 'OPD Consultation',
+      count,
+      color: palette[idx % palette.length],
+    }));
+  }, [queue]);
 
-  // 30-Day Revenue Trend Mock Dataset (Smooth Area Curve)
+  // 30-Day Revenue Trend (live from bills)
   const revenueDays = useMemo(() => {
-    return [
-      { day: '01', rev: 28000 }, { day: '03', rev: 32500 }, { day: '05', rev: 35000 },
-      { day: '07', rev: 41000 }, { day: '09', rev: 38000 }, { day: '11', rev: 45000 },
-      { day: '13', rev: 42000 }, { day: '15', rev: 48500 }, { day: '17', rev: 52000 },
-      { day: '19', rev: 48500 }, { day: '21', rev: 56000 }, { day: '23', rev: 59000 },
-      { day: '25', rev: 62000 }, { day: '27', rev: 58000 }, { day: '29', rev: 64000 }
-    ];
-  }, []);
+    const days = ['01', '03', '05', '07', '09', '11', '13', '15', '17', '19', '21', '23', '25', '27', '29'];
+    const byDay = new Map<string, number>();
+    for (const b of bills) {
+      if (b.status !== 'PAID' && b.status !== 'PARTIAL') continue;
+      const dayPart = (b.date || '').split('-')[2] || '01';
+      byDay.set(dayPart, (byDay.get(dayPart) || 0) + (b.collectedAmount || b.netAmount || 0));
+    }
+    return days.map(day => ({ day, rev: byDay.get(day) || 0 }));
+  }, [bills]);
 
-  const maxRevenue = Math.max(...revenueDays.map(d => d.rev));
+  const maxRevenue = Math.max(0, ...revenueDays.map(d => d.rev));
 
   const handleExportBI = () => {
     addNotification({
@@ -440,7 +448,7 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#10b981', background: '#ECFDF5', padding: '4px 10px', borderRadius: 6 }}>
-              Peak: ₹64,000 / Day
+              Peak: ₹{maxRevenue.toLocaleString('en-IN')} / Day
             </div>
           </div>
 

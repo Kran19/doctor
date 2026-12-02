@@ -77,10 +77,10 @@ export default function DashboardPage() {
       bills.filter(b => b.status === 'PENDING' || b.balance > 0).length;
 
     return {
-      todayAppointments: todayAppointments.length || 18,
-      arrivedPatients: arrivedPatients || 7,
-      waitingForDoctor: waitingForDoctor || 5,
-      paymentPending: paymentPending || 3,
+      todayAppointments: todayAppointments.length,
+      arrivedPatients,
+      waitingForDoctor,
+      paymentPending,
     };
   }, [queue, todayAppointments, bills]);
 

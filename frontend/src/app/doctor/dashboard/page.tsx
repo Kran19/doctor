@@ -60,8 +60,8 @@ export default function DoctorDashboardPage() {
     const inConsultationCount = doctorQueue.filter(q => q.status === 'IN_SESSION').length;
 
     return {
-      total: totalPatients || 18,
-      arrived: arrivedCount || 7,
+      total: totalPatients,
+      arrived: arrivedCount,
       called: calledCount,
       inConsultation: inConsultationCount
     };

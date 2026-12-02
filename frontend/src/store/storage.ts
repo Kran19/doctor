@@ -5,14 +5,15 @@ const isClient = typeof window !== 'undefined';
 
 // Automatic clean slate migration: ensure old mock data and bloated storage entries are wiped from browser storage
 if (isClient) {
-  const CLEAN_SLATE_KEY = 'medflow_live_clean_slate_v9';
+  const CLEAN_SLATE_KEY = 'medflow_live_clean_slate_v10';
   try {
     if (!localStorage.getItem(CLEAN_SLATE_KEY)) {
       const keysToClear = [
         'doctor-patients', 'doctor-queue', 'doctor-appointments',
         'doctor-billing', 'doctor-clinical', 'doctor-lab', 'doctor-lab-orders',
-        'doctor-followup', 'doctor-leaves', 'doctor-chat', 'doctor-consultation',
-        'doctor-pharmacy', 'doctor-admin', 'medflow-browser-state-v1'
+        'doctor-inventory', 'doctor-investigation-catalog', 'doctor-procedure-catalog',
+        'doctor-doctors', 'doctor-followup', 'doctor-leaves', 'doctor-chat',
+        'doctor-consultation', 'doctor-pharmacy', 'doctor-admin', 'medflow-browser-state-v1'
       ];
       keysToClear.forEach(k => {
         try { localStorage.removeItem(k); } catch {}
