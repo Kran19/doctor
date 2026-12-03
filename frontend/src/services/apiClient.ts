@@ -141,6 +141,19 @@ export const consultationApi = {
     }),
 };
 
+// 5b. Treatment Protocols & Multi-Visit Sessions
+export const treatmentProtocolApi = {
+  getByCaseId: (caseId: string) =>
+    apiRequest(`/treatment-protocol/${encodeURIComponent(caseId)}`),
+  getByPatientId: (patientId: string) =>
+    apiRequest(`/treatment-protocol/patient/${encodeURIComponent(patientId)}`),
+  save: (caseId: string, payload: { patientId?: string; protocol: any; sessions: any[] }) =>
+    apiRequest(`/treatment-protocol/${encodeURIComponent(caseId)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
 // 6. Billing & Invoices
 export const billingApi = {
   getAll: (status?: string) => {

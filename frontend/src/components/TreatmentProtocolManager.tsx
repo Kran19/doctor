@@ -1,24 +1,36 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Zap, Calendar, Clock, Check, Ban, AlertCircle, CheckCircle2,
   Plus, X, RotateCcw, LayoutGrid, List, Sparkles,
-  ArrowRight, ShieldCheck, RefreshCw, UserCheck, Stethoscope
+  ArrowRight, ShieldCheck, RefreshCw, UserCheck, Stethoscope, Save, History
 } from 'lucide-react';
 import {
   useConsultationStore,
   useUIStore,
   ProcedureExecutionItem,
   TreatmentProtocol,
-  DEFAULT_TREATMENT_PROTOCOL,
-  DEFAULT_TREATMENT_SESSIONS,
+  SavedTreatmentProtocolEntry,
+  createFreshTreatmentProtocol,
   formatToDDMMYYYY,
   parseAnyDate,
   addDaysToFormattedDate,
   notifyTabSync,
   CURRENT_TAB_ID
 } from '@/store';
+import { treatmentProtocolApi } from '@/services/apiClient';
+
+function toIsoDateInput(dateStr?: string): string {
+  if (!dateStr) return new Date().toISOString().split('T')[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const parsed = parseAnyDate(dateStr);
+  if (isNaN(parsed.getTime())) return new Date().toISOString().split('T')[0];
+  const y = parsed.getFullYear();
+  const m = String(parsed.getMonth() + 1).padStart(2, '0');
+  const d = String(parsed.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 interface TreatmentProtocolManagerProps {
   caseId?: string;
@@ -38,10 +50,9 @@ export default function TreatmentProtocolManager({
   const { addNotification } = useUIStore();
   const consultationStore = useConsultationStore();
 
-  // Resolve the single source of truth Case ID
+  // Resolve the current consultation visit Case ID
   const caseId = useMemo(() => {
     if (initialCaseId) return initialCaseId;
-    // If patientId provided, check if any active or existing session has this patientId
     if (patientId) {
       for (const [cId, sess] of Object.entries(consultationStore.sessions)) {
         if (sess.patientId === patientId) return cId;
@@ -50,15 +61,38 @@ export default function TreatmentProtocolManager({
         return consultationStore.activeSession.caseId;
       }
     }
-    return 'C005-001-23092026';
+    return `CASE-${Date.now()}`;
   }, [initialCaseId, patientId, consultationStore.sessions, consultationStore.activeSession]);
 
-  // Tab synchronization tick state
+  const resolvedPatientId = useMemo(() => {
+    if (patientId) return patientId;
+    const sess = consultationStore.sessions[caseId] || consultationStore.activeSession;
+    return sess?.patientId || '';
+  }, [patientId, caseId, consultationStore.sessions, consultationStore.activeSession]);
+
+  const defaultTherapistName = useMemo(() => {
+    const sess = consultationStore.sessions[caseId] || consultationStore.activeSession;
+    return sess?.doctorName || 'Dr. Raj Valaki';
+  }, [caseId, consultationStore.sessions, consultationStore.activeSession]);
+
+  // Multi-visit saved protocols list for this patient (across ALL visits/cases)
+  const [patientProtocols, setPatientProtocols] = useState<SavedTreatmentProtocolEntry[]>([]);
+  const [activeRecordKey, setActiveRecordKey] = useState<string>(caseId);
+  const [activeSessions, setActiveSessions] = useState<ProcedureExecutionItem[]>([]);
+  const [protocolForm, setProtocolForm] = useState<TreatmentProtocol>(() =>
+    createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName)
+  );
+
+  // Sync / UI status state
   const [syncTick, setSyncTick] = useState<number>(Date.now());
-  const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
+  const [lastSyncTime, setLastSyncTime] = useState<string>('Ready');
+  const [isSavingProtocol, setIsSavingProtocol] = useState<boolean>(false);
+  const [saveBanner, setSaveBanner] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
-  const [procCatalogSearch, setProcCatalogSearch] = useState('');
   const [showLevel2, setShowLevel2] = useState<boolean>(true);
+  const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRecordKeyRef = useRef<string>(activeRecordKey);
+  activeRecordKeyRef.current = activeRecordKey;
 
   // Modals state
   const [cancelModalState, setCancelModalState] = useState<{
@@ -73,8 +107,8 @@ export default function TreatmentProtocolManager({
     procedureId: null,
     reason: 'NOT TACKEN - Not avelibal',
     customNote: 'NOT TACKEN - Not avelibal',
-    rescheduledDate: '20/04/2026',
-    rate: 2250
+    rescheduledDate: formatToDDMMYYYY(new Date(Date.now() + 7 * 86400000)),
+    rate: 0
   });
 
   const [delayModalState, setDelayModalState] = useState<{
@@ -89,68 +123,133 @@ export default function TreatmentProtocolManager({
     reason: 'Client conflict - delay +12 days'
   });
 
-  // Load clinical procedures when caseId/patientId is active
+  // Load clinical procedures for Images tab compatibility
   useEffect(() => {
-    consultationStore.loadClinicalProcedures(caseId, patientId);
-  }, [caseId, patientId]);
+    consultationStore.loadClinicalProcedures(caseId, resolvedPatientId);
+  }, [caseId, resolvedPatientId]);
 
-  // Single Source of Truth Session & Protocol extraction
-  const sessionData = useMemo(() => {
-    const fromStore = consultationStore.sessions[caseId] ||
-      (consultationStore.activeSession?.caseId === caseId ? consultationStore.activeSession : null) ||
-      (patientId ? Object.values(consultationStore.sessions).find(s => s.patientId === patientId) : null);
+  // Hydrate current case + all historical protocols for this patient from Backend API + Zustand
+  useEffect(() => {
+    let cancelled = false;
 
-    const protocol: TreatmentProtocol = fromStore?.treatmentProtocol || {
-      ...DEFAULT_TREATMENT_PROTOCOL,
-      caseId,
-      patientId: patientId || ''
+    const collectLocalPatientProtocols = (): SavedTreatmentProtocolEntry[] => {
+      const map = new Map<string, SavedTreatmentProtocolEntry>();
+      const allSessions = Object.values(consultationStore.sessions || {});
+      for (const s of allSessions) {
+        if (!s) continue;
+        const matchesPatient = resolvedPatientId ? s.patientId === resolvedPatientId : s.caseId === caseId;
+        if (!matchesPatient) continue;
+        const hasProtocol = Boolean(s.treatmentProtocol?.procedureName || (s.procedures && s.procedures.length > 0));
+        if (!hasProtocol) continue;
+        const proto: TreatmentProtocol = s.treatmentProtocol
+          ? { ...s.treatmentProtocol, startDate: toIsoDateInput(s.treatmentProtocol.startDate) }
+          : createFreshTreatmentProtocol(s.caseId, s.patientId, s.doctorName);
+        map.set(s.caseId, {
+          recordKey: s.caseId,
+          caseId: s.caseId,
+          patientId: s.patientId || resolvedPatientId,
+          protocol: proto,
+          sessions: Array.isArray(s.procedures) ? s.procedures : [],
+          updatedAt: proto.updatedAt || new Date().toISOString(),
+        });
+      }
+      return Array.from(map.values());
     };
 
-    const clinProcs = fromStore?.clinicalProcedures || [];
-    const procName = protocol.procedureName || 'Hair Removal';
-    const targetProc = clinProcs.find(p => p.id === protocol.procedureId || p.name.toLowerCase() === procName.toLowerCase()) || clinProcs[0];
+    const hydrate = async () => {
+      const localList = collectLocalPatientProtocols();
+      const [caseRes, patRes] = await Promise.all([
+        treatmentProtocolApi.getByCaseId(caseId).catch(() => null),
+        resolvedPatientId ? treatmentProtocolApi.getByPatientId(resolvedPatientId).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
 
-    let procedures: ProcedureExecutionItem[];
-    if (targetProc && targetProc.sessions && targetProc.sessions.length > 0) {
-      procedures = targetProc.sessions.map((sess, idx) => {
-        const existingItem = (fromStore?.procedures || []).find(p => p.id === sess.id || p.sessionNumber === sess.sessionNumber);
-        return {
-          id: sess.id,
-          procedureId: targetProc.id,
-          caseId,
-          patientId: patientId || '',
-          procedureName: targetProc.name,
-          scheduledDate: sess.date || existingItem?.scheduledDate || formatToDDMMYYYY(new Date()),
-          performanceDate: sess.status === 'Done' ? (sess.date || existingItem?.performanceDate || '') : (existingItem?.performanceDate || ''),
-          sessionNumber: sess.sessionNumber || (idx + 1),
-          totalSessions: targetProc.sessions.length,
-          sessionsCount: `${sess.sessionNumber || idx + 1}/${targetProc.sessions.length}`,
-          therapist: sess.therapist || existingItem?.therapist || 'Dr Valaki',
-          bodyPart: sess.bodyPart || existingItem?.bodyPart || 'FACE',
-          status: (sess.status as any) || existingItem?.status || 'Pending',
-          paymentStatus: sess.status === 'Done' ? 'Done' : (existingItem?.paymentStatus || 'Pending'),
-          price: existingItem?.price || 2250,
-          rate: existingItem?.rate || 2250,
-          remark: sess.doctorObservation || existingItem?.remark || `Session ${sess.sessionNumber || idx + 1} scheduled/recorded.`
+      const mergedMap = new Map<string, SavedTreatmentProtocolEntry>();
+      for (const item of localList) {
+        mergedMap.set(item.recordKey, item);
+      }
+
+      const backendRecords: any[] = [];
+      if (patRes?.success && Array.isArray(patRes.data)) {
+        backendRecords.push(...patRes.data);
+      }
+      if (caseRes?.success && caseRes.protocol) {
+        backendRecords.push({
+          caseId: caseRes.caseId || caseId,
+          patientId: caseRes.patientId || resolvedPatientId,
+          protocol: caseRes.protocol,
+          sessions: Array.isArray(caseRes.sessions) ? caseRes.sessions : [],
+          updatedAt: caseRes.updatedAt,
+        });
+      }
+
+      for (const rec of backendRecords) {
+        const rKey = rec.caseId;
+        if (!rKey) continue;
+        const rawProto = rec.protocol || {};
+        const normProto: TreatmentProtocol = {
+          ...createFreshTreatmentProtocol(rKey.split('::')[0] || caseId, rec.patientId || resolvedPatientId, defaultTherapistName),
+          ...rawProto,
+          caseId: rawProto.caseId || rKey.split('::')[0] || caseId,
+          patientId: rec.patientId || rawProto.patientId || resolvedPatientId,
+          startDate: toIsoDateInput(rawProto.startDate),
+          updatedAt: rec.updatedAt || rawProto.updatedAt || new Date().toISOString(),
         };
-      });
-    } else if (fromStore?.procedures && fromStore.procedures.length > 0) {
-      procedures = fromStore.procedures;
-    } else {
-      procedures = DEFAULT_TREATMENT_SESSIONS;
-    }
+        const normSessions: ProcedureExecutionItem[] = Array.isArray(rec.sessions) ? rec.sessions : [];
+        const existing = mergedMap.get(rKey);
+        if (!existing || new Date(normProto.updatedAt || 0).getTime() >= new Date(existing.updatedAt || 0).getTime()) {
+          mergedMap.set(rKey, {
+            recordKey: rKey,
+            caseId: normProto.caseId,
+            patientId: normProto.patientId,
+            protocol: normProto,
+            sessions: normSessions,
+            updatedAt: normProto.updatedAt || new Date().toISOString(),
+          });
+        }
+      }
 
-    return { protocol, procedures };
-  }, [caseId, patientId, consultationStore.sessions, consultationStore.activeSession, syncTick]);
+      const sortedList = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+      );
+      setPatientProtocols(sortedList);
 
-  // Local editable form fields synced to session protocol
-  const [protocolForm, setProtocolForm] = useState<TreatmentProtocol>(sessionData.protocol);
+      // Select protocol to show:
+      // 1. Exact record for this visit caseId (if it exists)
+      // 2. Otherwise the patient's most recent ongoing (incomplete) protocol from an earlier visit so Visit 2+ continues seamlessly!
+      // 3. Otherwise the patient's most recent saved protocol
+      // 4. Otherwise a fresh blank protocol for today's visit
+      const exactForVisit = sortedList.find(p => p.recordKey === caseId);
+      const ongoingFromEarlierVisit = sortedList.find(p =>
+        p.sessions.length > 0 && p.sessions.some(s => s.status !== 'Done' && s.status !== 'Cancelled')
+      );
+      const chosen = exactForVisit || ongoingFromEarlierVisit || sortedList[0] || null;
 
-  // Sync protocolForm when store updates from either tab
-  useEffect(() => {
-    setProtocolForm(sessionData.protocol);
-    setLastSyncTime(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-  }, [sessionData.protocol]);
+      if (chosen) {
+        setActiveRecordKey(chosen.recordKey);
+        setProtocolForm(chosen.protocol);
+        setActiveSessions(chosen.sessions);
+        // Mirror into current consultationStore caseId so Consent, Billing, and Final Report tabs stay in sync
+        consultationStore.setProtocolAndSessions(caseId, chosen.protocol, chosen.sessions);
+        setLastSyncTime(new Date(chosen.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+      } else {
+        setActiveRecordKey(caseId);
+        const fresh = createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName);
+        setProtocolForm(fresh);
+        setActiveSessions([]);
+        setLastSyncTime('New Protocol');
+      }
+    };
+
+    hydrate();
+    return () => { cancelled = true; };
+  }, [caseId, resolvedPatientId, syncTick]);
+
+  // Unified sessionData view object (used throughout the template below)
+  const sessionData = useMemo(() => ({
+    protocol: protocolForm,
+    procedures: activeSessions,
+  }), [protocolForm, activeSessions]);
 
   // Real-time Cross-Tab BroadcastChannel & Storage Listener
   useEffect(() => {
@@ -164,7 +263,6 @@ export default function TreatmentProtocolManager({
           if (event.data?.tabId === CURRENT_TAB_ID) return;
           if (event.data?.key === 'doctor-consultation' || event.data?.key === 'treatment-protocol') {
             setSyncTick(Date.now());
-            setLastSyncTime(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
             if (onChanged) onChanged();
           }
         };
@@ -174,7 +272,6 @@ export default function TreatmentProtocolManager({
     const handleStorageEvent = (e: StorageEvent) => {
       if (e.key === 'doctor-consultation') {
         setSyncTick(Date.now());
-        setLastSyncTime(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
         if (onChanged) onChanged();
       }
     };
@@ -187,36 +284,128 @@ export default function TreatmentProtocolManager({
     };
   }, [onChanged]);
 
-  // Push changes to server API endpoint in background
-  const syncWithServerApi = useCallback(async (_action?: string, _extraData?: unknown) => {
-    notifyTabSync('doctor-consultation');
-  }, []);
+  // Persist protocol + sessions to Zustand, patientProtocols list, AND Backend PostgreSQL/API
+  const persistProtocolState = useCallback(async (
+    recordKey: string,
+    nextProtocol: TreatmentProtocol,
+    nextSessions: ProcedureExecutionItem[],
+    showToastMessage?: string
+  ) => {
+    const nowIso = new Date().toISOString();
+    const stampedProtocol: TreatmentProtocol = {
+      ...nextProtocol,
+      patientId: nextProtocol.patientId || resolvedPatientId,
+      caseId: nextProtocol.caseId || recordKey.split('::')[0] || caseId,
+      updatedAt: nowIso,
+    };
 
-  // Level 1: Auto-generate future schedule dates
-  const liveCalculatedFutureDates = useMemo(() => {
-    const count = Math.max(1, protocolForm.totalSessions || 4);
-    const interval = Math.max(1, protocolForm.intervalDays || 20);
-    const startStr = protocolForm.startDate || '2026-03-25';
-    const parsedStart = parseAnyDate(startStr);
-    let curr = formatToDDMMYYYY(parsedStart);
+    // 1. Update local state & patient protocol history list immediately
+    setProtocolForm(stampedProtocol);
+    setActiveSessions(nextSessions);
+    setPatientProtocols(prev => {
+      const entry: SavedTreatmentProtocolEntry = {
+        recordKey,
+        caseId: stampedProtocol.caseId,
+        patientId: stampedProtocol.patientId,
+        protocol: stampedProtocol,
+        sessions: nextSessions,
+        updatedAt: nowIso,
+      };
+      const filtered = prev.filter(p => p.recordKey !== recordKey);
+      return [entry, ...filtered];
+    });
 
-    const dates: string[] = [];
-    for (let i = 0; i < count; i++) {
-      dates.push(curr);
-      curr = addDaysToFormattedDate(curr, interval);
+    // 2. Sync to Zustand Consultation Store (for Consent, Billing, Print Center, Final Report)
+    consultationStore.setProtocolAndSessions(caseId, stampedProtocol, nextSessions);
+    if (recordKey !== caseId && !recordKey.includes('::')) {
+      consultationStore.setProtocolAndSessions(recordKey, stampedProtocol, nextSessions);
     }
-    return dates;
-  }, [protocolForm.startDate, protocolForm.intervalDays, protocolForm.totalSessions]);
 
-  // Execute Auto-Generate Schedule into the single source of truth
-  const handleApplyAutoGeneratedSchedule = () => {
+    // 3. Persist to Backend API
+    setIsSavingProtocol(true);
+    try {
+      await treatmentProtocolApi.save(recordKey, {
+        patientId: stampedProtocol.patientId,
+        protocol: stampedProtocol,
+        sessions: nextSessions,
+      });
+      const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setLastSyncTime(`Saved ${timeStr}`);
+      if (showToastMessage) {
+        setSaveBanner(showToastMessage);
+        setTimeout(() => setSaveBanner(prev => (prev === showToastMessage ? null : prev)), 4000);
+        addNotification({ type: 'success', message: showToastMessage });
+      }
+    } catch (err: any) {
+      console.warn('[TreatmentProtocol] Backend save warning (saved locally):', err?.message);
+      const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      setLastSyncTime(`Saved locally ${timeStr}`);
+      if (showToastMessage) {
+        setSaveBanner(`${showToastMessage} (local cache)`);
+        setTimeout(() => setSaveBanner(null), 4000);
+      }
+    } finally {
+      setIsSavingProtocol(false);
+    }
+
+    notifyTabSync('treatment-protocol');
+    notifyTabSync('doctor-consultation');
+    if (onChanged) onChanged();
+  }, [caseId, resolvedPatientId, consultationStore, addNotification, onChanged]);
+
+  // Debounced persist for rapid field keystrokes in cards/spreadsheet
+  const scheduleDebouncedPersist = useCallback((
+    recordKey: string,
+    nextProtocol: TreatmentProtocol,
+    nextSessions: ProcedureExecutionItem[]
+  ) => {
+    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
+    saveDebounceRef.current = setTimeout(() => {
+      persistProtocolState(recordKey, nextProtocol, nextSessions);
+    }, 450);
+  }, [persistProtocolState]);
+
+  // Switch between any saved protocol in the patient's multi-visit history
+  const handleSelectSavedProtocol = (entry: SavedTreatmentProtocolEntry) => {
+    setActiveRecordKey(entry.recordKey);
+    setProtocolForm({ ...entry.protocol, startDate: toIsoDateInput(entry.protocol.startDate) });
+    setActiveSessions(entry.sessions || []);
+    consultationStore.setProtocolAndSessions(caseId, entry.protocol, entry.sessions || []);
+    setShowLevel2(true);
+    setSaveBanner(`Loaded protocol "${entry.protocol.procedureName || 'Untitled'}" (${entry.caseId})`);
+    setTimeout(() => setSaveBanner(null), 3000);
+  };
+
+  // Start a NEW protocol while keeping all old protocols & completed visits saved!
+  const handleStartNewProtocol = async () => {
+    // First make sure current protocol is saved if it has any name or sessions
+    if (protocolForm.procedureName.trim() || activeSessions.length > 0) {
+      await persistProtocolState(activeRecordKey, protocolForm, activeSessions);
+    }
+    const newRecordKey = patientProtocols.some(p => p.recordKey === caseId)
+      ? `${caseId}::proto-${Date.now()}`
+      : caseId;
+    const fresh = createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName);
+    setActiveRecordKey(newRecordKey);
+    setProtocolForm(fresh);
+    setActiveSessions([]);
+    setShowLevel2(true);
+    setSaveBanner('Previous protocol preserved in history. Configure your new protocol below and click Auto-Generate or Save.');
+    setTimeout(() => setSaveBanner(null), 5000);
+  };
+
+  // Manual Save button for protocol configuration + sessions
+  const handleSaveProtocolNow = async () => {
+    if (!protocolForm.procedureName.trim()) {
+      addNotification({ type: 'warning', message: 'Please enter a Procedure / Tech name before saving.' });
+      return;
+    }
     const count = Math.max(1, Number(protocolForm.totalSessions) || 1);
     const disc = Number(protocolForm.discountPercent) || 0;
     const actual = Number(protocolForm.actualPrice) || 0;
     const after = Math.round(actual * (1 - disc / 100));
     const rate = Math.round(after / count);
-    const bMode = protocolForm.billingMode || 'session_wise';
-    const updatedProtocol: TreatmentProtocol = {
+    const normalized: TreatmentProtocol = {
       ...protocolForm,
       totalSessions: count,
       discountPercent: disc,
@@ -224,30 +413,144 @@ export default function TreatmentProtocolManager({
       afterDiscountPrice: after,
       total: after,
       ratePerSession: rate,
-      billingMode: bMode
+      billingMode: protocolForm.billingMode || 'session_wise',
+    };
+    await persistProtocolState(
+      activeRecordKey,
+      normalized,
+      activeSessions,
+      `Protocol "${normalized.procedureName}" saved (${activeSessions.length} sessions preserved).`
+    );
+  };
+
+  // Level 1: Auto-generate future schedule dates (preserving already-Done sessions!)
+  const liveCalculatedFutureDates = useMemo(() => {
+    const count = Math.max(1, protocolForm.totalSessions || 1);
+    const interval = Math.max(1, protocolForm.intervalDays || 20);
+    const startStr = protocolForm.startDate || new Date().toISOString().split('T')[0];
+    const parsedStart = parseAnyDate(startStr);
+    let curr = formatToDDMMYYYY(parsedStart);
+
+    const dates: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const existingDone = activeSessions[i];
+      if (existingDone && (existingDone.status === 'Done' || existingDone.paymentStatus === 'Done' || existingDone.paymentStatus === 'Paid')) {
+        const doneDate = existingDone.performanceDate || existingDone.scheduledDate || curr;
+        dates.push(doneDate);
+        curr = addDaysToFormattedDate(doneDate, interval);
+      } else {
+        dates.push(curr);
+        curr = addDaysToFormattedDate(curr, interval);
+      }
+    }
+    return dates;
+  }, [protocolForm.startDate, protocolForm.intervalDays, protocolForm.totalSessions, activeSessions]);
+
+  // Execute Auto-Generate Schedule while PRESERVING all completed/paid sessions from earlier visits
+  const handleApplyAutoGeneratedSchedule = async () => {
+    const procName = protocolForm.procedureName.trim() || 'Clinical Procedure';
+    const existingLockedCount = activeSessions.filter(
+      p => p.status === 'Done' || p.paymentStatus === 'Done' || p.paymentStatus === 'Paid'
+    ).length;
+    const count = Math.max(existingLockedCount, Math.max(1, Number(protocolForm.totalSessions) || 1));
+    const interval = Math.max(1, Number(protocolForm.intervalDays) || 20);
+    const disc = Number(protocolForm.discountPercent) || 0;
+    const actual = Number(protocolForm.actualPrice) || 0;
+    const after = Math.round(actual * (1 - disc / 100));
+    const rate = Math.round(after / count);
+    const bMode = protocolForm.billingMode || 'session_wise';
+
+    const updatedProtocol: TreatmentProtocol = {
+      ...protocolForm,
+      procedureName: procName,
+      totalSessions: count,
+      intervalDays: interval,
+      discountPercent: disc,
+      actualPrice: actual,
+      afterDiscountPrice: after,
+      total: after,
+      ratePerSession: rate,
+      billingMode: bMode,
+      caseId: protocolForm.caseId || caseId,
+      patientId: protocolForm.patientId || resolvedPatientId,
     };
 
-    consultationStore.generateProtocolSchedule(caseId, updatedProtocol);
+    // Build merged schedule: preserve all Done/Paid sessions, generate/update pending sessions
+    const startParsed = parseAnyDate(updatedProtocol.startDate || new Date().toISOString().split('T')[0]);
+    let nextDate = formatToDDMMYYYY(startParsed);
+    const mergedSessions: ProcedureExecutionItem[] = [];
+
+    for (let i = 1; i <= count; i++) {
+      const prev = activeSessions[i - 1];
+      const isLocked = Boolean(
+        prev && (prev.status === 'Done' || prev.paymentStatus === 'Done' || prev.paymentStatus === 'Paid')
+      );
+      if (isLocked && prev) {
+        mergedSessions.push({
+          ...prev,
+          sessionNumber: i,
+          totalSessions: count,
+          sessionsCount: `${i}/${count}`,
+          intervalDays: interval,
+        });
+        const anchor = prev.performanceDate || prev.scheduledDate || nextDate;
+        nextDate = addDaysToFormattedDate(anchor, interval);
+      } else {
+        mergedSessions.push({
+          ...(prev || {}),
+          id: prev?.id || `proc-${activeRecordKey}-${i}-${Date.now().toString(36)}`,
+          caseId: updatedProtocol.caseId,
+          patientId: updatedProtocol.patientId,
+          procedureName: procName,
+          scheduledDate: nextDate,
+          performanceDate: prev?.performanceDate || '',
+          sessionsCount: `${i}/${count}`,
+          sessionNumber: i,
+          totalSessions: count,
+          therapist: updatedProtocol.therapist || prev?.therapist || defaultTherapistName,
+          bodyPart: updatedProtocol.bodyPart || prev?.bodyPart || '',
+          intervalDays: interval,
+          status: prev?.status === 'Delayed' ? 'Delayed' : 'Pending',
+          paymentStatus: prev?.paymentStatus === 'Partially Paid' ? 'Partially Paid' : 'Pending',
+          rate,
+          price: rate,
+          skinType: prev?.skinType ?? '',
+          unit: prev?.unit ?? '',
+          power: prev?.power ?? '',
+          waveLength: prev?.waveLength ?? '',
+          pulseDuration: prev?.pulseDuration ?? '',
+          spotSize: prev?.spotSize ?? '',
+          pulseImpulse: prev?.pulseImpulse ?? '',
+          thickness: prev?.thickness ?? '',
+          density: prev?.density ?? '',
+          dotDensity: prev?.dotDensity ?? '',
+          shotsFired: prev?.shotsFired ?? '',
+          remark: prev?.remark || `Session ${i} scheduled (${interval}d interval).`,
+        });
+        nextDate = addDaysToFormattedDate(nextDate, interval);
+      }
+    }
+
     consultationStore.updateBilling({ procedureBillingMode: bMode });
-    syncWithServerApi('auto_generate', { protocol: updatedProtocol });
     setShowLevel2(true);
 
-    addNotification({
-      type: 'success',
-      message: `⚡ Auto-generated & unlocked ${count} session(s) (${updatedProtocol.intervalDays}d interval) in unified record!`
-    });
-
-    if (onChanged) onChanged();
+    const preservedMsg = existingLockedCount > 0
+      ? ` (${existingLockedCount} completed session${existingLockedCount > 1 ? 's' : ''} preserved)`
+      : '';
+    await persistProtocolState(
+      activeRecordKey,
+      updatedProtocol,
+      mergedSessions,
+      `Schedule updated & saved: ${count} session(s) for "${procName}"${preservedMsg}.`
+    );
 
     setTimeout(() => {
       const el = document.getElementById('level-2-execution-section');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 150);
   };
 
-  // Requirement 4: Centralized session creation from Procedure Tab
+  // Add a single extra session without touching any existing completed/pending sessions
   const [isAddingSession, setIsAddingSession] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
@@ -256,132 +559,194 @@ export default function TreatmentProtocolManager({
     setIsAddingSession(true);
     setSessionError(null);
     try {
-      const procedureName = protocolForm.procedureName || 'HAIR REMOVAL - DIODE';
-      let targetProcId = protocolForm.procedureId;
-
-      const activeSession = consultationStore.sessions[caseId] || consultationStore.activeSession;
-      const clinProcs = activeSession?.clinicalProcedures || [];
-      let targetProc = clinProcs.find(p => p.id === targetProcId || p.name.toLowerCase() === procedureName.toLowerCase());
-
-      if (!targetProc) {
-        targetProc = await consultationStore.createClinicalProcedure(caseId, {
-          name: procedureName,
-          therapist: protocolForm.therapist || 'Dr Valaki',
-          bodyPart: protocolForm.bodyPart || 'FACE',
-          category: 'Laser Therapy'
-        });
-      }
-
-      if (!targetProc) return;
-      const nextNum = Math.max(
-        (targetProc.sessions?.length || 0),
-        (sessionData.procedures?.length || 0)
-      ) + 1;
-
+      const procedureName = protocolForm.procedureName.trim() || 'Clinical Procedure';
+      const nextNum = activeSessions.length + 1;
       const interval = Math.max(1, protocolForm.intervalDays || 20);
-      const lastSession = sessionData.procedures[sessionData.procedures.length - 1];
-      const prevDate = lastSession?.scheduledDate || lastSession?.performanceDate || formatToDDMMYYYY(new Date());
-      const nextDate = addDaysToFormattedDate(prevDate, interval);
+      const lastSession = activeSessions[activeSessions.length - 1];
+      const nextDate = lastSession
+        ? addDaysToFormattedDate(lastSession.performanceDate || lastSession.scheduledDate || formatToDDMMYYYY(new Date()), interval)
+        : formatToDDMMYYYY(parseAnyDate(protocolForm.startDate || new Date().toISOString().split('T')[0]));
+      const rate = Number(protocolForm.ratePerSession) || (protocolForm.total ? Math.round(protocolForm.total / nextNum) : 0);
 
-      await consultationStore.createClinicalSession(caseId, targetProc.id, {
+      const newItem: ProcedureExecutionItem = {
+        id: `proc-${activeRecordKey}-${nextNum}-${Date.now().toString(36)}`,
+        caseId: protocolForm.caseId || caseId,
+        patientId: protocolForm.patientId || resolvedPatientId,
+        procedureName,
+        scheduledDate: nextDate,
+        performanceDate: '',
+        sessionsCount: `${nextNum}/${nextNum}`,
         sessionNumber: nextNum,
-        date: nextDate,
-        therapist: protocolForm.therapist || 'Dr Valaki',
-        bodyPart: protocolForm.bodyPart || 'FACE',
-        status: 'Pending'
-      });
+        totalSessions: nextNum,
+        therapist: protocolForm.therapist || defaultTherapistName,
+        bodyPart: protocolForm.bodyPart || '',
+        intervalDays: interval,
+        status: 'Pending',
+        paymentStatus: 'Pending',
+        rate,
+        price: rate,
+        remark: `Session ${nextNum} scheduled.`,
+      };
 
-      setProtocolForm(prev => ({
-        ...prev,
-        totalSessions: Math.max(prev.totalSessions || 0, nextNum)
+      const updatedSessions = [...activeSessions, newItem].map((item, idx, arr) => ({
+        ...item,
+        sessionNumber: idx + 1,
+        totalSessions: arr.length,
+        sessionsCount: `${idx + 1}/${arr.length}`,
       }));
 
-      addNotification({
-        type: 'success',
-        message: `⚡ Session ${nextNum} created in ${procedureName}! Visible in Images Tab.`
-      });
+      const updatedProtocol: TreatmentProtocol = {
+        ...protocolForm,
+        procedureName,
+        totalSessions: Math.max(protocolForm.totalSessions || 0, updatedSessions.length),
+      };
 
-      if (onChanged) onChanged();
+      await persistProtocolState(
+        activeRecordKey,
+        updatedProtocol,
+        updatedSessions,
+        `Session ${nextNum} added & saved to "${procedureName}".`
+      );
+
+      // Mirror into clinicalProcedures in background so Images tab stays aligned
+      try {
+        const activeSess = consultationStore.sessions[caseId] || consultationStore.activeSession;
+        const clinProcs = activeSess?.clinicalProcedures || [];
+        let targetProc = clinProcs.find(p => p.name.toLowerCase() === procedureName.toLowerCase());
+        if (!targetProc) {
+          targetProc = await consultationStore.createClinicalProcedure(caseId, {
+            name: procedureName,
+            therapist: updatedProtocol.therapist || defaultTherapistName,
+            bodyPart: updatedProtocol.bodyPart || '',
+            category: 'Clinical Procedure'
+          });
+        } else {
+          await consultationStore.createClinicalSession(caseId, targetProc.id, {
+            sessionNumber: nextNum,
+            date: nextDate,
+            therapist: updatedProtocol.therapist || defaultTherapistName,
+            bodyPart: updatedProtocol.bodyPart || '',
+            status: 'Pending'
+          });
+        }
+      } catch {}
     } catch (err: any) {
       console.error('Failed to create session in Procedure Tab:', err);
       const msg = `Failed to create session: ${err?.message || 'Server error'}`;
       setSessionError(msg);
-      addNotification({
-        type: 'danger',
-        message: msg
-      });
+      addNotification({ type: 'danger', message: msg });
     } finally {
       setIsAddingSession(false);
     }
   };
 
-  // Modify any session field directly (single source of truth mutation)
-  const handleSessionFieldChange = (procedureId: string, updates: Partial<ProcedureExecutionItem>) => {
-    consultationStore.updateSessionProcedure(caseId, procedureId, updates);
+  // Helper: cascade downstream unexecuted session dates when a session is marked Done or has performanceDate updated
+  const applySessionUpdate = (
+    list: ProcedureExecutionItem[],
+    procedureId: string,
+    updates: Partial<ProcedureExecutionItem>
+  ): ProcedureExecutionItem[] => {
+    const next = [...list];
+    const idx = next.findIndex(p => p.id === procedureId);
+    if (idx === -1) return next;
 
-    // Also update canonical ClinicalSession in store & backend
-    const targetItem = sessionData.procedures.find(p => p.id === procedureId);
-    const procName = targetItem?.procedureName || protocolForm.procedureName;
-    const activeSession = consultationStore.sessions[caseId] || consultationStore.activeSession;
-    const clinProcs = activeSession?.clinicalProcedures || [];
-    const matchedProc = clinProcs.find(p => p.id === targetItem?.procedureId || p.name.toLowerCase() === procName?.toLowerCase()) || clinProcs[0];
+    const oldProc = next[idx];
+    next[idx] = { ...oldProc, ...updates };
 
-    if (matchedProc) {
-      const matchedSess = matchedProc.sessions.find(s => s.id === procedureId || s.sessionNumber === targetItem?.sessionNumber);
-      const targetSessId = matchedSess ? matchedSess.id : procedureId;
-
-      consultationStore.updateClinicalSession(caseId, matchedProc.id, targetSessId, {
-        ...(updates.scheduledDate || updates.performanceDate ? { date: updates.performanceDate || updates.scheduledDate } : {}),
-        ...(updates.status ? { status: updates.status } : {}),
-        ...(updates.therapist ? { therapist: updates.therapist } : {}),
-        ...(updates.bodyPart ? { bodyPart: updates.bodyPart } : {}),
-        ...(updates.remark ? { doctorObservation: updates.remark } : {})
-      });
+    if (updates.status === 'Done' || updates.performanceDate) {
+      const perfDateStr = updates.performanceDate || oldProc.performanceDate || formatToDDMMYYYY(new Date());
+      let prevDate = perfDateStr;
+      for (let i = idx + 1; i < next.length; i++) {
+        if (next[i].status !== 'Done' && next[i].status !== 'Cancelled') {
+          const interval = next[i].intervalDays || protocolForm.intervalDays || 20;
+          const newSchedDate = addDaysToFormattedDate(prevDate, interval);
+          next[i] = {
+            ...next[i],
+            scheduledDate: newSchedDate,
+          };
+          prevDate = newSchedDate;
+        } else {
+          prevDate = next[i].performanceDate || next[i].scheduledDate;
+        }
+      }
     }
+    return next;
+  };
 
-    syncWithServerApi('update_session', { procedureId, updates });
-    if (onChanged) onChanged();
+  // Modify any session field directly (cards or 22-col spreadsheet) with auto-save to backend
+  const handleSessionFieldChange = (procedureId: string, updates: Partial<ProcedureExecutionItem>) => {
+    const nextSessions = applySessionUpdate(activeSessions, procedureId, updates);
+    setActiveSessions(nextSessions);
+    consultationStore.setProtocolAndSessions(caseId, protocolForm, nextSessions);
+    scheduleDebouncedPersist(activeRecordKey, protocolForm, nextSessions);
   };
 
   // Delay +12 Days Cascade Action
-  const handleExecuteDelay12Days = (procedureId: string, delayDays: number = 12, reason?: string) => {
-    consultationStore.delayProtocolSession(caseId, procedureId, delayDays, reason);
-    syncWithServerApi('delay_session', { procedureId, delayDays, reason });
+  const handleExecuteDelay12Days = async (procedureId: string, delayDays: number = 12, reason?: string) => {
+    const next = [...activeSessions];
+    const idx = next.findIndex(p => p.id === procedureId);
+    if (idx === -1) return;
 
-    const targetProc = sessionData.procedures.find(p => p.id === procedureId);
-    const sessionNum = targetProc?.sessionNumber || 2;
+    const target = next[idx];
+    const oldDate = target.scheduledDate || formatToDDMMYYYY(new Date());
+    const newTargetDate = addDaysToFormattedDate(oldDate, delayDays);
 
-    addNotification({
-      type: 'warning',
-      message: `⏱ Session ${sessionNum} delayed by +${delayDays}d. Downstream scheduled sessions shifted automatically across Doctor & Reception!`
-    });
+    next[idx] = {
+      ...target,
+      status: 'Delayed',
+      scheduledDate: newTargetDate,
+      remark: reason || `Delayed by +${delayDays} days (shifted from ${oldDate})`,
+    };
 
-    if (onChanged) onChanged();
+    for (let i = idx + 1; i < next.length; i++) {
+      if (next[i].status !== 'Done' && next[i].status !== 'Cancelled') {
+        next[i] = {
+          ...next[i],
+          scheduledDate: addDaysToFormattedDate(next[i].scheduledDate || newTargetDate, delayDays),
+        };
+      }
+    }
+
+    const sessionNum = target.sessionNumber || (idx + 1);
+    await persistProtocolState(
+      activeRecordKey,
+      protocolForm,
+      next,
+      `Session ${sessionNum} delayed by +${delayDays}d — downstream pending dates shifted & saved.`
+    );
   };
 
-  // Mark Session Done Action
-  const handleMarkSessionDone = (procedureId: string) => {
+  // Mark Session Done Action (records which visit caseId executed it & recalculates future visits)
+  const handleMarkSessionDone = async (procedureId: string) => {
     const todayFormatted = formatToDDMMYYYY(new Date());
+    const existing = activeSessions.find(p => p.id === procedureId);
     const updates: Partial<ProcedureExecutionItem> = {
       status: 'Done',
       performanceDate: todayFormatted,
-      paymentStatus: 'Done',
+      performedInCaseId: caseId,
+      paymentStatus: protocolForm.billingMode === 'full_package' ? 'Paid' : 'Done',
       completedInClinic: true,
-      remark: 'Session executed with recorded clinical settings.'
+      remark: existing?.remark && !existing.remark.includes('scheduled')
+        ? existing.remark
+        : `Session executed on ${todayFormatted} (Visit ${caseId}).`
     };
-    consultationStore.updateSessionProcedure(caseId, procedureId, updates);
-    syncWithServerApi('update_session', { procedureId, updates });
+    const nextSessions = applySessionUpdate(activeSessions, procedureId, updates);
+    const allDone = nextSessions.length > 0 && nextSessions.every(s => s.status === 'Done' || s.status === 'Cancelled');
+    const nextProtocol: TreatmentProtocol = {
+      ...protocolForm,
+      status: allDone ? 'COMPLETED' : 'ACTIVE',
+    };
 
-    addNotification({
-      type: 'success',
-      message: `✓ Session marked as Done (Performance Date: ${todayFormatted}). Synced to unified record.`
-    });
-
-    if (onChanged) onChanged();
+    await persistProtocolState(
+      activeRecordKey,
+      nextProtocol,
+      nextSessions,
+      `Session ${existing?.sessionNumber || ''} marked Done (${todayFormatted}) & saved to patient history.`
+    );
   };
 
-  // Cancel Session with Reason Action
-  const handleConfirmCancelSession = () => {
+  // Cancel / Reschedule Session with Reason Action
+  const handleConfirmCancelSession = async () => {
     if (!cancelModalState.procedureId) return;
     const isReschedule = cancelModalState.reason.toLowerCase().includes('f/u date') || cancelModalState.reason.toLowerCase().includes('reschedule');
 
@@ -394,19 +759,17 @@ export default function TreatmentProtocolManager({
       remark: cancelModalState.customNote || cancelModalState.reason
     };
 
-    consultationStore.updateSessionProcedure(caseId, cancelModalState.procedureId, updates);
-    syncWithServerApi('update_session', { procedureId: cancelModalState.procedureId, updates });
-
+    const nextSessions = applySessionUpdate(activeSessions, cancelModalState.procedureId, updates);
     setCancelModalState(s => ({ ...s, isOpen: false }));
 
-    addNotification({
-      type: isReschedule ? 'warning' : 'danger',
-      message: isReschedule
-        ? `Session rescheduled to ${cancelModalState.rescheduledDate}`
-        : `Session cancellation recorded (${cancelModalState.reason}). Unified record updated.`
-    });
-
-    if (onChanged) onChanged();
+    await persistProtocolState(
+      activeRecordKey,
+      protocolForm,
+      nextSessions,
+      isReschedule
+        ? `Session rescheduled to ${cancelModalState.rescheduledDate} & saved.`
+        : `Session cancellation recorded (${cancelModalState.reason}) & saved.`
+    );
   };
 
   return (
@@ -437,14 +800,161 @@ export default function TreatmentProtocolManager({
           <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: 0.2 }}>
             Treatment Protocol &amp; Sessions
           </span>
+          {activeRecordKey !== caseId && (
+            <span style={{
+              fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.2)',
+              color: '#FFFFFF', padding: '2px 9px', borderRadius: 999
+            }}>
+              Continuing from {protocolForm.caseId || activeRecordKey.split('::')[0]}
+            </span>
+          )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleSaveProtocolNow}
+            disabled={isSavingProtocol}
+            className="btn btn-sm"
+            style={{
+              background: '#10B981',
+              color: '#FFFFFF',
+              border: 'none',
+              fontWeight: 800,
+              fontSize: 11.5,
+              padding: '4px 11px',
+              borderRadius: 6,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              cursor: isSavingProtocol ? 'not-allowed' : 'pointer'
+            }}
+          >
+            <Save size={13} /> {isSavingProtocol ? 'Saving...' : 'Save Protocol'}
+          </button>
+          <button
+            type="button"
+            onClick={handleStartNewProtocol}
+            className="btn btn-sm"
+            style={{
+              background: 'rgba(255,255,255,0.16)',
+              color: '#FFFFFF',
+              border: '1px solid rgba(255,255,255,0.4)',
+              fontWeight: 800,
+              fontSize: 11.5,
+              padding: '4px 11px',
+              borderRadius: 6,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              cursor: 'pointer'
+            }}
+            title="Keep current protocol and all completed sessions saved in history, and start a fresh protocol"
+          >
+            <Plus size={13} /> New Protocol (Keep Old)
+          </button>
           <span style={{ fontSize: 11, color: '#E0F2FE', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <RefreshCw size={12} /> {lastSyncTime}
           </span>
         </div>
       </div>
+
+      {/* Multi-Visit Saved Protocols History Strip */}
+      {patientProtocols.length > 0 && (
+        <div style={{
+          padding: '10px 18px',
+          background: '#EFF6FF',
+          borderBottom: '1px solid #BFDBFE',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap'
+        }}>
+          <span style={{
+            fontSize: 11.5,
+            fontWeight: 800,
+            color: '#1E40AF',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            marginRight: 4
+          }}>
+            <History size={14} /> Saved Protocols ({patientProtocols.length}):
+          </span>
+          {patientProtocols.map((entry) => {
+            const isSelected = entry.recordKey === activeRecordKey;
+            const doneCount = (entry.sessions || []).filter(s => s.status === 'Done').length;
+            const totalCount = entry.sessions?.length || entry.protocol.totalSessions || 0;
+            const isCompleted = totalCount > 0 && doneCount >= totalCount;
+            return (
+              <button
+                key={entry.recordKey}
+                type="button"
+                onClick={() => handleSelectSavedProtocol(entry)}
+                style={{
+                  border: isSelected ? '1.5px solid #0369A1' : '1px solid #CBD5E1',
+                  background: isSelected ? '#0369A1' : '#FFFFFF',
+                  color: isSelected ? '#FFFFFF' : '#0F172A',
+                  borderRadius: 8,
+                  padding: '5px 11px',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  boxShadow: isSelected ? '0 2px 6px rgba(3, 105, 161, 0.25)' : 'none'
+                }}
+              >
+                <span>{entry.protocol.procedureName || 'Untitled Protocol'}</span>
+                <span style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  background: isSelected ? 'rgba(255,255,255,0.22)' : (isCompleted ? '#DCFCE7' : '#FEF3C7'),
+                  color: isSelected ? '#FFFFFF' : (isCompleted ? '#15803D' : '#B45309')
+                }}>
+                  {doneCount}/{totalCount} Done
+                </span>
+                <span style={{ fontSize: 10, opacity: isSelected ? 0.85 : 0.65, fontFamily: 'monospace' }}>
+                  {entry.caseId}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Live Inline Save / Status Confirmation Banner */}
+      {saveBanner && (
+        <div
+          role="status"
+          style={{
+            padding: '8px 18px',
+            background: '#ECFDF5',
+            borderBottom: '1px solid #A7F3D0',
+            color: '#065F46',
+            fontSize: 12,
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <CheckCircle2 size={15} color="#059669" /> {saveBanner}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSaveBanner(null)}
+            style={{ background: 'none', border: 'none', color: '#065F46', cursor: 'pointer', padding: 2 }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* ============================================================ */}
       {/* LEVEL 1: TREATMENT PROTOCOL */}
@@ -517,11 +1027,10 @@ export default function TreatmentProtocolManager({
               First Session Date *
             </label>
             <input
-              type="text"
+              type="date"
               className="form-input"
-              value={protocolForm.startDate}
+              value={toIsoDateInput(protocolForm.startDate)}
               onChange={e => setProtocolForm({ ...protocolForm, startDate: e.target.value })}
-              placeholder="25/03/2026"
               style={{ fontSize: 12, fontWeight: 800, height: 36, fontFamily: 'monospace' }}
             />
           </div>
@@ -702,7 +1211,7 @@ export default function TreatmentProtocolManager({
                 }}
                 title="Charge only for today's completed session. Remaining sessions paid at future visits."
               >
-                ⚡ Session-Wise (₹{protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 9000) / Math.max(1, protocolForm.totalSessions))})
+                ⚡ Session-Wise (₹{(protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 0) / Math.max(1, protocolForm.totalSessions))).toLocaleString('en-IN')})
               </button>
               <button
                 type="button"
@@ -729,7 +1238,7 @@ export default function TreatmentProtocolManager({
                 }}
                 title="Charge full protocol package upfront today"
               >
-                📦 Full Package (₹{protocolForm.total || 9000})
+                📦 Full Package (₹{(protocolForm.total || 0).toLocaleString('en-IN')})
               </button>
             </div>
           </div>
@@ -809,8 +1318,8 @@ export default function TreatmentProtocolManager({
               padding: '5px 10px'
             }}>
               {(protocolForm.billingMode ?? 'session_wise') === 'session_wise'
-                ? `⚡ Session-Wise: ₹${protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 9000) / Math.max(1, protocolForm.totalSessions))} / session (Today: ₹${protocolForm.ratePerSession || 3000})`
-                : `📦 Full Package: ₹${protocolForm.total || 9000} Upfront (All ${protocolForm.totalSessions} Sessions)`}
+                ? `⚡ Session-Wise: ₹${(protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 0) / Math.max(1, protocolForm.totalSessions))).toLocaleString('en-IN')} / session`
+                : `📦 Full Package: ₹${(protocolForm.total || 0).toLocaleString('en-IN')} Upfront (All ${protocolForm.totalSessions} Sessions)`}
             </span>
             <button
               type="button"
@@ -953,6 +1462,24 @@ export default function TreatmentProtocolManager({
                 <span>{sessionError}</span>
               </div>
             )}
+            {sessionData.procedures.length === 0 && (
+              <div style={{
+                padding: '22px 18px',
+                borderRadius: 10,
+                border: '1.5px dashed #CBD5E1',
+                background: '#F8FAFC',
+                textAlign: 'center',
+                color: '#475569',
+                fontSize: 13
+              }}>
+                <div style={{ fontWeight: 800, color: '#0F172A', marginBottom: 4 }}>
+                  No sessions created for this protocol yet
+                </div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  Fill in the protocol details above and click <strong>⚡ Auto-Generate Schedule</strong> (or <strong>+ Add Session 1</strong>) to create and save sessions. Completed sessions are always preserved across future visits.
+                </div>
+              </div>
+            )}
             {sessionData.procedures.map((session, idx) => {
               const isDone = session.status === 'Done';
               const isConfirmed = session.status === 'Confirmed';
@@ -1028,7 +1555,7 @@ export default function TreatmentProtocolManager({
                       {/* Done Indicator */}
                       {isDone && (
                         <span className="badge" style={{ background: '#DCFCE7', color: '#15803D', fontWeight: 900, fontSize: 11, padding: '4px 10px', border: '1px solid #86EFAC' }}>
-                          ✓ Done (Exec: {session.performanceDate || '25/03/2026'})
+                          ✓ Done ({session.performanceDate || 'Recorded'}{session.performedInCaseId ? ` • Visit ${session.performedInCaseId}` : ''})
                         </span>
                       )}
 
@@ -1550,6 +2077,13 @@ export default function TreatmentProtocolManager({
                 </tr>
               </thead>
               <tbody>
+                {sessionData.procedures.length === 0 && (
+                  <tr>
+                    <td colSpan={22} style={{ padding: '22px 18px', textAlign: 'center', color: '#64748B', fontSize: 12.5 }}>
+                      No sessions created yet. Click <strong>⚡ Auto-Generate Schedule</strong> or <strong>+ Add Session 1</strong> to create and save sessions.
+                    </td>
+                  </tr>
+                )}
                 {sessionData.procedures.map((session, idx) => {
                   const isDone = session.status === 'Done';
                   const rowBg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
@@ -1718,10 +2252,16 @@ export default function TreatmentProtocolManager({
           </div>
         )}
 
-        {/* Level 2 Financial Summary Strip (Dynamic to generated sessions) */}
+        {/* Level 2 Financial Summary Strip (Dynamic to generated sessions & billing mode) */}
         {(() => {
-          const collected = sessionData.procedures.filter(p => p.status === 'Done' || p.paymentStatus === 'Done').reduce((s, p) => s + (p.rate || p.price || 0), 0);
-          const totalVal = protocolForm.total || 9000;
+          const paidSessions = sessionData.procedures.filter(
+            p => p.status === 'Done' || p.paymentStatus === 'Done' || p.paymentStatus === 'Paid'
+          );
+          const sessionSum = sessionData.procedures.reduce((s, p) => s + (Number(p.rate) || Number(p.price) || 0), 0);
+          const totalVal = Number(protocolForm.total) || sessionSum || 0;
+          const collected = protocolForm.billingMode === 'full_package' && paidSessions.length > 0
+            ? totalVal
+            : paidSessions.reduce((s, p) => s + (Number(p.rate) || Number(p.price) || 0), 0);
           const pending = Math.max(0, totalVal - collected);
           const collectedPct = totalVal > 0 ? Math.min(100, Math.round((collected / totalVal) * 100)) : 0;
           const executedCount = sessionData.procedures.filter(p => p.status === 'Done').length;

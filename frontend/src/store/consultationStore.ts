@@ -55,6 +55,7 @@ interface ConsultationState {
   updateProcedure: (id: string, updates: Partial<ProcedureExecutionItem>) => void;
   setProcedures: (procedures: ProcedureExecutionItem[]) => void;
   generateProtocolSchedule: (caseId: string, protocol: TreatmentProtocol) => void;
+  setProtocolAndSessions: (caseId: string, protocol: TreatmentProtocol, sessions: ProcedureExecutionItem[]) => void;
   updateSessionProcedure: (caseId: string, procedureId: string, updates: Partial<ProcedureExecutionItem>) => void;
   delayProtocolSession: (caseId: string, procedureId: string, delayDays: number, reason?: string) => void;
   addImage: (item: ConsultationSession['images'][0]) => void;
@@ -574,56 +575,90 @@ export const useConsultationStore = create<ConsultationState>()(
       }),
 
       generateProtocolSchedule: (caseId, protocol) => set(s => {
-        const count = Math.max(1, Number(protocol.totalSessions) || 1);
+        const existing = getOrCreateConsultationSession(s.sessions, s.activeSession, caseId, protocol.patientId);
+        const existingProcs = Array.isArray(existing.procedures) ? [...existing.procedures] : [];
+
+        // Always preserve completed / paid sessions from earlier visits!
+        const preservedSessions = existingProcs.filter(
+          p => p.status === 'Done' || p.paymentStatus === 'Done' || p.paymentStatus === 'Paid'
+        );
+
+        const count = Math.max(preservedSessions.length, Math.max(1, Number(protocol.totalSessions) || 1));
         const interval = Math.max(1, Number(protocol.intervalDays) || 20);
-        const startParsed = parseAnyDate(protocol.startDate || '2026-03-25');
-        let currDate = formatToDDMMYYYY(startParsed);
-        const afterPrice = Number(protocol.afterDiscountPrice) || Number(protocol.total) || 9000;
-        const rate = Number(protocol.ratePerSession) || Math.round(afterPrice / count);
+        const startParsed = parseAnyDate(protocol.startDate || new Date().toISOString().split('T')[0]);
+        const afterPrice = Number(protocol.afterDiscountPrice) || Number(protocol.total) || 0;
+        const rate = Number(protocol.ratePerSession) || (count > 0 ? Math.round(afterPrice / count) : 0);
 
         const newProcedures: ProcedureExecutionItem[] = [];
+        let nextDate = formatToDDMMYYYY(startParsed);
+
         for (let i = 1; i <= count; i++) {
-          const isFirst = i === 1;
-          newProcedures.push({
-            id: `proc-${caseId}-${i}-${Date.now().toString(36)}`,
-            caseId,
-            patientId: protocol.patientId,
-            procedureName: protocol.procedureName || 'HAIR REMOVAL - DIODE',
-            scheduledDate: currDate,
-            performanceDate: isFirst ? currDate : '',
-            sessionsCount: `${i}/${count}`,
-            sessionNumber: i,
-            totalSessions: count,
-            therapist: protocol.therapist || 'Dr Valaki',
-            bodyPart: protocol.bodyPart || 'FACE',
-            intervalDays: interval,
-            status: isFirst ? 'Done' : 'Pending',
-            paymentStatus: isFirst ? 'Done' : 'Pending',
-            rate,
-            price: rate,
-            skinType: '2',
-            unit: '0',
-            power: '10',
-            waveLength: '100 hz',
-            pulseDuration: '10',
-            spotSize: '2.2',
-            pulseImpulse: '25',
-            thickness: '10',
-            density: '.5',
-            dotDensity: '10',
-            shotsFired: isFirst ? '100' : '0',
-            remark: isFirst ? 'Session 1 executed with good clinical response.' : `Session ${i} scheduled at ${interval}d interval.`
-          });
-          currDate = addDaysToFormattedDate(currDate, interval);
+          const prevSession = existingProcs[i - 1];
+          const isLocked = Boolean(
+            prevSession &&
+            (prevSession.status === 'Done' || prevSession.paymentStatus === 'Done' || prevSession.paymentStatus === 'Paid')
+          );
+
+          if (isLocked && prevSession) {
+            // Keep historical executed session intact across upgrades & visits
+            newProcedures.push({
+              ...prevSession,
+              sessionNumber: i,
+              totalSessions: count,
+              sessionsCount: `${i}/${count}`,
+              intervalDays: interval,
+            });
+            const anchor = prevSession.performanceDate || prevSession.scheduledDate || nextDate;
+            nextDate = addDaysToFormattedDate(anchor, interval);
+          } else {
+            newProcedures.push({
+              ...(prevSession || {}),
+              id: prevSession?.id || `proc-${caseId}-${i}-${Date.now().toString(36)}`,
+              caseId,
+              patientId: protocol.patientId || existing.patientId,
+              procedureName: protocol.procedureName || prevSession?.procedureName || 'Clinical Procedure',
+              scheduledDate: nextDate,
+              performanceDate: prevSession?.performanceDate || '',
+              sessionsCount: `${i}/${count}`,
+              sessionNumber: i,
+              totalSessions: count,
+              therapist: protocol.therapist || prevSession?.therapist || existing.doctorName || 'Dr. Raj Valaki',
+              bodyPart: protocol.bodyPart || prevSession?.bodyPart || '',
+              intervalDays: interval,
+              status: prevSession?.status === 'Delayed' ? 'Delayed' : 'Pending',
+              paymentStatus: prevSession?.paymentStatus === 'Partially Paid' ? 'Partially Paid' : 'Pending',
+              rate,
+              price: rate,
+              skinType: prevSession?.skinType ?? '',
+              unit: prevSession?.unit ?? '',
+              power: prevSession?.power ?? '',
+              waveLength: prevSession?.waveLength ?? '',
+              pulseDuration: prevSession?.pulseDuration ?? '',
+              spotSize: prevSession?.spotSize ?? '',
+              pulseImpulse: prevSession?.pulseImpulse ?? '',
+              thickness: prevSession?.thickness ?? '',
+              density: prevSession?.density ?? '',
+              dotDensity: prevSession?.dotDensity ?? '',
+              shotsFired: prevSession?.shotsFired ?? '',
+              remark: prevSession?.remark || `Session ${i} scheduled (${interval}d interval).`
+            });
+            nextDate = addDaysToFormattedDate(nextDate, interval);
+          }
         }
 
-        const existing = s.sessions[caseId] || s.activeSession;
-        if (!existing) return s;
+        const updatedProtocol: TreatmentProtocol = {
+          ...protocol,
+          totalSessions: count,
+          afterDiscountPrice: afterPrice,
+          total: afterPrice,
+          ratePerSession: rate,
+          updatedAt: new Date().toISOString(),
+        };
 
-        const updatedSession = {
+        const updatedSession: ConsultationSession = {
           ...existing,
-          treatmentProtocol: protocol,
-          procedures: newProcedures
+          treatmentProtocol: updatedProtocol,
+          procedures: newProcedures,
         };
 
         notifyTabSync('treatment-protocol');
@@ -632,6 +667,21 @@ export const useConsultationStore = create<ConsultationState>()(
         return {
           activeSession: s.activeSession?.caseId === caseId ? updatedSession : s.activeSession,
           sessions: { ...s.sessions, [caseId]: updatedSession }
+        };
+      }),
+
+      setProtocolAndSessions: (caseId, protocol, sessions) => set(s => {
+        const existing = getOrCreateConsultationSession(s.sessions, s.activeSession, caseId, protocol.patientId);
+        const updatedSession: ConsultationSession = {
+          ...existing,
+          treatmentProtocol: { ...protocol, updatedAt: protocol.updatedAt || new Date().toISOString() },
+          procedures: Array.isArray(sessions) ? sessions : [],
+        };
+        notifyTabSync('treatment-protocol');
+        notifyTabSync('doctor-consultation');
+        return {
+          activeSession: s.activeSession?.caseId === caseId ? updatedSession : s.activeSession,
+          sessions: { ...s.sessions, [caseId]: updatedSession },
         };
       }),
 

@@ -295,28 +295,66 @@ export interface TreatmentProtocol {
   bodyPart: string;
   note?: string;
   billingMode?: 'session_wise' | 'full_package';
+  status?: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
   updatedAt?: string;
 }
 
+export interface SavedTreatmentProtocolEntry {
+  recordKey: string;
+  caseId: string;
+  patientId: string;
+  protocol: TreatmentProtocol;
+  sessions: ProcedureExecutionItem[];
+  updatedAt: string;
+}
+
+export function createFreshTreatmentProtocol(
+  caseId: string,
+  patientId: string = '',
+  therapist: string = 'Dr. Raj Valaki'
+): TreatmentProtocol {
+  const todayIso = new Date().toISOString().split('T')[0];
+  return {
+    id: `proto-${Date.now()}`,
+    caseId,
+    patientId,
+    procedureName: '',
+    startDate: todayIso,
+    totalSessions: 4,
+    intervalDays: 20,
+    actualPrice: 0,
+    discountPercent: 0,
+    afterDiscountPrice: 0,
+    total: 0,
+    ratePerSession: 0,
+    therapist,
+    bodyPart: '',
+    note: '',
+    billingMode: 'session_wise',
+    status: 'ACTIVE',
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export const DEFAULT_TREATMENT_PROTOCOL: TreatmentProtocol = {
-  id: 'proto-c005-001',
-  procedureId: 'proc-demo-1',
-  caseId: 'C005-001-23092026',
-  patientId: 'pat-1789991704297',
-  procedureName: 'HAIR REMOVAL - DIODE',
-  startDate: '2026-03-25',
+  id: 'proto-default',
+  caseId: '',
+  patientId: '',
+  procedureName: '',
+  startDate: new Date().toISOString().split('T')[0],
   totalSessions: 4,
   intervalDays: 20,
-  actualPrice: 10000,
-  discountPercent: 10,
-  afterDiscountPrice: 9000,
-  total: 9000,
-  ratePerSession: 2250,
-  therapist: 'Dr Valaki',
-  bodyPart: 'FACE',
-  note: 'Fitzpatrick Type II. Pre-cooling applied. Patient advised strict sun protection SPF 50+ & no waxing/threading.',
+  actualPrice: 0,
+  discountPercent: 0,
+  afterDiscountPrice: 0,
+  total: 0,
+  ratePerSession: 0,
+  therapist: 'Dr. Raj Valaki',
+  bodyPart: '',
+  note: '',
   billingMode: 'session_wise',
-  updatedAt: '2026-09-24T10:00:00.000Z'
+  status: 'ACTIVE',
+  updatedAt: new Date().toISOString(),
 };
 
 export interface ProcedureExecutionItem {
@@ -344,6 +382,7 @@ export interface ProcedureExecutionItem {
   totalSessions?: number;
   intervalDays?: number;
   performanceDate?: string;
+  performedInCaseId?: string;
   skinType?: string;
   unit?: string;
   power?: string;

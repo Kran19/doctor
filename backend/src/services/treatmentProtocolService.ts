@@ -9,6 +9,34 @@ export interface TreatmentProtocolRecord {
 }
 
 export class TreatmentProtocolService {
+  static async getByPatientId(patientId: string): Promise<TreatmentProtocolRecord[]> {
+    if (!patientId) return [];
+
+    if (isPostgresAvailable()) {
+      try {
+        const res = await query(
+          'SELECT * FROM treatment_protocols WHERE patient_id = $1 ORDER BY updated_at DESC',
+          [patientId]
+        );
+        return res.rows.map((r: any) => ({
+          caseId: r.case_id,
+          patientId: r.patient_id || undefined,
+          protocol: r.protocol || {},
+          sessions: Array.isArray(r.sessions) ? r.sessions : [],
+          updatedAt: r.updated_at,
+        }));
+      } catch (err: any) {
+        console.warn('[TreatmentProtocolService] Postgres getByPatientId fallback:', err.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    const list: TreatmentProtocolRecord[] = store.treatment_protocols || [];
+    return list
+      .filter(item => item.patientId === patientId || (item.protocol as any)?.patientId === patientId)
+      .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+  }
+
   static async getByCaseId(caseId: string): Promise<TreatmentProtocolRecord | null> {
     if (isPostgresAvailable()) {
       try {
