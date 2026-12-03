@@ -141,8 +141,10 @@ export const consultationApi = {
     }),
 };
 
-// 5b. Treatment Protocols & Multi-Visit Sessions
+// 5b. Treatment Protocols & Multi-Visit Sessions (Patient-Level, Independent of Visits)
 export const treatmentProtocolApi = {
+  getAll: () =>
+    apiRequest('/treatment-protocol'),
   getByCaseId: (caseId: string) =>
     apiRequest(`/treatment-protocol/${encodeURIComponent(caseId)}`),
   getByPatientId: (patientId: string) =>

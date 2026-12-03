@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import {
   Zap, Calendar, Clock, Check, Ban, AlertCircle, CheckCircle2,
   Plus, X, RotateCcw, LayoutGrid, List, Sparkles,
-  ArrowRight, ShieldCheck, RefreshCw, UserCheck, Stethoscope, Save, History
+  ArrowRight, ShieldCheck, RefreshCw, UserCheck, Stethoscope, Save, History, ExternalLink
 } from 'lucide-react';
 import {
   useConsultationStore,
@@ -37,6 +38,7 @@ interface TreatmentProtocolManagerProps {
   patientId?: string;
   patientName?: string;
   mode?: 'doctor' | 'reception';
+  standalone?: boolean;
   onChanged?: () => void;
 }
 
@@ -45,6 +47,7 @@ export default function TreatmentProtocolManager({
   patientId,
   patientName,
   mode = 'doctor',
+  standalone = false,
   onChanged
 }: TreatmentProtocolManagerProps) {
   const { addNotification } = useUIStore();
@@ -75,9 +78,15 @@ export default function TreatmentProtocolManager({
     return sess?.doctorName || 'Dr. Raj Valaki';
   }, [caseId, consultationStore.sessions, consultationStore.activeSession]);
 
-  // Multi-visit saved protocols list for this patient (across ALL visits/cases)
+  // Patient-scoped default protocol key (independent of individual OPD visits)
+  const defaultPatientProtocolKey = useMemo(() => {
+    if (resolvedPatientId) return `patient-proto-${resolvedPatientId}`;
+    return initialCaseId || `patient-proto-${Date.now()}`;
+  }, [resolvedPatientId, initialCaseId]);
+
+  // Multi-visit saved protocols list for this patient (independent of individual visits)
   const [patientProtocols, setPatientProtocols] = useState<SavedTreatmentProtocolEntry[]>([]);
-  const [activeRecordKey, setActiveRecordKey] = useState<string>(caseId);
+  const [activeRecordKey, setActiveRecordKey] = useState<string>(defaultPatientProtocolKey);
   const [activeSessions, setActiveSessions] = useState<ProcedureExecutionItem[]>([]);
   const [protocolForm, setProtocolForm] = useState<TreatmentProtocol>(() =>
     createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName)
@@ -214,27 +223,27 @@ export default function TreatmentProtocolManager({
       );
       setPatientProtocols(sortedList);
 
-      // Select protocol to show:
-      // 1. Exact record for this visit caseId (if it exists)
-      // 2. Otherwise the patient's most recent ongoing (incomplete) protocol from an earlier visit so Visit 2+ continues seamlessly!
-      // 3. Otherwise the patient's most recent saved protocol
-      // 4. Otherwise a fresh blank protocol for today's visit
-      const exactForVisit = sortedList.find(p => p.recordKey === caseId);
-      const ongoingFromEarlierVisit = sortedList.find(p =>
+      // Select protocol to show (patient-level, completely independent of visits):
+      // 1. Most recent ongoing (incomplete) protocol for this patient
+      // 2. Otherwise the patient's most recent saved protocol
+      // 3. Otherwise a fresh blank patient-level protocol
+      const ongoingProtocol = sortedList.find(p =>
         p.sessions.length > 0 && p.sessions.some(s => s.status !== 'Done' && s.status !== 'Cancelled')
       );
-      const chosen = exactForVisit || ongoingFromEarlierVisit || sortedList[0] || null;
+      const chosen = ongoingProtocol || sortedList[0] || null;
 
       if (chosen) {
         setActiveRecordKey(chosen.recordKey);
         setProtocolForm(chosen.protocol);
         setActiveSessions(chosen.sessions);
-        // Mirror into current consultationStore caseId so Consent, Billing, and Final Report tabs stay in sync
-        consultationStore.setProtocolAndSessions(caseId, chosen.protocol, chosen.sessions);
+        // Mirror into current consultationStore caseId if opened during a consultation so Billing/Report stay aligned
+        if (initialCaseId) {
+          consultationStore.setProtocolAndSessions(initialCaseId, chosen.protocol, chosen.sessions);
+        }
         setLastSyncTime(new Date(chosen.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
       } else {
-        setActiveRecordKey(caseId);
-        const fresh = createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName);
+        setActiveRecordKey(defaultPatientProtocolKey);
+        const fresh = createFreshTreatmentProtocol(defaultPatientProtocolKey, resolvedPatientId, defaultTherapistName);
         setProtocolForm(fresh);
         setActiveSessions([]);
         setLastSyncTime('New Protocol');
@@ -243,7 +252,7 @@ export default function TreatmentProtocolManager({
 
     hydrate();
     return () => { cancelled = true; };
-  }, [caseId, resolvedPatientId, syncTick]);
+  }, [caseId, initialCaseId, defaultPatientProtocolKey, resolvedPatientId, syncTick]);
 
   // Unified sessionData view object (used throughout the template below)
   const sessionData = useMemo(() => ({
@@ -376,21 +385,18 @@ export default function TreatmentProtocolManager({
     setTimeout(() => setSaveBanner(null), 3000);
   };
 
-  // Start a NEW protocol while keeping all old protocols & completed visits saved!
+  // Start a NEW patient-level protocol while keeping all old protocols & completed sessions saved!
   const handleStartNewProtocol = async () => {
-    // First make sure current protocol is saved if it has any name or sessions
     if (protocolForm.procedureName.trim() || activeSessions.length > 0) {
       await persistProtocolState(activeRecordKey, protocolForm, activeSessions);
     }
-    const newRecordKey = patientProtocols.some(p => p.recordKey === caseId)
-      ? `${caseId}::proto-${Date.now()}`
-      : caseId;
-    const fresh = createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName);
+    const newRecordKey = `patient-proto-${resolvedPatientId || 'pat'}-${Date.now()}`;
+    const fresh = createFreshTreatmentProtocol(newRecordKey, resolvedPatientId, defaultTherapistName);
     setActiveRecordKey(newRecordKey);
     setProtocolForm(fresh);
     setActiveSessions([]);
     setShowLevel2(true);
-    setSaveBanner('Previous protocol preserved in history. Configure your new protocol below and click Auto-Generate or Save.');
+    setSaveBanner('Previous protocol preserved in patient history. Configure your new protocol below and click Auto-Generate or Save.');
     setTimeout(() => setSaveBanner(null), 5000);
   };
 
@@ -800,13 +806,31 @@ export default function TreatmentProtocolManager({
           <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: 0.2 }}>
             Treatment Protocol &amp; Sessions
           </span>
-          {activeRecordKey !== caseId && (
-            <span style={{
-              fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.2)',
-              color: '#FFFFFF', padding: '2px 9px', borderRadius: 999
-            }}>
-              Continuing from {protocolForm.caseId || activeRecordKey.split('::')[0]}
-            </span>
+          <span style={{
+            fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.2)',
+            color: '#FFFFFF', padding: '2px 9px', borderRadius: 999
+          }}>
+            Patient-Level Plan • Independent of Visits
+          </span>
+          {!standalone && resolvedPatientId && (
+            <Link
+              href={`/doctor/patients/${resolvedPatientId}/protocols`}
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                background: '#FFFFFF',
+                color: '#0369A1',
+                padding: '3px 9px',
+                borderRadius: 6,
+                textDecoration: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+              title="Open this patient's Treatment Protocols in a dedicated standalone page separate from visits"
+            >
+              Open Dedicated Page <ExternalLink size={11} />
+            </Link>
           )}
         </div>
 
@@ -918,7 +942,7 @@ export default function TreatmentProtocolManager({
                   {doneCount}/{totalCount} Done
                 </span>
                 <span style={{ fontSize: 10, opacity: isSelected ? 0.85 : 0.65, fontFamily: 'monospace' }}>
-                  {entry.caseId}
+                  {entry.protocol.startDate ? formatToDDMMYYYY(parseAnyDate(entry.protocol.startDate)) : 'Active'}
                 </span>
               </button>
             );

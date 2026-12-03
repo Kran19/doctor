@@ -2889,8 +2889,30 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           }} />
         </div>
 
-        {/* Right: Sidebar Toggle */}
+        {/* Right: Standalone Protocols & History Toggles */}
         <div className="consultation-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {patient?.id && (
+            <Link
+              href={`/doctor/patients/${patient.id}/protocols`}
+              className="btn btn-sm"
+              style={{
+                background: '#F0F9FF',
+                border: '1px solid #BAE6FD',
+                color: '#0369A1',
+                fontWeight: 800,
+                borderRadius: 8,
+                padding: '7px 12px',
+                fontSize: 12,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                textDecoration: 'none'
+              }}
+              title="Open Patient Treatment Protocols & Sessions (separate from individual visits)"
+            >
+              <Layers size={14} /> Protocols
+            </Link>
+          )}
           <button
             onClick={() => setShowSidePanel(!showSidePanel)}
             className="btn btn-sm"
