@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import Link from 'next/link';
 import {
   Zap, Calendar, Clock, Check, Ban, AlertCircle, CheckCircle2,
   Plus, X, RotateCcw, LayoutGrid, List, Sparkles,
-  ArrowRight, ShieldCheck, RefreshCw, UserCheck, Stethoscope, Save, History, ExternalLink
+  ArrowRight, ShieldCheck, RefreshCw, UserCheck, Stethoscope, Save, History
 } from 'lucide-react';
 import {
   useConsultationStore,
@@ -38,7 +37,6 @@ interface TreatmentProtocolManagerProps {
   patientId?: string;
   patientName?: string;
   mode?: 'doctor' | 'reception';
-  standalone?: boolean;
   onChanged?: () => void;
 }
 
@@ -47,7 +45,6 @@ export default function TreatmentProtocolManager({
   patientId,
   patientName,
   mode = 'doctor',
-  standalone = false,
   onChanged
 }: TreatmentProtocolManagerProps) {
   const { addNotification } = useUIStore();
@@ -78,15 +75,9 @@ export default function TreatmentProtocolManager({
     return sess?.doctorName || 'Dr. Raj Valaki';
   }, [caseId, consultationStore.sessions, consultationStore.activeSession]);
 
-  // Patient-scoped default protocol key (independent of individual OPD visits)
-  const defaultPatientProtocolKey = useMemo(() => {
-    if (resolvedPatientId) return `patient-proto-${resolvedPatientId}`;
-    return initialCaseId || `patient-proto-${Date.now()}`;
-  }, [resolvedPatientId, initialCaseId]);
-
-  // Multi-visit saved protocols list for this patient (independent of individual visits)
+  // Multi-visit saved protocols list for this patient (across ALL visits/cases)
   const [patientProtocols, setPatientProtocols] = useState<SavedTreatmentProtocolEntry[]>([]);
-  const [activeRecordKey, setActiveRecordKey] = useState<string>(defaultPatientProtocolKey);
+  const [activeRecordKey, setActiveRecordKey] = useState<string>(caseId);
   const [activeSessions, setActiveSessions] = useState<ProcedureExecutionItem[]>([]);
   const [protocolForm, setProtocolForm] = useState<TreatmentProtocol>(() =>
     createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName)
@@ -218,32 +209,54 @@ export default function TreatmentProtocolManager({
         }
       }
 
-      const sortedList = Array.from(mergedMap.values()).sort(
+      // Deduplicate mirrored copies of the same protocol across multiple visits (by protocol.id)
+      const dedupedByProtoId = new Map<string, SavedTreatmentProtocolEntry>();
+      const rawSorted = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+      );
+      for (const entry of rawSorted) {
+        const pid = entry.protocol?.id && entry.protocol.id !== 'proto-default'
+          ? entry.protocol.id
+          : entry.recordKey;
+        const existing = dedupedByProtoId.get(pid);
+        if (!existing) {
+          dedupedByProtoId.set(pid, entry);
+        } else {
+          // Prefer the entry that has more sessions or a more recent update
+          const entryDone = entry.sessions.filter(s => s.status === 'Done').length;
+          const existDone = existing.sessions.filter(s => s.status === 'Done').length;
+          if (entryDone > existDone || (entryDone === existDone && entry.sessions.length > existing.sessions.length)) {
+            dedupedByProtoId.set(pid, entry);
+          }
+        }
+      }
+
+      const sortedList = Array.from(dedupedByProtoId.values()).sort(
         (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
       );
       setPatientProtocols(sortedList);
 
-      // Select protocol to show (patient-level, completely independent of visits):
-      // 1. Most recent ongoing (incomplete) protocol for this patient
-      // 2. Otherwise the patient's most recent saved protocol
-      // 3. Otherwise a fresh blank patient-level protocol
-      const ongoingProtocol = sortedList.find(p =>
+      // Select protocol to show:
+      // 1. Exact record for this visit caseId (if it exists)
+      // 2. Otherwise the patient's most recent ongoing (incomplete) protocol from an earlier visit so Visit 2+ continues seamlessly!
+      // 3. Otherwise the patient's most recent saved protocol
+      // 4. Otherwise a fresh blank protocol for today's visit
+      const exactForVisit = sortedList.find(p => p.recordKey === caseId);
+      const ongoingFromEarlierVisit = sortedList.find(p =>
         p.sessions.length > 0 && p.sessions.some(s => s.status !== 'Done' && s.status !== 'Cancelled')
       );
-      const chosen = ongoingProtocol || sortedList[0] || null;
+      const chosen = exactForVisit || ongoingFromEarlierVisit || sortedList[0] || null;
 
       if (chosen) {
         setActiveRecordKey(chosen.recordKey);
         setProtocolForm(chosen.protocol);
         setActiveSessions(chosen.sessions);
-        // Mirror into current consultationStore caseId if opened during a consultation so Billing/Report stay aligned
-        if (initialCaseId) {
-          consultationStore.setProtocolAndSessions(initialCaseId, chosen.protocol, chosen.sessions);
-        }
+        // Mirror into current consultationStore caseId so Consent, Billing, and Final Report tabs stay in sync
+        consultationStore.setProtocolAndSessions(caseId, chosen.protocol, chosen.sessions);
         setLastSyncTime(new Date(chosen.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
       } else {
-        setActiveRecordKey(defaultPatientProtocolKey);
-        const fresh = createFreshTreatmentProtocol(defaultPatientProtocolKey, resolvedPatientId, defaultTherapistName);
+        setActiveRecordKey(caseId);
+        const fresh = createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName);
         setProtocolForm(fresh);
         setActiveSessions([]);
         setLastSyncTime('New Protocol');
@@ -252,7 +265,7 @@ export default function TreatmentProtocolManager({
 
     hydrate();
     return () => { cancelled = true; };
-  }, [caseId, initialCaseId, defaultPatientProtocolKey, resolvedPatientId, syncTick]);
+  }, [caseId, resolvedPatientId, syncTick]);
 
   // Unified sessionData view object (used throughout the template below)
   const sessionData = useMemo(() => ({
@@ -385,18 +398,21 @@ export default function TreatmentProtocolManager({
     setTimeout(() => setSaveBanner(null), 3000);
   };
 
-  // Start a NEW patient-level protocol while keeping all old protocols & completed sessions saved!
+  // Start a NEW protocol while keeping all old protocols & completed visits saved!
   const handleStartNewProtocol = async () => {
+    // First make sure current protocol is saved if it has any name or sessions
     if (protocolForm.procedureName.trim() || activeSessions.length > 0) {
       await persistProtocolState(activeRecordKey, protocolForm, activeSessions);
     }
-    const newRecordKey = `patient-proto-${resolvedPatientId || 'pat'}-${Date.now()}`;
-    const fresh = createFreshTreatmentProtocol(newRecordKey, resolvedPatientId, defaultTherapistName);
+    const newRecordKey = patientProtocols.some(p => p.recordKey === caseId)
+      ? `${caseId}::proto-${Date.now()}`
+      : caseId;
+    const fresh = createFreshTreatmentProtocol(caseId, resolvedPatientId, defaultTherapistName);
     setActiveRecordKey(newRecordKey);
     setProtocolForm(fresh);
     setActiveSessions([]);
     setShowLevel2(true);
-    setSaveBanner('Previous protocol preserved in patient history. Configure your new protocol below and click Auto-Generate or Save.');
+    setSaveBanner('Previous protocol preserved in history. Configure your new protocol below and click Auto-Generate or Save.');
     setTimeout(() => setSaveBanner(null), 5000);
   };
 
@@ -806,31 +822,13 @@ export default function TreatmentProtocolManager({
           <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: 0.2 }}>
             Treatment Protocol &amp; Sessions
           </span>
-          <span style={{
-            fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.2)',
-            color: '#FFFFFF', padding: '2px 9px', borderRadius: 999
-          }}>
-            Patient-Level Plan • Independent of Visits
-          </span>
-          {!standalone && resolvedPatientId && (
-            <Link
-              href={`/doctor/patients/${resolvedPatientId}/protocols`}
-              style={{
-                fontSize: 11,
-                fontWeight: 800,
-                background: '#FFFFFF',
-                color: '#0369A1',
-                padding: '3px 9px',
-                borderRadius: 6,
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4
-              }}
-              title="Open this patient's Treatment Protocols in a dedicated standalone page separate from visits"
-            >
-              Open Dedicated Page <ExternalLink size={11} />
-            </Link>
+          {activeRecordKey !== caseId && (
+            <span style={{
+              fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.2)',
+              color: '#FFFFFF', padding: '2px 9px', borderRadius: 999
+            }}>
+              Continuing from {protocolForm.caseId || activeRecordKey.split('::')[0]}
+            </span>
           )}
         </div>
 
@@ -942,7 +940,7 @@ export default function TreatmentProtocolManager({
                   {doneCount}/{totalCount} Done
                 </span>
                 <span style={{ fontSize: 10, opacity: isSelected ? 0.85 : 0.65, fontFamily: 'monospace' }}>
-                  {entry.protocol.startDate ? formatToDDMMYYYY(parseAnyDate(entry.protocol.startDate)) : 'Active'}
+                  {entry.caseId}
                 </span>
               </button>
             );
@@ -1313,61 +1311,122 @@ export default function TreatmentProtocolManager({
               Interval: {protocolForm.intervalDays} Days
             </span>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-              {liveCalculatedFutureDates.map((dateStr, i) => (
-                <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  {i > 0 && <span style={{ color: '#0284C7', fontWeight: 900 }}>→</span>}
-                  <span style={{
-                    background: i === 0 ? '#DCFCE7' : '#FFFFFF',
-                    color: i === 0 ? '#15803D' : '#0F172A',
-                    fontWeight: 800,
-                    fontFamily: 'monospace',
-                    padding: '3px 9px',
-                    borderRadius: 5,
-                    border: i === 0 ? '1px solid #86EFAC' : '1px solid #CBD5E1',
-                    fontSize: 11.5
-                  }}>
-                    Session {i + 1}: {dateStr}
+              {liveCalculatedFutureDates.map((dateStr, i) => {
+                const existingSess = activeSessions[i];
+                const isDoneSess = existingSess?.status === 'Done';
+                const firstPendingIdx = activeSessions.findIndex(s => s.status !== 'Done' && s.status !== 'Cancelled');
+                const isNextSess = activeSessions.length > 0 ? i === firstPendingIdx : i === 0;
+                return (
+                  <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    {i > 0 && <span style={{ color: '#0284C7', fontWeight: 900 }}>→</span>}
+                    <span style={{
+                      background: isDoneSess ? '#DCFCE7' : isNextSess ? '#DBEAFE' : '#FFFFFF',
+                      color: isDoneSess ? '#15803D' : isNextSess ? '#0369A1' : '#0F172A',
+                      fontWeight: 800,
+                      fontFamily: 'monospace',
+                      padding: '3px 9px',
+                      borderRadius: 5,
+                      border: isDoneSess ? '1.5px solid #86EFAC' : isNextSess ? '1.5px solid #38BDF8' : '1px solid #CBD5E1',
+                      fontSize: 11.5
+                    }}>
+                      {isDoneSess ? '✓ ' : isNextSess ? '→ ' : ''}Session {i + 1}: {dateStr}
+                    </span>
                   </span>
-                </span>
-              ))}
+                );
+              })}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge" style={{
-              background: (protocolForm.billingMode ?? 'session_wise') === 'session_wise' ? '#0284C7' : '#059669',
-              color: '#FFFFFF',
-              fontSize: 11,
-              fontWeight: 800,
-              padding: '5px 10px'
-            }}>
-              {(protocolForm.billingMode ?? 'session_wise') === 'session_wise'
-                ? `⚡ Session-Wise: ₹${(protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 0) / Math.max(1, protocolForm.totalSessions))).toLocaleString('en-IN')} / session`
-                : `📦 Full Package: ₹${(protocolForm.total || 0).toLocaleString('en-IN')} Upfront (All ${protocolForm.totalSessions} Sessions)`}
-            </span>
-            <button
-              type="button"
-              onClick={handleApplyAutoGeneratedSchedule}
-              className="btn btn-sm"
-              style={{
-                background: '#10B981',
-                color: '#FFFFFF',
-                border: 'none',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '6px 14px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                borderRadius: 6,
-                boxShadow: '0 2px 6px rgba(16, 185, 129, 0.3)',
-                cursor: 'pointer'
-              }}
-            >
-              <CheckCircle2 size={14} /> ✓ Done — Auto Upgrade Schedule
-            </button>
-          </div>
+          <span className="badge" style={{
+            background: (protocolForm.billingMode ?? 'session_wise') === 'session_wise' ? '#0284C7' : '#059669',
+            color: '#FFFFFF',
+            fontSize: 11,
+            fontWeight: 800,
+            padding: '5px 10px'
+          }}>
+            {(protocolForm.billingMode ?? 'session_wise') === 'session_wise'
+              ? `⚡ Session-Wise: ₹${(protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 0) / Math.max(1, protocolForm.totalSessions))).toLocaleString('en-IN')} / session`
+              : `📦 Full Package: ₹${(protocolForm.total || 0).toLocaleString('en-IN')} Upfront (All ${protocolForm.totalSessions} Sessions)`}
+          </span>
         </div>
+
+        {/* Highlighted Primary Action Spotlight: ✓ Done — Auto Upgrade Schedule */}
+        {(() => {
+          const doneCount = activeSessions.filter(s => s.status === 'Done').length;
+          const needsInitialBuild = activeSessions.length === 0;
+          return (
+            <div style={{
+              marginTop: 12,
+              padding: '12px 16px',
+              borderRadius: 10,
+              background: 'linear-gradient(135deg, #ECFDF5 0%, #F0FDFA 50%, #EFF6FF 100%)',
+              border: '2px solid #10B981',
+              boxShadow: '0 4px 16px rgba(16, 185, 129, 0.14)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: '50%',
+                  background: '#10B981',
+                  boxShadow: '0 0 0 4px rgba(16, 185, 129, 0.25)',
+                  flexShrink: 0,
+                  animation: needsInitialBuild ? 'pulse 1.5s infinite' : undefined
+                }} />
+                <div>
+                  <div style={{ fontSize: 12.5, fontWeight: 900, color: '#065F46' }}>
+                    {needsInitialBuild
+                      ? `Confirm & Create ${protocolForm.totalSessions} Scheduled Session${protocolForm.totalSessions > 1 ? 's' : ''}`
+                      : `Schedule Upgrade Ready (${doneCount}/${activeSessions.length} Completed Preserved)`}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#047857', marginTop: 1 }}>
+                    {needsInitialBuild
+                      ? 'Saves protocol to patient history and unlocks session cards below.'
+                      : 'Updates pending dates & pricing automatically while keeping all completed visits locked.'}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleApplyAutoGeneratedSchedule}
+                style={{
+                  background: 'linear-gradient(135deg, #059669 0%, #0D9488 55%, #0284C7 100%)',
+                  color: '#FFFFFF',
+                  border: '1.5px solid rgba(255, 255, 255, 0.35)',
+                  fontWeight: 900,
+                  fontSize: 13.5,
+                  letterSpacing: '0.01em',
+                  padding: '10px 22px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  borderRadius: 10,
+                  boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.22), 0 8px 20px rgba(5, 150, 105, 0.35)',
+                  cursor: 'pointer',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease'
+                }}
+              >
+                <Sparkles size={16} />
+                <span>✓ Done — Auto Upgrade Schedule</span>
+                <span style={{
+                  background: 'rgba(255, 255, 255, 0.22)',
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 900
+                }}>
+                  {protocolForm.totalSessions} Sessions
+                </span>
+              </button>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ============================================================ */}
