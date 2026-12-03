@@ -8,21 +8,52 @@ import {
   ArrowRight, Shield, Stethoscope, PauseCircle, ShieldAlert, Wallet
 } from 'lucide-react';
 import {
-  useQueueStore, usePatientStore, useConsultationStore,
+  useQueueStore, usePatientStore, useConsultationStore, useClinicalStore, useAppointmentStore,
   useUIStore, QueueEntry, Patient
 } from '@/store';
 import Pagination from '@/components/Pagination';
+
+const formatOrdinal = (n: number) => {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+};
 
 export default function DoctorQueuePage() {
   const router = useRouter();
   const { queue, doctors, updateStatus, setCallingEntry, resumeFromHold } = useQueueStore();
   const { patients } = usePatientStore();
-  const { initSession } = useConsultationStore();
+  const { sessions: consultationSessions, initSession } = useConsultationStore();
+  const { records: clinicalRecords } = useClinicalStore();
+  const { appointments } = useAppointmentStore();
   const { addNotification } = useUIStore();
+
+  // Compute how many prior visits this patient has already completed (for "1st Visit Done • Visit #2")
+  const getPriorCompletedVisits = (entry: QueueEntry): number => {
+    if (!entry.patientId) return 0;
+    const completedCases = new Set<string>();
+    queue.forEach(q => {
+      if (q.patientId === entry.patientId && q.caseNumber !== entry.caseNumber && (q.status === 'COMPLETED' || q.status === 'BILLING_PENDING')) {
+        completedCases.add(q.caseNumber || q.id);
+      }
+    });
+    Object.values(consultationSessions || {}).forEach((s: any) => {
+      if (s && s.patientId === entry.patientId && s.isFinalized && s.caseId !== entry.caseNumber) {
+        completedCases.add(s.caseId);
+      }
+    });
+    const completedAppts = (appointments || []).filter(
+      a => a.patientId === entry.patientId && a.status === 'COMPLETED'
+    ).length;
+    const completedClinRecs = (clinicalRecords || []).filter(
+      r => r.patientId === entry.patientId && r.department !== 'OPD Triage'
+    ).length;
+    return Math.max(completedCases.size, completedAppts, completedClinRecs);
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('ALL');
-  const [dateFilter, setDateFilter] = useState('2026-09-19');
+  const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().split('T')[0]);
   const [purposeFilter, setPurposeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [ageBracket, setAgeBracket] = useState<string>('ALL');
@@ -442,7 +473,10 @@ export default function DoctorQueuePage() {
                   </td>
                 </tr>
               ) : (
-                paginatedQueue.map(entry => (
+                paginatedQueue.map(entry => {
+                  const priorDone = getPriorCompletedVisits(entry);
+                  const visitNum = entry.status === 'COMPLETED' ? Math.max(1, priorDone + 1) : priorDone + 1;
+                  return (
                   <tr key={entry.id} style={{
                     background: entry.priority === 'EMERGENCY' ? '#FEF2F2' : entry.status === 'IN_SESSION' ? 'rgba(3,109,146,0.05)' : undefined,
                     borderLeft: entry.priority === 'EMERGENCY' ? '4px solid #EF4444' : undefined
@@ -467,8 +501,34 @@ export default function DoctorQueuePage() {
                     <td>{entry.checkInTime || '—'}</td>
 
                     <td>
-                      <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {entry.patientName} {entry.isMR && <span className="badge badge-purple" style={{ fontSize: 10 }}>MR ({entry.mrCompany || 'Visitor'})</span>}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                          {entry.patientName}
+                        </span>
+                        {entry.isMR && <span className="badge badge-purple" style={{ fontSize: 10 }}>MR ({entry.mrCompany || 'Visitor'})</span>}
+                        {priorDone > 0 ? (
+                          <>
+                            <span style={{
+                              fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999,
+                              background: '#DCFCE7', color: '#15803D', border: '1px solid #86EFAC'
+                            }}>
+                              ✓ {priorDone === 1 ? '1st Visit Done' : `${priorDone} Visits Done`}
+                            </span>
+                            <span style={{
+                              fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999,
+                              background: '#E0F2FE', color: '#0369A1', border: '1px solid #BAE6FD'
+                            }}>
+                              {formatOrdinal(visitNum)} Visit
+                            </span>
+                          </>
+                        ) : (
+                          <span style={{
+                            fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                            background: '#F1F5F9', color: '#475569'
+                          }}>
+                            1st Visit
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                         {entry.city}
@@ -513,7 +573,7 @@ export default function DoctorQueuePage() {
                         {entry.status === 'IN_SESSION' ? (
                           <Link href={`/doctor/consultation/${entry.caseNumber}`}>
                             <button className="btn btn-primary btn-sm" style={{ background: '#036d92', borderColor: '#036d92' }}>
-                              In Room →
+                              {priorDone > 0 ? `Continue Visit #${visitNum} →` : 'In Room →'}
                             </button>
                           </Link>
                         ) : entry.status === 'ON_HOLD' ? (
@@ -539,7 +599,7 @@ export default function DoctorQueuePage() {
                               className="btn btn-success btn-sm"
                               title="Patient entered room — start consultation"
                             >
-                              <Play size={13} /> Start ⚡
+                              <Play size={13} /> {priorDone > 0 ? `Continue Visit #${visitNum} ⚡` : 'Start ⚡'}
                             </button>
                           </>
                         ) : entry.status === 'WAITING' ? (
@@ -549,7 +609,7 @@ export default function DoctorQueuePage() {
                             style={{ background: '#036d92', borderColor: '#036d92' }}
                             title="Call patient into examination cabin"
                           >
-                            <Bell size={13} /> Call 🔔
+                            <Bell size={13} /> {priorDone > 0 ? `Call (Visit #${visitNum}) 🔔` : 'Call 🔔'}
                           </button>
                         ) : entry.status === 'BILLING_PENDING' ? (
                           <span style={{ fontSize: 11, color: '#C2410C', fontWeight: 700, padding: '4px 8px', background: '#FFF7ED', borderRadius: 6, border: '1px solid #FFEDD5' }}>
@@ -565,7 +625,8 @@ export default function DoctorQueuePage() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

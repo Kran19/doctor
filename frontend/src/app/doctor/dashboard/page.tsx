@@ -9,19 +9,49 @@ import {
   CreditCard, Wallet, Check, AlertCircle, RotateCcw
 } from 'lucide-react';
 import {
-  useQueueStore, usePatientStore, useBillingStore,
+  useQueueStore, usePatientStore, useBillingStore, useClinicalStore, useAppointmentStore,
   useConsultationStore, useUIStore, QueueEntry, Patient, Doctor
 } from '@/store';
 import PaymentModal from '@/components/PaymentModal';
 import Pagination from '@/components/Pagination';
+
+const formatOrdinal = (n: number) => {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+};
 
 export default function DoctorDashboardPage() {
   const router = useRouter();
   const { queue, doctors, updateStatus, updateQueueEntry, setCallingEntry } = useQueueStore();
   const { patients, getPatientById } = usePatientStore();
   const { bills, updateBill } = useBillingStore();
-  const { initSession } = useConsultationStore();
+  const { sessions: consultationSessions, initSession } = useConsultationStore();
+  const { records: clinicalRecords } = useClinicalStore();
+  const { appointments } = useAppointmentStore();
   const { addNotification } = useUIStore();
+
+  const getPriorCompletedVisits = (entry: QueueEntry): number => {
+    if (!entry.patientId) return 0;
+    const completedCases = new Set<string>();
+    queue.forEach(q => {
+      if (q.patientId === entry.patientId && q.caseNumber !== entry.caseNumber && (q.status === 'COMPLETED' || q.status === 'BILLING_PENDING')) {
+        completedCases.add(q.caseNumber || q.id);
+      }
+    });
+    Object.values(consultationSessions || {}).forEach((s: any) => {
+      if (s && s.patientId === entry.patientId && s.isFinalized && s.caseId !== entry.caseNumber) {
+        completedCases.add(s.caseId);
+      }
+    });
+    const completedAppts = (appointments || []).filter(
+      a => a.patientId === entry.patientId && a.status === 'COMPLETED'
+    ).length;
+    const completedClinRecs = (clinicalRecords || []).filter(
+      r => r.patientId === entry.patientId && r.department !== 'OPD Triage'
+    ).length;
+    return Math.max(completedCases.size, completedAppts, completedClinRecs);
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('ALL');
@@ -530,15 +560,42 @@ export default function DoctorDashboardPage() {
                   const isOnline = entry.bookingChannel === 'ONLINE';
                   const pat = getPatientById(entry.patientId);
                   const hasPendingPayment = entry.billingStatus === 'PENDING' && entry.status === 'COMPLETED';
+                  const priorDone = getPriorCompletedVisits(entry);
+                  const visitNum = entry.status === 'COMPLETED' ? Math.max(1, priorDone + 1) : priorDone + 1;
 
                   return (
                     <tr key={entry.id} style={{ background: isCurrentCalled ? '#FFF7ED' : entry.status === 'IN_SESSION' ? 'rgba(3,109,146,0.05)' : undefined }}>
                       <td>
                         <div>
-                          <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14 }}>
-                            {entry.patientName}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14 }}>
+                              {entry.patientName}
+                            </span>
+                            {priorDone > 0 ? (
+                              <>
+                                <span style={{
+                                  fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999,
+                                  background: '#DCFCE7', color: '#15803D', border: '1px solid #86EFAC'
+                                }}>
+                                  ✓ {priorDone === 1 ? '1st Visit Done' : `${priorDone} Visits Done`}
+                                </span>
+                                <span style={{
+                                  fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999,
+                                  background: '#E0F2FE', color: '#0369A1', border: '1px solid #BAE6FD'
+                                }}>
+                                  {formatOrdinal(visitNum)} Visit
+                                </span>
+                              </>
+                            ) : (
+                              <span style={{
+                                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                                background: '#F1F5F9', color: '#475569'
+                              }}>
+                                1st Visit
+                              </span>
+                            )}
                           </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', gap: 8 }}>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', gap: 8, marginTop: 2 }}>
                             <span style={{ fontWeight: 800, color: '#036d92', fontFamily: 'monospace' }}>
                               Token: {entry.tokenDisplay}
                             </span>
@@ -583,7 +640,7 @@ export default function DoctorDashboardPage() {
                           {entry.status === 'IN_SESSION' ? (
                             <Link href={`/doctor/consultation/${entry.caseNumber}`}>
                               <button className="btn btn-primary btn-sm" style={{ background: '#036d92', borderColor: '#036d92', fontWeight: 800 }}>
-                                <Play size={12} /> IN ROOM →
+                                <Play size={12} /> {priorDone > 0 ? `CONTINUE VISIT #${visitNum} →` : 'IN ROOM →'}
                               </button>
                             </Link>
                           ) : isCurrentCalled ? (
@@ -602,7 +659,7 @@ export default function DoctorDashboardPage() {
                                 style={{ fontWeight: 800, background: '#16A34A', borderColor: '#16A34A' }}
                                 title="Patient entered room — start consultation"
                               >
-                                <Play size={12} /> START ⚡
+                                <Play size={12} /> {priorDone > 0 ? `CONTINUE VISIT #${visitNum} ⚡` : 'START ⚡'}
                               </button>
                             </>
                           ) : entry.status === 'COMPLETED' ? (
@@ -633,7 +690,7 @@ export default function DoctorDashboardPage() {
                               disabled={anotherPatientCalled}
                               title={anotherPatientCalled ? `Resolve currently called patient (${currentlyCalledPatient?.patientName}) first` : "Call patient to consultation room"}
                             >
-                              <Bell size={12} /> CALL 🔔
+                              <Bell size={12} /> {priorDone > 0 ? `CALL (VISIT #${visitNum}) 🔔` : 'CALL 🔔'}
                             </button>
                           ) : hasPendingPayment ? (
                             <button

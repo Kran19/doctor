@@ -1485,9 +1485,13 @@ export default function TreatmentProtocolManager({
               const isConfirmed = session.status === 'Confirmed';
               const isDelayed = session.status === 'Delayed';
               const isCancelled = session.status === 'Cancelled';
+              const firstPendingIdx = sessionData.procedures.findIndex(p => p.status !== 'Done' && p.status !== 'Cancelled');
+              const hasEarlierDone = sessionData.procedures.some(p => p.status === 'Done');
+              const isNextDueVisit = hasEarlierDone && idx === firstPendingIdx;
 
-              const cardBorder = isDone ? '#86EFAC' : isConfirmed ? '#7DD3FC' : isDelayed ? '#FDE047' : isCancelled ? '#FCA5A5' : '#CBD5E1';
+              const cardBorder = isDone ? '#86EFAC' : isNextDueVisit ? '#0284C7' : isConfirmed ? '#7DD3FC' : isDelayed ? '#FDE047' : isCancelled ? '#FCA5A5' : '#CBD5E1';
               const headerBg = isDone ? 'linear-gradient(180deg, #F0FDF4 0%, #DCFCE7 100%)' :
+                               isNextDueVisit ? 'linear-gradient(180deg, #EFF6FF 0%, #DBEAFE 100%)' :
                                isConfirmed ? 'linear-gradient(180deg, #F0F9FF 0%, #E0F2FE 100%)' :
                                isDelayed ? 'linear-gradient(180deg, #FEFCE8 0%, #FEF9C3 100%)' :
                                isCancelled ? 'linear-gradient(180deg, #FEF2F2 0%, #FEE2E2 100%)' :
@@ -1504,8 +1508,8 @@ export default function TreatmentProtocolManager({
                   style={{
                     background: '#FFFFFF',
                     borderRadius: 10,
-                    border: `1.5px solid ${cardBorder}`,
-                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)',
+                    border: `${isNextDueVisit ? '2px' : '1.5px'} solid ${cardBorder}`,
+                    boxShadow: isNextDueVisit ? '0 4px 14px rgba(2, 132, 199, 0.14)' : '0 2px 8px rgba(0, 0, 0, 0.04)',
                     overflow: 'hidden'
                   }}
                 >
@@ -1536,6 +1540,19 @@ export default function TreatmentProtocolManager({
                         <Zap size={13} />
                         SESSION {session.sessionsCount || `${idx + 1}/${sessionData.procedures.length}`}
                       </span>
+
+                      {isNextDueVisit && (
+                        <span style={{
+                          background: '#0284C7',
+                          color: '#FFFFFF',
+                          fontWeight: 900,
+                          fontSize: 11,
+                          padding: '3px 9px',
+                          borderRadius: 999
+                        }}>
+                          → Next Up (Current Visit)
+                        </span>
+                      )}
 
                       <span style={{ fontWeight: 800, fontSize: 13, color: '#0F172A' }}>
                         {session.procedureName || protocolForm.procedureName}

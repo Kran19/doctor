@@ -2030,6 +2030,40 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         });
       });
 
+    // 4. Completed / Billing-Pending queue entries for earlier visits of this patient (if not already captured above)
+    (queue || [])
+      .filter(q =>
+        q.patientId === patient.id &&
+        q.caseNumber &&
+        q.caseNumber !== caseId &&
+        (q.status === 'COMPLETED' || q.status === 'BILLING_PENDING')
+      )
+      .forEach((q: any) => {
+        if (byKey.has(q.caseNumber)) return;
+        const dateStr = q.vitals?.recordedAt
+          ? String(q.vitals.recordedAt).split('T')[0]
+          : new Date().toISOString().split('T')[0];
+        byKey.set(q.caseNumber, {
+          id: `queue-${q.id}`,
+          caseId: q.caseNumber,
+          patientId: q.patientId,
+          date: dateStr,
+          timestamp: q.vitals?.recordedAt ? new Date(q.vitals.recordedAt).getTime() : 0,
+          doctorName: q.doctorName || 'Dr. Raj Valaki',
+          department: 'OPD Consultation',
+          chiefComplaint: q.complaints?.join('; ') || q.complaintNotes || q.visitType || 'OPD Consultation',
+          diagnosis: 'Completed OPD Visit',
+          vitals: {
+            bp: q.vitals?.bloodPressure || '120/80',
+            pulse: String(q.vitals?.pulse || '72'),
+            temp: String(q.vitals?.temperature || '98.6'),
+            weight: String(q.vitals?.weight || '70'),
+            spo2: String(q.vitals?.spo2 || '98'),
+          },
+          prescription: [],
+        });
+      });
+
     // Sort oldest -> newest to assign accurate Visit #1, Visit #2, ..., then reverse to newest-first
     const chronological = Array.from(byKey.values()).sort((a, b) => a.timestamp - b.timestamp);
     const numbered = chronological.map((entry, index) => ({
@@ -2037,7 +2071,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       visitNumber: index + 1,
     }));
     return numbered.reverse();
-  }, [backendVisits, allConsultationSessions, clinicalRecords, patient.id, patient.mrdNumber, caseId, activeSession?.isFinalized]);
+  }, [backendVisits, allConsultationSessions, clinicalRecords, queue, patient.id, patient.mrdNumber, caseId, activeSession?.isFinalized]);
 
   // Also count completed appointments/queue visits if higher than consultation records
   const completedAppointmentsCount = useMemo(() => {
@@ -2879,6 +2913,121 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         </div>
       </div>
 
+
+      {/* Returning Patient Multi-Visit Continuation Strip (shown on 2nd, 3rd, 4th... Visit) */}
+      {completedAppointmentsCount > 0 && (() => {
+        const ord = (n: number) => {
+          const s = ['th', 'st', 'nd', 'rd'];
+          const v = n % 100;
+          return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+        };
+        const lastDoneVisit = patientClinicalRecords[0];
+        const doneProcSessions = uniqueProcedures.filter(p => p.status === 'Done').length;
+        const totalProcSessions = uniqueProcedures.length;
+        return (
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #ECFDF5 0%, #F0F9FF 100%)',
+              border: '1.5px solid #6EE7B7',
+              borderRadius: 12,
+              padding: '10px 16px',
+              marginBottom: 14,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{
+                background: '#059669',
+                color: '#FFFFFF',
+                fontWeight: 900,
+                fontSize: 11.5,
+                padding: '4px 10px',
+                borderRadius: 999,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5
+              }}>
+                <CheckCircle2 size={13} />
+                {completedAppointmentsCount === 1
+                  ? '1st Visit Done'
+                  : `${completedAppointmentsCount} Visits Done`}
+              </span>
+
+              <span style={{ fontWeight: 800, fontSize: 13, color: '#0F172A' }}>
+                Continuing {ord(currentVisitNumber)} Visit
+              </span>
+
+              {lastDoneVisit && (
+                <span style={{ fontSize: 12, color: '#334155' }}>
+                  • Last Visit ({lastDoneVisit.date}): <strong>{lastDoneVisit.diagnosis}</strong>
+                </span>
+              )}
+
+              {totalProcSessions > 0 && (
+                <span style={{
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  color: '#0369A1',
+                  background: '#E0F2FE',
+                  border: '1px solid #BAE6FD',
+                  padding: '2px 8px',
+                  borderRadius: 999
+                }}>
+                  Protocol: {doneProcSessions}/{totalProcSessions} Sessions Done
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryModalTab('encounters');
+                  setShowPastVitalsModal(true);
+                }}
+                className="btn btn-sm"
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #0284C7',
+                  color: '#0369A1',
+                  fontWeight: 800,
+                  fontSize: 11.5,
+                  padding: '5px 11px',
+                  borderRadius: 7,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                <History size={13} /> View {completedAppointmentsCount === 1 ? '1st Visit' : 'Past Visits'} Summary
+              </button>
+              <button
+                type="button"
+                onClick={handleSameAsPrevious}
+                className="btn btn-sm"
+                style={{
+                  background: '#059669',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: 11.5,
+                  padding: '5px 11px',
+                  borderRadius: 7,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                Copy Last Visit Details
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Main Workspace Layout (Side Panel + 7 Tabs) */}
       <div className="consultation-layout-grid" style={{ display: 'grid', gridTemplateColumns: showSidePanel ? '280px minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 16, width: '100%', maxWidth: '100%', minWidth: 0 }}>
