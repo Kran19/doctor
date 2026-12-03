@@ -65,6 +65,74 @@ export default function BillingPage() {
   const bill = bills.find(b => b.id === selected);
   const total = bill ? totals(bill) : null;
 
+  // Auto-select bill when arriving from Reception Handover Pop-Up (?caseId=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const targetCaseId = params.get('caseId');
+    if (!targetCaseId) return;
+    const matched = bills.find(b => b.encounterId === targetCaseId) ||
+      (() => {
+        const q = queue.find(e => e.caseNumber === targetCaseId);
+        return q ? bills.find(b => b.patientId === q.patientId) : undefined;
+      })();
+    if (matched && selected !== matched.id) {
+      setSelected(matched.id);
+    }
+  }, [bills, queue, selected]);
+
+  // Doctor-finalized handover entries awaiting reception billing settlement (remains visible even if popup is closed)
+  const pendingDoctorHandovers = useMemo(() => {
+    const items: Array<{
+      caseId: string;
+      patientName: string;
+      token: string;
+      doctorName: string;
+      billId?: string;
+      balanceDue: number;
+      netAmount: number;
+      queueId?: string;
+    }> = [];
+    const seenCases = new Set<string>();
+
+    queue
+      .filter(q => q.status === 'BILLING_PENDING')
+      .forEach(q => {
+        const matchedBill = bills.find(b => b.encounterId === q.caseNumber || (q.patientId && b.patientId === q.patientId && totals(b).outstanding > 0));
+        const outstanding = matchedBill ? totals(matchedBill).outstanding : (q.consultationFee || 500);
+        const net = matchedBill ? matchedBill.netAmount : (q.consultationFee || 500);
+        seenCases.add(q.caseNumber);
+        items.push({
+          caseId: q.caseNumber,
+          patientName: q.patientName,
+          token: q.tokenDisplay,
+          doctorName: q.doctorName || matchedBill?.doctorName || 'Consulting Doctor',
+          billId: matchedBill?.id,
+          balanceDue: outstanding,
+          netAmount: net,
+          queueId: q.id,
+        });
+      });
+
+    bills
+      .filter(b => b.encounterId && !seenCases.has(b.encounterId) && totals(b).outstanding > 0)
+      .forEach(b => {
+        const q = queue.find(e => e.caseNumber === b.encounterId);
+        items.push({
+          caseId: b.encounterId!,
+          patientName: b.patientName,
+          token: q?.tokenDisplay || b.invoiceNumber,
+          doctorName: b.doctorName || 'Consulting Doctor',
+          billId: b.id,
+          balanceDue: totals(b).outstanding,
+          netAmount: b.netAmount,
+          queueId: q?.id,
+        });
+      });
+
+    return items;
+  }, [queue, bills]);
+
   // Resolve comprehensive consultation, laboratory, procedure, and prescription details
   const encounterDetails = useMemo(() => {
     if (!bill) return null;
@@ -818,6 +886,107 @@ export default function BillingPage() {
         >
           <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
           <span>{notice}</span>
+        </div>
+      )}
+
+      {/* Doctor Finalized Handover Queue (Always visible here even if popup was closed) */}
+      {pendingDoctorHandovers.length > 0 && (
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #FFF7ED 0%, #FFFFFF 100%)',
+            border: '2px solid #FDBA74',
+            borderRadius: 12,
+            padding: '14px 18px',
+            marginBottom: 20,
+            boxShadow: '0 4px 16px rgba(234, 88, 12, 0.08)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{
+                background: '#EA580C', color: '#FFFFFF', fontWeight: 900, fontSize: 11,
+                padding: '3px 9px', borderRadius: 999
+              }}>
+                {pendingDoctorHandovers.length} PENDING
+              </span>
+              <span style={{ fontWeight: 900, fontSize: 14, color: '#9A3412' }}>
+                Doctor Finalized — Pending Billing Handover
+              </span>
+            </div>
+            <span style={{ fontSize: 11.5, color: '#C2410C', fontWeight: 600 }}>
+              Patients sent by doctor for checkout &amp; payment collection
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 10 }}>
+            {pendingDoctorHandovers.map((h) => {
+              const matchedBill = h.billId ? bills.find(b => b.id === h.billId) : undefined;
+              const isSelectedCard = Boolean(h.billId && selected === h.billId);
+              return (
+                <div
+                  key={h.caseId}
+                  style={{
+                    background: '#FFFFFF',
+                    border: isSelectedCard ? '2px solid #0284C7' : '1px solid #FED7AA',
+                    borderRadius: 10,
+                    padding: '12px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 13.5, color: '#0F172A' }}>{h.patientName}</strong>
+                      <span style={{ fontSize: 10.5, fontFamily: 'monospace', fontWeight: 800, background: '#FFF7ED', color: '#C2410C', padding: '1px 6px', borderRadius: 4, border: '1px solid #FED7AA' }}>
+                        {h.token}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                      Case: <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{h.caseId}</span> • {h.doctorName}
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 900, color: h.balanceDue > 0 ? '#DC2626' : '#059669', marginTop: 4 }}>
+                      Due: ₹{h.balanceDue.toLocaleString('en-IN')} <span style={{ fontSize: 11, fontWeight: 600, color: '#64748B' }}>(Total ₹{h.netAmount.toLocaleString('en-IN')})</span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    {matchedBill && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelected(matchedBill.id);
+                          setSettleModalBill(matchedBill);
+                          setSettleAmount(totals(matchedBill).outstanding);
+                          setSettleDone(false);
+                          setSettleResult(null);
+                        }}
+                        className="btn btn-primary btn-sm"
+                        style={{ background: '#EA580C', borderColor: '#EA580C', fontWeight: 800, fontSize: 11.5 }}
+                      >
+                        <Wallet size={13} /> Collect ₹{h.balanceDue.toLocaleString('en-IN')} →
+                      </button>
+                    )}
+                    {!matchedBill && h.queueId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          useQueueStore.getState().completeCheckout(h.queueId!);
+                          setNotice(`Checkout completed for ${h.patientName} (${h.caseId}).`);
+                        }}
+                        className="btn btn-primary btn-sm"
+                        style={{ background: '#059669', borderColor: '#059669', fontWeight: 800, fontSize: 11.5 }}
+                      >
+                        ✓ Complete Checkout
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

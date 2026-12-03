@@ -7,12 +7,14 @@ import {
   X, Check, RotateCcw, Plus, Download, FileText, ExternalLink,
   CheckCheck, Send, AlertTriangle, Stethoscope
 } from 'lucide-react';
-import { useFollowUpStore, useUIStore, FollowUpTask, formatToDDMMYYYY } from '@/store';
+import { useFollowUpStore, useBillingStore, useQueueStore, useUIStore, FollowUpTask, formatToDDMMYYYY } from '@/store';
 import { followupApi } from '@/services/apiClient';
 import Pagination from '@/components/Pagination';
 
 export default function FollowUpCallListPage() {
   const { tasks, addCallLog, updateStatus, addTask, upsertConsultationTask, rescheduleTask, deleteTask } = useFollowUpStore();
+  const { bills } = useBillingStore();
+  const { queue } = useQueueStore();
   const { addNotification } = useUIStore();
 
   // Hydrate follow-up tasks from Backend API so items saved in Doctor Consultation always appear across reloads/devices
@@ -556,17 +558,49 @@ export default function FollowUpCallListPage() {
                         {task.mrdNumber}
                       </div>
                       {task.caseId && (
-                        <Link
-                          href={`/doctor/consultation/${task.caseId}`}
-                          style={{
-                            fontSize: 10, color: '#0284c7', textDecoration: 'none',
-                            display: 'inline-flex', alignItems: 'center', gap: 3, marginTop: 2,
-                            fontWeight: 700
-                          }}
-                          title="Open patient consultation room"
-                        >
-                          <ExternalLink size={10} /> Case: {task.caseId}
-                        </Link>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
+                          <Link
+                            href={`/doctor/consultation/${task.caseId}`}
+                            style={{
+                              fontSize: 10, color: '#0284c7', textDecoration: 'none',
+                              display: 'inline-flex', alignItems: 'center', gap: 3,
+                              fontWeight: 700
+                            }}
+                            title="Open patient consultation room"
+                          >
+                            <ExternalLink size={10} /> Case: {task.caseId}
+                          </Link>
+                          {(() => {
+                            const qMatch = queue.find(q => q.caseNumber === task.caseId);
+                            const bMatch = bills.find(b => b.encounterId === task.caseId || (task.patientId && b.patientId === task.patientId));
+                            const isPending = qMatch?.status === 'BILLING_PENDING' || (bMatch && bMatch.balance > 0);
+                            if (isPending) {
+                              return (
+                                <Link
+                                  href={`/reception/billing?caseId=${encodeURIComponent(task.caseId)}`}
+                                  style={{
+                                    fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 999,
+                                    background: '#FFF7ED', color: '#C2410C', border: '1px solid #FDBA74',
+                                    textDecoration: 'none'
+                                  }}
+                                >
+                                  Billing Pending{bMatch?.balance ? ` (₹${bMatch.balance.toLocaleString('en-IN')})` : ''}
+                                </Link>
+                              );
+                            }
+                            if (bMatch && bMatch.balance === 0) {
+                              return (
+                                <span style={{
+                                  fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 999,
+                                  background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0'
+                                }}>
+                                  ✓ Paid
+                                </span>
+                              );
+                            }
+                            return null;
+                          })()}
+                        </div>
                       )}
                     </td>
 

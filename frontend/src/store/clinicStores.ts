@@ -392,15 +392,22 @@ export const useQueueStore = create<QueueState>()(
       },
       endSessionAndSendToBilling: (caseNumber, nextStage = 'BILLING') => {
         let lastEv: SSEEvent | null = null;
+        let matchedEntryId: string | undefined;
+        let resolvedStatus: QueueStatus = 'BILLING_PENDING';
         set(s => {
           const entry = s.queue.find(q => q.caseNumber === caseNumber);
+          matchedEntryId = entry?.id;
           const targetStatus: QueueStatus = (nextStage === 'BILLING' || nextStage === 'PHARMACY') ? 'BILLING_PENDING' : 'COMPLETED';
+          resolvedStatus = targetStatus;
           const stageVal = nextStage === 'PHARMACY' ? 'PHARMACY' : (nextStage === 'BILLING' ? 'BILLING' : 'COMPLETED');
           lastEv = {
             type: 'SESSION_ENDED',
+            id: entry?.id,
             caseId: caseNumber,
             token: entry?.tokenDisplay,
             patientName: entry?.patientName,
+            doctorId: entry?.doctorId,
+            doctorName: entry?.doctorName,
             status: targetStatus,
             nextStage,
             timestamp: Date.now()
@@ -415,6 +422,13 @@ export const useQueueStore = create<QueueState>()(
           };
         });
         notifyTabSync('doctor-queue', lastEv);
+        if (matchedEntryId) {
+          try {
+            queueApi.updateStatus(matchedEntryId, resolvedStatus).catch(err =>
+              console.warn('[BackendSync] endSessionAndSendToBilling queue push:', err.message)
+            );
+          } catch {}
+        }
       },
       completeCheckout: (id) => {
         set(s => ({

@@ -8,7 +8,7 @@ import {
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
   X, Bell, Menu, RefreshCw
 } from 'lucide-react';
-import { useUIStore, useQueueStore, playChimeTone, resetAllStoresToDefault } from '@/store';
+import { useUIStore, useQueueStore, useBillingStore, playChimeTone, resetAllStoresToDefault } from '@/store';
 
 interface NavItem {
   label: string;
@@ -37,14 +37,77 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { currentUser, notifications } = useUIStore();
   const { queue, lastEvent } = useQueueStore();
+  const { bills } = useBillingStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showMoreDropdown, setShowMoreDropdown] = useState(false);
   const [liveToast, setLiveToast] = useState<{ message: string; caseId?: string; token?: string } | null>(null);
+  const [handoverModal, setHandoverModal] = useState<{
+    caseId: string;
+    patientName: string;
+    token: string;
+    doctorName: string;
+    netAmount: number;
+    balanceDue: number;
+    itemCount: number;
+  } | null>(null);
   const [actionToast, setActionToast] = useState<{ id: string; type: string; message: string } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+
+  const getAckHandovers = (): Set<string> => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const raw = sessionStorage.getItem('medflow_ack_billing_handovers');
+      return new Set(raw ? JSON.parse(raw) : []);
+    } catch {
+      return new Set();
+    }
+  };
+
+  const markHandoverAck = (cId: string) => {
+    if (typeof window === 'undefined' || !cId) return;
+    try {
+      const set = getAckHandovers();
+      set.add(cId);
+      sessionStorage.setItem('medflow_ack_billing_handovers', JSON.stringify(Array.from(set)));
+    } catch {}
+  };
+
+  const buildHandoverPayload = (cId: string, fallbackName?: string, fallbackToken?: string, fallbackDoctor?: string) => {
+    const qEntry = queue.find(q => q.caseNumber === cId);
+    const matchedBill = bills.find(b => b.encounterId === cId || (qEntry?.patientId && b.patientId === qEntry.patientId && b.balance > 0));
+    const netAmount = matchedBill?.netAmount ?? qEntry?.consultationFee ?? 0;
+    const balanceDue = matchedBill ? matchedBill.balance : netAmount;
+    return {
+      caseId: cId,
+      patientName: qEntry?.patientName || matchedBill?.patientName || fallbackName || 'Patient',
+      token: qEntry?.tokenDisplay || fallbackToken || 'OPD',
+      doctorName: qEntry?.doctorName || matchedBill?.doctorName || fallbackDoctor || 'Consulting Doctor',
+      netAmount,
+      balanceDue,
+      itemCount: matchedBill?.items?.length || 1,
+    };
+  };
+
+  // Automatically surface the Billing Handover Pop-Up if a doctor finalized a patient into BILLING_PENDING
+  useEffect(() => {
+    if (handoverModal) return;
+    const acked = getAckHandovers();
+    const pendingHandover = [...queue].reverse().find(
+      q => q.status === 'BILLING_PENDING' && q.caseNumber && !acked.has(q.caseNumber)
+    );
+    if (pendingHandover) {
+      playChimeTone('session_ended');
+      setHandoverModal(buildHandoverPayload(
+        pendingHandover.caseNumber,
+        pendingHandover.patientName,
+        pendingHandover.tokenDisplay,
+        pendingHandover.doctorName
+      ));
+    }
+  }, [queue, bills, handoverModal]);
 
   const prevEventTime = useRef<number>(0);
   const lastSeenNotifId = useRef<string | null>(notifications[0]?.id ?? null);
@@ -134,13 +197,22 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
     if (lastEvent.type === 'SESSION_ENDED') {
       // Dual-tone synthesizer audio cue (High C 1046.5Hz + A5 880Hz)
       playChimeTone('session_ended');
-      setLiveToast({
-        message: `🔔 ${lastEvent.patientName || 'Patient'} (${lastEvent.token || 'Token'}) completed consultation. Sent to Reception for Billing.`,
-        caseId: lastEvent.caseId,
-        token: lastEvent.token
-      });
-      const timer = setTimeout(() => setLiveToast(null), 8000);
-      return () => clearTimeout(timer);
+      if (lastEvent.caseId && lastEvent.status === 'BILLING_PENDING') {
+        setHandoverModal(buildHandoverPayload(
+          lastEvent.caseId,
+          lastEvent.patientName,
+          lastEvent.token,
+          lastEvent.doctorName
+        ));
+      } else {
+        setLiveToast({
+          message: `🔔 ${lastEvent.patientName || 'Patient'} (${lastEvent.token || 'Token'}) completed consultation. Sent to Reception for Billing.`,
+          caseId: lastEvent.caseId,
+          token: lastEvent.token
+        });
+        const timer = setTimeout(() => setLiveToast(null), 8000);
+        return () => clearTimeout(timer);
+      }
     } else if (lastEvent.type === 'STATUS_CHANGED' && lastEvent.status === 'CALLING') {
       playChimeTone('calling');
       const room = lastEvent.room || 'Consultation Room';
@@ -580,6 +652,162 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
+
+      {/* Proper Doctor-to-Reception Billing Handover Pop-Up Modal */}
+      {handoverModal && (
+        <div
+          className="no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Doctor Consultation Finalized — Ready for Billing"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10500,
+            background: 'rgba(15, 23, 42, 0.58)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}
+        >
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: 14,
+            maxWidth: 480,
+            width: '100%',
+            boxShadow: '0 24px 50px rgba(15, 23, 42, 0.3)',
+            border: '2px solid #EA580C',
+            overflow: 'hidden'
+          }}>
+            <div style={{
+              background: 'linear-gradient(135deg, #EA580C 0%, #C2410C 100%)',
+              color: '#FFFFFF',
+              padding: '16px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{
+                  width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.2)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+                }}>
+                  <Bell size={18} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 900 }}>
+                    Consultation Finalized — Sent for Billing
+                  </div>
+                  <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                    Doctor handover ready at Reception Cashier Desk
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  markHandoverAck(handoverModal.caseId);
+                  setHandoverModal(null);
+                }}
+                style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: 4 }}
+                aria-label="Close handover popup"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: '18px 20px' }}>
+              <div style={{
+                background: '#FFF7ED',
+                border: '1px solid #FED7AA',
+                borderRadius: 10,
+                padding: '12px 14px',
+                marginBottom: 14
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ fontSize: 16, fontWeight: 900, color: '#0F172A' }}>
+                    {handoverModal.patientName}
+                  </span>
+                  <span style={{
+                    fontFamily: 'monospace', fontSize: 11.5, fontWeight: 800,
+                    background: '#FFFFFF', color: '#C2410C', padding: '2px 8px',
+                    borderRadius: 6, border: '1px solid #FDBA74'
+                  }}>
+                    Token {handoverModal.token}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: '#475569', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <span>Case: <strong style={{ fontFamily: 'monospace' }}>{handoverModal.caseId}</strong></span>
+                  <span>•</span>
+                  <span>By: <strong>{handoverModal.doctorName}</strong></span>
+                </div>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                borderRadius: 10,
+                padding: '12px 14px',
+                marginBottom: 16
+              }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    Pending Balance Due ({handoverModal.itemCount} {handoverModal.itemCount === 1 ? 'item' : 'items'})
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: handoverModal.balanceDue > 0 ? '#DC2626' : '#059669' }}>
+                    ₹{handoverModal.balanceDue.toLocaleString('en-IN')}
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999,
+                  background: handoverModal.balanceDue > 0 ? '#FEF2F2' : '#ECFDF5',
+                  color: handoverModal.balanceDue > 0 ? '#B91C1C' : '#047857',
+                  border: `1px solid ${handoverModal.balanceDue > 0 ? '#FECACA' : '#A7F3D0'}`
+                }}>
+                  {handoverModal.balanceDue > 0 ? 'BILLING PENDING' : 'SETTLED / FOC'}
+                </span>
+              </div>
+
+              <p style={{ fontSize: 11.5, color: '#64748B', margin: '0 0 16px' }}>
+                If you close this popup, this patient will remain listed in the <strong>Billing Page</strong> under Doctor Handover — Pending Billing until settled.
+              </p>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    markHandoverAck(handoverModal.caseId);
+                    setHandoverModal(null);
+                  }}
+                  className="btn btn-outline"
+                  style={{ fontWeight: 700, fontSize: 12.5 }}
+                >
+                  Close (Keep in Billing Page)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetCase = handoverModal.caseId;
+                    markHandoverAck(targetCase);
+                    setHandoverModal(null);
+                    router.push(`/reception/billing?caseId=${encodeURIComponent(targetCase)}`);
+                  }}
+                  className="btn btn-primary"
+                  style={{ background: '#EA580C', borderColor: '#EA580C', fontWeight: 800, fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Wallet size={15} /> Open Billing &amp; Collect Payment →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Action Toast for Reception Notifications */}
       {actionToast && (
