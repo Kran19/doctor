@@ -32,7 +32,7 @@ import PhotographyWorkspace from '@/components/lesion-photography/PhotographyWor
 import { PhotographyProvider, useLesionPhotographyStore, usePhotographySession } from '@/components/lesion-photography/PhotographyProvider';
 import { selectors as photographySelectors } from '@/store/lesion-photography';
 import EncounterWorkspace from '@/components/EncounterWorkspace';
-import { consultationApi, vitalsApi, queueApi } from '@/services/apiClient';
+import { consultationApi, vitalsApi, queueApi, followupApi } from '@/services/apiClient';
 
 import Tab1ComplaintsVitals from '@/features/consultation/Tab1ComplaintsVitals';
 import MissingDocumentationModal from '@/features/consultation/MissingDocumentationModal';
@@ -1161,43 +1161,52 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     });
   };
 
-  // Helper: Save Diagnosis to Clinical Record (Verified Local Storage Persistence)
+  // Helper: Save Diagnosis & Follow-Up to Clinical Record + Follow-Up Call List
   const handleSaveDiagnosisToClinicalRecord = () => {
     const diag = activeSession?.diagnosis;
-    if (!diag?.finalDiagnosis && !diag?.primaryDiagnosis) {
-      alert('Please enter or select a diagnosis first.');
+    const hasDiag = Boolean(diag?.finalDiagnosis?.trim() || diag?.primaryDiagnosis?.trim());
+    const hasFollowUp = Boolean(diag?.followUpDate?.trim() || diag?.followUpPurpose?.trim() || diag?.followUpDays);
+    if (!hasDiag && !hasFollowUp) {
+      addNotification({
+        type: 'warning',
+        message: 'Please enter a diagnosis or follow-up return date before saving.'
+      });
       return;
     }
-    
-    addClinicalRecord({
-      patientId: patient.id,
-      doctorName: 'Dr. Raj Valaki',
-      department: 'Dermatology',
-      date: formatToDDMMYYYY(new Date()),
-      chiefComplaint: activeSession?.complaints.presentComplaint || 'Dermatological Consultation',
-      diagnosis: `${diag.finalDiagnosis || diag.primaryDiagnosis} (${diag.status || 'Confirmed'})`,
-      vitals: {
-        bp: `${activeSession?.vitals.bpSystolic || 120}/${activeSession?.vitals.bpDiastolic || 80}`,
-        pulse: String(activeSession?.vitals.pulse || '72'),
-        temp: String(activeSession?.vitals.temperature || '98.6'),
-        weight: String(activeSession?.vitals.weight || '68'),
-        spo2: String(activeSession?.vitals.spo2 || '99')
-      },
-      prescription: (activeSession?.prescriptions || []).map(p => ({
-        medicine: p.drugName,
-        dosage: p.dosage,
-        duration: `${p.durationDays} days`,
-        instructions: p.instructions
-      })),
-      followUpDate: diag.followUpDate || ''
-    });
+
+    if (hasDiag) {
+      addClinicalRecord({
+        patientId: patient.id,
+        doctorName: activeSession?.doctorName || 'Dr. Raj Valaki',
+        department: 'OPD Consultation',
+        date: formatToDDMMYYYY(new Date()),
+        chiefComplaint: activeSession?.complaints.presentComplaint || 'OPD Consultation',
+        diagnosis: `${diag?.finalDiagnosis || diag?.primaryDiagnosis} (${diag?.status || 'Confirmed'})`,
+        vitals: {
+          bp: `${activeSession?.vitals.bpSystolic || 120}/${activeSession?.vitals.bpDiastolic || 80}`,
+          pulse: String(activeSession?.vitals.pulse || '72'),
+          temp: String(activeSession?.vitals.temperature || '98.6'),
+          weight: String(activeSession?.vitals.weight || '70'),
+          spo2: String(activeSession?.vitals.spo2 || '98')
+        },
+        prescription: (activeSession?.prescriptions || []).map(p => ({
+          medicine: p.drugName,
+          dosage: p.dosage,
+          duration: `${p.durationDays} days`,
+          instructions: p.instructions
+        })),
+        followUpDate: diag?.followUpDate || ''
+      });
+    }
 
     syncFollowUpToCallList();
     handleSaveClinicalData();
 
     addNotification({
       type: 'success',
-      message: `Diagnosis saved to ${patient.firstName}'s Clinical Record (Session persisted in local consultation store).`
+      message: hasFollowUp
+        ? `Diagnosis & follow-up saved for ${patient.firstName} and synced to Follow-Up Call List.`
+        : `Diagnosis saved to ${patient.firstName}'s Clinical Record.`
     });
   };
 
@@ -1312,26 +1321,60 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     });
   };
 
-  // Helper: Live Sync Follow-Up to Outbound Call List
+  // Helper: Live Sync Follow-Up & Diagnosis to Outbound Follow-Up Call List (Zustand + Backend API)
   const syncFollowUpToCallList = (diagUpdates?: Partial<ConsultationSession['diagnosis']>) => {
     const currentDiag = { ...(activeSession?.diagnosis || {}), ...(diagUpdates || {}) };
-    const retDate = currentDiag.followUpDate || '';
-    if (retDate || currentDiag.nursingInstructions || currentDiag.followUpPurpose) {
+    const retDate = (currentDiag.followUpDate || '').trim();
+    const purpose = (currentDiag.followUpPurpose || '').trim();
+    const diagName = (currentDiag.finalDiagnosis || currentDiag.primaryDiagnosis || '').trim();
+    const adviceOrNotes = [currentDiag.patientAdvice, currentDiag.diagnosisNote].filter(Boolean).join(' • ').trim();
+
+    if (retDate || purpose || currentDiag.followUpDays) {
+      const followUpDays = Number(currentDiag.followUpDays) || 7;
+      const computedDueDate = retDate || formatToDDMMYYYY(new Date(Date.now() + followUpDays * 86400000));
+      const fullName = `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || 'Patient';
+      const doctorName = activeSession?.doctorName || 'Dr. Raj Valaki';
+      const reasonText = purpose || (diagName ? `Follow-up for ${diagName}` : 'Scheduled OPD Follow-Up');
+      const directivesText = adviceOrNotes || (diagName ? `Diagnosis: ${diagName}` : '');
+      const visitDate = formatToDDMMYYYY(new Date());
+
       useFollowUpStore.getState().upsertConsultationTask({
         caseId,
         patientId: patient.id,
-        patientName: `${patient.firstName} ${patient.lastName}`,
-        mrdNumber: patient.mrdNumber || 'MRD-2026-0004',
-        mobile: patient.mobile || '9825100004',
-        doctorName: activeSession?.doctorName || 'Dr. Raj Valaki',
-        originalVisitDate: formatToDDMMYYYY(new Date()),
-        reason: currentDiag.followUpPurpose || 'Assess clinical clearance of fungal lesions',
-        dueDate: retDate || formatToDDMMYYYY(new Date(Date.now() + (Number(currentDiag.followUpDays) || 7) * 86400000)),
-        followUpDays: currentDiag.followUpDays || 7,
-        nursingInstructions: currentDiag.nursingInstructions || 'Call patient at day 5 to verify compliance and assess clinical clearance of fungal lesions',
-        priority: (currentDiag.nursingFollowUp?.priority as any) || 'High',
+        patientName: fullName,
+        mrdNumber: patient.mrdNumber || '',
+        mobile: patient.mobile || '',
+        doctorName,
+        originalVisitDate: visitDate,
+        reason: reasonText,
+        dueDate: computedDueDate,
+        followUpDays,
+        nursingInstructions: directivesText,
+        priority: 'High',
         status: 'PENDING'
       });
+
+      if (patient.id) {
+        followupApi.create({
+          id: `fu-${caseId}`,
+          case_id: caseId,
+          patient_id: patient.id,
+          patient_name: fullName,
+          mrd_number: patient.mrdNumber || '',
+          mobile: patient.mobile || '',
+          doctor_id: activeSession?.doctorId || 'doc-1',
+          doctor_name: doctorName,
+          original_visit_date: visitDate,
+          due_date: computedDueDate,
+          follow_up_days: followUpDays,
+          return_interval: `${followUpDays} days`,
+          diagnosis: diagName,
+          reason: reasonText,
+          doctor_directives: directivesText,
+          priority: 'High',
+          status: 'PENDING'
+        }).catch(err => console.warn('[FollowUpSync] Backend sync warning:', err?.message));
+      }
     }
   };
 

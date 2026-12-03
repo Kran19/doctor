@@ -33,21 +33,28 @@ export class FollowupService {
   }
 
   static async create(data: any): Promise<any> {
-    const id = data.id || `task-${Date.now()}`;
+    const id = data.id || (data.case_id ? `fu-${data.case_id}` : `task-${Date.now()}`);
     const now = new Date().toISOString();
 
     const task = {
       id,
       consultation_id: data.consultation_id || null,
-      case_id: data.case_id,
+      case_id: data.case_id || null,
       patient_id: data.patient_id,
-      doctor_id: data.doctor_id || 'usr-doc-1',
-      doctor_name: data.doctor_name || 'Dr. Arvind Shah',
-      due_date: data.due_date,
-      return_interval: data.return_interval || '7 days',
+      patient_name: data.patient_name || '',
+      mrd_number: data.mrd_number || '',
+      mobile: data.mobile || '',
+      doctor_id: data.doctor_id || 'doc-1',
+      doctor_name: data.doctor_name || 'Dr. Raj Valaki',
+      original_visit_date: data.original_visit_date || now.split('T')[0],
+      due_date: data.due_date || '',
+      follow_up_days: Number(data.follow_up_days) || 7,
+      return_interval: data.return_interval || `${Number(data.follow_up_days) || 7} days`,
+      diagnosis: data.diagnosis || '',
+      reason: data.reason || '',
       doctor_directives: data.doctor_directives || '',
       status: data.status || 'PENDING',
-      priority: data.priority || 'NORMAL',
+      priority: data.priority || 'Medium',
       created_at: now,
       updated_at: now,
     };
@@ -57,19 +64,46 @@ export class FollowupService {
         const sql = `
           INSERT INTO follow_up_tasks (id, consultation_id, case_id, patient_id, doctor_id, doctor_name, due_date, return_interval, doctor_directives, status, priority, created_at, updated_at)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          ON CONFLICT (id) DO UPDATE SET
+            doctor_id = COALESCE(EXCLUDED.doctor_id, follow_up_tasks.doctor_id),
+            doctor_name = COALESCE(EXCLUDED.doctor_name, follow_up_tasks.doctor_name),
+            due_date = EXCLUDED.due_date,
+            return_interval = EXCLUDED.return_interval,
+            doctor_directives = EXCLUDED.doctor_directives,
+            priority = EXCLUDED.priority,
+            updated_at = EXCLUDED.updated_at
           RETURNING *;
         `;
         const res = await query(sql, [
           task.id, task.consultation_id, task.case_id, task.patient_id,
           task.doctor_id, task.doctor_name, task.due_date, task.return_interval,
-          task.doctor_directives, task.status, task.priority, task.created_at, task.updated_at
+          task.doctor_directives || task.reason, task.status, task.priority, task.created_at, task.updated_at
         ]);
-        return res.rows[0];
-      } catch (e: any) {}
+        return { ...task, ...res.rows[0] };
+      } catch (e: any) {
+        console.warn('[FollowupService] Postgres upsert fallback:', e.message);
+      }
     }
 
     const store = getFallbackStore();
-    store.follow_up_tasks = [task, ...(store.follow_up_tasks || [])];
+    const list: any[] = store.follow_up_tasks || [];
+    const existingIdx = list.findIndex(
+      (t: any) => t.id === task.id || (task.case_id && t.case_id === task.case_id)
+    );
+    if (existingIdx >= 0) {
+      const merged = {
+        ...list[existingIdx],
+        ...task,
+        created_at: list[existingIdx].created_at || now,
+        updated_at: now,
+      };
+      list[existingIdx] = merged;
+      store.follow_up_tasks = list;
+      saveFallbackStore(store);
+      return merged;
+    }
+
+    store.follow_up_tasks = [task, ...list];
     saveFallbackStore(store);
     return task;
   }

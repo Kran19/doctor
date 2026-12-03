@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Clock, Phone, PhoneCall, CheckCircle2, AlertCircle,
@@ -8,11 +8,54 @@ import {
   CheckCheck, Send, AlertTriangle, Stethoscope
 } from 'lucide-react';
 import { useFollowUpStore, useUIStore, FollowUpTask, formatToDDMMYYYY } from '@/store';
+import { followupApi } from '@/services/apiClient';
 import Pagination from '@/components/Pagination';
 
 export default function FollowUpCallListPage() {
-  const { tasks, addCallLog, updateStatus, addTask, rescheduleTask, deleteTask } = useFollowUpStore();
+  const { tasks, addCallLog, updateStatus, addTask, upsertConsultationTask, rescheduleTask, deleteTask } = useFollowUpStore();
   const { addNotification } = useUIStore();
+
+  // Hydrate follow-up tasks from Backend API so items saved in Doctor Consultation always appear across reloads/devices
+  useEffect(() => {
+    let cancelled = false;
+    followupApi.getAll()
+      .then((res: any) => {
+        if (cancelled || !res?.success || !Array.isArray(res.data)) return;
+        res.data.forEach((row: any) => {
+          const pat = row.patient || {};
+          const patientName = row.patient_name || pat.name || `${pat.first_name || ''} ${pat.last_name || ''}`.trim() || 'Patient';
+          const mrdNumber = row.mrd_number || pat.mrd_number || '';
+          const mobile = row.mobile || pat.phone || '';
+          const priorityRaw = String(row.priority || 'High');
+          const normPriority: 'High' | 'Medium' | 'Low' =
+            priorityRaw.toLowerCase() === 'low' ? 'Low' :
+            priorityRaw.toLowerCase() === 'medium' || priorityRaw.toLowerCase() === 'normal' ? 'Medium' : 'High';
+          const statusRaw = String(row.status || 'PENDING').toUpperCase();
+          const normStatus: FollowUpTask['status'] =
+            statusRaw === 'CALLED' || statusRaw === 'RESCHEDULED' || statusRaw === 'NO_SHOW' || statusRaw === 'COMPLETED'
+              ? (statusRaw as FollowUpTask['status'])
+              : 'PENDING';
+
+          upsertConsultationTask({
+            caseId: row.case_id || row.id,
+            patientId: row.patient_id || pat.id || '',
+            patientName,
+            mrdNumber,
+            mobile,
+            doctorName: row.doctor_name || 'Dr. Raj Valaki',
+            originalVisitDate: row.original_visit_date || (row.created_at ? formatToDDMMYYYY(new Date(row.created_at)) : formatToDDMMYYYY(new Date())),
+            reason: row.reason || (row.diagnosis ? `Follow-up for ${row.diagnosis}` : 'Scheduled OPD Follow-Up'),
+            dueDate: row.due_date || formatToDDMMYYYY(new Date()),
+            followUpDays: Number(row.follow_up_days) || parseInt(String(row.return_interval || '7'), 10) || 7,
+            nursingInstructions: row.doctor_directives || (row.diagnosis ? `Diagnosis: ${row.diagnosis}` : ''),
+            priority: normPriority,
+            status: normStatus,
+          });
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [upsertConsultationTask]);
 
   const [activeTab, setActiveTab] = useState<'ALL' | 'TODAY' | 'UPCOMING' | 'MISSED' | 'PROCEDURES'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,22 +98,21 @@ export default function FollowUpCallListPage() {
   const isDueTodayOrOverdue = (dateStr: string) => {
     if (!dateStr) return false;
     const today = new Date();
+    const todayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
     const todayDDMM = formatToDDMMYYYY(today);
     const todayISO = today.toISOString().split('T')[0];
     if (dateStr === todayDDMM || dateStr === todayISO) return true;
-    if (dateStr === '2026-09-19' || dateStr === '19/09/2026') return true;
-    if (dateStr === '2026-09-26' || dateStr === '26/09/2026') return true;
 
     // DD/MM/YYYY comparison
     if (dateStr.includes('/')) {
       const [d, m, y] = dateStr.split('/').map(Number);
       const target = new Date(y, m - 1, d);
-      return target <= today;
+      return target <= todayEnd;
     }
     // YYYY-MM-DD comparison
     if (dateStr.includes('-')) {
       const target = new Date(dateStr);
-      return target <= today;
+      return target <= todayEnd;
     }
     return false;
   };
@@ -124,11 +166,25 @@ export default function FollowUpCallListPage() {
   // Operations
   const handleSaveCallLog = () => {
     if (!selectedTaskForCall) return;
+    const notesText = callNotes.trim() || 'Follow-up call logged.';
     addCallLog(selectedTaskForCall.id, {
       caller: callerName,
       outcome: callOutcome,
-      notes: callNotes.trim() || 'Patient reported satisfactory clinical recovery and medication compliance.'
+      notes: notesText
     });
+
+    const mappedStatus =
+      callOutcome === 'ANSWERED' ? 'CALLED' :
+      callOutcome === 'RESCHEDULED' ? 'RESCHEDULED' :
+      (callOutcome === 'NO_ANSWER' || callOutcome === 'SWITCHED_OFF') ? 'NO_SHOW' :
+      callOutcome === 'COMPLETED' ? 'COMPLETED' : 'CALLED';
+
+    followupApi.logCall(selectedTaskForCall.id, {
+      patient_id: selectedTaskForCall.patientId,
+      caller_name: callerName,
+      call_outcome: mappedStatus,
+      notes: notesText
+    }).catch(() => {});
 
     addNotification({
       type: 'success',
@@ -146,6 +202,12 @@ export default function FollowUpCallListPage() {
       outcome: 'COMPLETED',
       notes: 'Quick marked follow-up completed.'
     });
+    followupApi.logCall(task.id, {
+      patient_id: task.patientId,
+      caller_name: 'Dr. Raj Valaki',
+      call_outcome: 'COMPLETED',
+      notes: 'Quick marked follow-up completed.'
+    }).catch(() => {});
     addNotification({
       type: 'success',
       message: `Follow-up recall for ${task.patientName} marked COMPLETED ✓`
