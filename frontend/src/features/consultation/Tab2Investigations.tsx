@@ -455,34 +455,35 @@ export default function Tab2Investigations({
                           </tr>
                         </thead>
                         <tbody>
-                          <tr>
-                            <td style={{ fontWeight: 700 }}>Skin Scraping for KOH Fungus Test</td>
-                            <td>Microbiology</td>
-                            <td>
-                              <input
-                                type="text"
-                                className="form-input"
-                                defaultValue="Negative"
-                                style={{ padding: '4px 8px', fontSize: 12, width: 140 }}
-                              />
-                            </td>
-                            <td>Negative for fungal hyphae</td>
-                            <td><span className="badge badge-success">Normal ✓</span></td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700 }}>Serum IgE Allergy Level</td>
-                            <td>Pathology</td>
-                            <td>
-                              <input
-                                type="text"
-                                className="form-input"
-                                defaultValue="185 IU/mL"
-                                style={{ padding: '4px 8px', fontSize: 12, width: 140, borderColor: '#EF4444' }}
-                              />
-                            </td>
-                            <td>&lt; 100 IU/mL</td>
-                            <td><span className="badge badge-danger">↑ High (Elevated Atopy)</span></td>
-                          </tr>
+                          {caseLabOrders.flatMap(order => order.items.map((item, idx) => ({ order, item, key: `${order.id}-${idx}` }))).length === 0 ? (
+                            <tr>
+                              <td colSpan={5} style={{ textAlign: 'center', padding: '24px 16px', color: '#64748B', fontSize: 12.5 }}>
+                                No laboratory orders placed for this visit yet. Order tests in the <strong>Order Lab Tests</strong> tab to track results here.
+                              </td>
+                            </tr>
+                          ) : (
+                            caseLabOrders.flatMap(order =>
+                              order.items.map((item, idx) => (
+                                <tr key={`${order.id}-${idx}`}>
+                                  <td style={{ fontWeight: 700 }}>{item.testName}</td>
+                                  <td>{item.category || 'Laboratory'}</td>
+                                  <td>
+                                    <input
+                                      type="text"
+                                      className="form-input"
+                                      placeholder="Enter result..."
+                                      defaultValue={(item as any).resultValue || ''}
+                                      style={{ padding: '4px 8px', fontSize: 12, width: 150 }}
+                                    />
+                                  </td>
+                                  <td>{(item as any).normalRange || '—'}</td>
+                                  <td>
+                                    <span className="badge badge-info">{order.status || 'ORDERED'}</span>
+                                  </td>
+                                </tr>
+                              ))
+                            )
+                          )}
                         </tbody>
                       </table>
                     </div>

@@ -83,6 +83,7 @@ export default function Tab4Procedures({
                 {procedureSubTab === 'protocol' && (
                   <TreatmentProtocolManager
                     caseId={caseId}
+                    patientId={patient.id}
                     mode="doctor"
                     patientName={`${patient.firstName} ${patient.lastName}`}
                     onChanged={() => {
@@ -143,117 +144,6 @@ export default function Tab4Procedures({
                       }}
                     >
                       <ArrowLeft size={14} /> Back (Tab 3: Prescriptions)
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleSaveClinicalData}
-                      className="btn btn-outline"
-                      style={{
-                        background: '#FFFFFF',
-                        borderColor: '#CBD5E1',
-                        color: '#334155',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        height: 36,
-                        padding: '0 12px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5
-                      }}
-                      title="Save procedure protocol as draft"
-                    >
-                      <Save size={14} /> Save Draft
-                    </button>
-
-                    {/* Direct Print: Consent Form */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (procedureSubTab !== 'consent') {
-                          setProcedureSubTab('consent');
-                        }
-                        setTimeout(() => {
-                          const el = document.getElementById('procedure-consent-module');
-                          if (el) el.scrollIntoView({ behavior: 'smooth' });
-                          window.dispatchEvent(new CustomEvent('medflow-print-consent'));
-                        }, 120);
-                      }}
-                      className="btn btn-sm"
-                      style={{
-                        background: '#036d92',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        fontWeight: 800,
-                        fontSize: 11.5,
-                        height: 36,
-                        padding: '0 12px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        borderRadius: 6,
-                        boxShadow: '0 2px 6px rgba(3, 109, 146, 0.25)'
-                      }}
-                      title="Print the active procedure consent form in clean A4"
-                    >
-                      <Printer size={14} /> Print Consent Form
-                    </button>
-
-                    {/* Direct Print: Xerox Copy */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (procedureSubTab !== 'consent') {
-                          setProcedureSubTab('consent');
-                        }
-                        setTimeout(() => {
-                          const el = document.getElementById('procedure-consent-module');
-                          if (el) el.scrollIntoView({ behavior: 'smooth' });
-                          window.dispatchEvent(new CustomEvent('medflow-print-xerox'));
-                        }, 120);
-                      }}
-                      className="btn btn-sm"
-                      style={{
-                        background: '#D97706',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        fontWeight: 800,
-                        fontSize: 11.5,
-                        height: 36,
-                        padding: '0 12px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        borderRadius: 6,
-                        boxShadow: '0 2px 6px rgba(217, 119, 6, 0.25)'
-                      }}
-                      title="Direct print official certified Xerox duplicate copy with archive stamps"
-                    >
-                      <Copy size={13} /> Print Xerox (ઝેરોક્ષ)
-                    </button>
-
-                    {/* Show All Print Options / Print Center Modal */}
-                    <button
-                      type="button"
-                      onClick={() => setShowAllPrintModal(true)}
-                      className="btn btn-sm"
-                      style={{
-                        background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        fontWeight: 900,
-                        fontSize: 12,
-                        height: 36,
-                        padding: '0 14px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        borderRadius: 6,
-                        boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)'
-                      }}
-                      title="Open Print Center: Consent Forms, Xerox Duplicate, 22-Col Protocol Sheet, and Patient Instructions"
-                    >
-                      <Printer size={15} /> 🖨️ Show All Print
                     </button>
 
                     <button

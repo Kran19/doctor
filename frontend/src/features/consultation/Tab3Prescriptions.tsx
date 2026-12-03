@@ -497,16 +497,6 @@ export default function Tab3Prescriptions({
                                       >
                                         <Search size={14} /> Search Drug Master
                                       </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          DEFAULT_DEMO_PRESCRIPTIONS.forEach(item => addPrescription(item));
-                                        }}
-                                        className="btn btn-sm"
-                                        style={{ background: '#F1F5F9', border: '1px solid #CBD5E1', color: '#475569', fontWeight: 700, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                                      >
-                                        <RotateCcw size={13} /> Load Sample Medication (Flucocip 400mg)
-                                      </button>
                                     </div>
                                   </div>
                                 </td>

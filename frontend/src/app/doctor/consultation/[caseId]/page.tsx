@@ -111,14 +111,14 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
   // Tab 1 Clinical Workspace Sub-Navigation State
   const [complaintsSubTab, setComplaintsSubTab] = useState<'all' | 'complaints' | 'profile' | 'timeline' | 'documents' | 'consent' | 'billing'>('complaints');
   const [profileForm, setProfileForm] = useState({
-    maritalStatus: 'Married',
-    occupation: 'Engineer',
-    emergencyContact: 'Kavita Patel (Wife) - 9825100099',
-    bloodGroup: 'B+',
+    maritalStatus: '',
+    occupation: '',
+    emergencyContact: '',
+    bloodGroup: '',
     allergies: 'None Reported',
-    address: '402, Shivalik Heights, Adajan',
-    city: 'Surat',
-    state: 'Gujarat'
+    address: '',
+    city: '',
+    state: ''
   });
   const [reportsList, setReportsList] = useState<Array<{ id: string; name: string; date: string; category: string; size: string }>>([]);
   const [showDocUploadModal, setShowDocUploadModal] = useState(false);
@@ -131,12 +131,12 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     'Photography & Tele-consultation Records Consent': true,
   });
 
-  // Live Timer
-  const [elapsedSeconds, setElapsedSeconds] = useState(504); // start at ~8m 24s
+  // Live Timer (starts fresh at 00:00 when consultation opens)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [saveStatus, setSaveStatus] = useState<string>('Saved just now');
 
   // Drawers & Modals
-  const [showSidePanel, setShowSidePanel] = useState(true);
+  const [showSidePanel, setShowSidePanel] = useState(false);
   const [showBillingDrawer, setShowBillingDrawer] = useState(false);
   const [showPastVitalsModal, setShowPastVitalsModal] = useState(false);
   const [historyModalTab, setHistoryModalTab] = useState<'encounters' | 'vitals' | 'prescriptions'>('encounters');
@@ -1374,26 +1374,26 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
 
   const activeQueueEntry = queue.find(q => q.caseNumber === caseId || q.id === caseId);
   const fallbackPatient: Patient = useMemo(() => ({
-    id: activeQueueEntry?.patientId || activeSession?.patientId || 'pat-1789991704297',
-    mrdNumber: activeSession?.mrdNumber || 'MRD-2026-0019',
-    firstName: activeSession?.patientName?.split(' ')[0] || activeQueueEntry?.patientName?.split(' ')[0] || 'Rajesh',
-    lastName: activeSession?.patientName?.split(' ').slice(1).join(' ') || activeQueueEntry?.patientName?.split(' ').slice(1).join(' ') || 'Patel',
-    mobile: '8594897487',
-    email: 'essassets@gmail.com',
-    age: activeQueueEntry?.age || 32,
+    id: activeQueueEntry?.patientId || activeSession?.patientId || '',
+    mrdNumber: activeSession?.mrdNumber || '',
+    firstName: activeSession?.patientName?.split(' ')[0] || activeQueueEntry?.patientName?.split(' ')[0] || 'Patient',
+    lastName: activeSession?.patientName?.split(' ').slice(1).join(' ') || activeQueueEntry?.patientName?.split(' ').slice(1).join(' ') || '',
+    mobile: '',
+    email: '',
+    age: activeQueueEntry?.age || 0,
     ageMonths: 0,
     ageDays: 0,
     gender: (activeQueueEntry?.gender as Gender) || 'M',
     language: 'English',
-    bloodGroup: 'B+',
-    city: activeQueueEntry?.city || 'Surat',
-    state: 'Gujarat',
-    address: '402, Shivalik Heights, Adajan',
-    maritalStatus: 'Married',
-    occupation: 'Engineer',
-    emergencyContact: 'Kavita Patel (Wife) - 9825100099',
+    bloodGroup: '',
+    city: activeQueueEntry?.city || '',
+    state: '',
+    address: '',
+    maritalStatus: '',
+    occupation: '',
+    emergencyContact: '',
     allergies: 'None Reported',
-    createdAt: '2026-09-05',
+    createdAt: new Date().toISOString().split('T')[0],
   }), [activeQueueEntry, activeSession]);
 
   const patient = patients.find(p => p.id === activeQueueEntry?.patientId || p.id === activeSession?.patientId) || fallbackPatient;
@@ -1402,14 +1402,14 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
   useEffect(() => {
     if (patient) {
       setProfileForm({
-        maritalStatus: patient.maritalStatus || 'Married',
-        occupation: patient.occupation || 'Engineer',
-        emergencyContact: patient.emergencyContact || 'Kavita Patel (Wife) - 9825100099',
-        bloodGroup: patient.bloodGroup || 'B+',
+        maritalStatus: patient.maritalStatus || '',
+        occupation: patient.occupation || '',
+        emergencyContact: patient.emergencyContact || '',
+        bloodGroup: patient.bloodGroup || '',
         allergies: patient.allergies || 'None Reported',
-        address: patient.address || '402, Shivalik Heights, Adajan',
-        city: patient.city || 'Surat',
-        state: patient.state || 'Gujarat'
+        address: patient.address || '',
+        city: patient.city || '',
+        state: patient.state || ''
       });
     }
   }, [patient]);

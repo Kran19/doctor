@@ -102,14 +102,16 @@ export default function Tab7FinalReport({
                               {patient.firstName} {patient.lastName}
                             </span>
                             <span className="badge" style={{ background: '#E0F2FE', color: '#0369A1', fontWeight: 800, fontFamily: 'monospace', fontSize: 10.5 }}>
-                              {patient.mrdNumber || 'MRD-2026-0019'}
+                              {patient.mrdNumber || '—'}
                             </span>
-                            <span className="badge" style={{ background: '#FEF2F2', color: '#B91C1C', fontWeight: 800, fontSize: 10.5 }}>
-                              {patient.bloodGroup || profileForm.bloodGroup || 'B+'}
-                            </span>
+                            {(patient.bloodGroup || profileForm.bloodGroup) && (
+                              <span className="badge" style={{ background: '#FEF2F2', color: '#B91C1C', fontWeight: 800, fontSize: 10.5 }}>
+                                {patient.bloodGroup || profileForm.bloodGroup}
+                              </span>
+                            )}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-                            {patient.age} Yrs • {patient.gender === 'M' ? 'Male' : (patient.gender === 'F' ? 'Female' : patient.gender)} • Visit Case: <strong style={{ color: '#036d92', fontFamily: 'monospace' }}>{caseId}</strong>
+                            {patient.age ? `${patient.age} Yrs` : '—'} • {patient.gender === 'M' ? 'Male' : (patient.gender === 'F' ? 'Female' : patient.gender)} • Visit Case: <strong style={{ color: '#036d92', fontFamily: 'monospace' }}>{caseId}</strong>
                           </div>
                         </div>
                       </div>
@@ -118,28 +120,28 @@ export default function Tab7FinalReport({
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 8, background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 11.5, wordBreak: 'break-word' }}>
                         <div>
                           <span style={{ color: '#64748B', fontWeight: 600 }}>Mobile / Phone:</span>
-                          <div style={{ fontWeight: 800, color: '#0F172A' }}>+91 {patient.mobile || '8594897487'}</div>
+                          <div style={{ fontWeight: 800, color: '#0F172A' }}>{patient.mobile ? `+91 ${patient.mobile}` : '—'}</div>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', fontWeight: 600 }}>Emergency Contact:</span>
-                          <div style={{ fontWeight: 800, color: '#0F172A' }}>{patient.emergencyContact || profileForm.emergencyContact || 'Kavita Patel (Wife) - 9825100099'}</div>
+                          <div style={{ fontWeight: 800, color: '#0F172A' }}>{patient.emergencyContact || profileForm.emergencyContact || '—'}</div>
                         </div>
                         <div style={{ gridColumn: 'span 2' }}>
                           <span style={{ color: '#64748B', fontWeight: 600 }}>Residential Address:</span>
                           <div style={{ fontWeight: 700, color: '#0F172A' }}>
-                            {patient.address || profileForm.address || '402, Shivalik Heights, Adajan'}, {patient.city || profileForm.city || 'Surat'}, {patient.state || profileForm.state || 'Gujarat'}
+                            {[patient.address || profileForm.address, patient.city || profileForm.city, patient.state || profileForm.state].filter(Boolean).join(', ') || '—'}
                           </div>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', fontWeight: 600 }}>Occupation &amp; Marital:</span>
                           <div style={{ fontWeight: 700, color: '#0F172A' }}>
-                            {patient.occupation || profileForm.occupation || 'Engineer'} • {patient.maritalStatus || profileForm.maritalStatus || 'Married'}
+                            {[patient.occupation || profileForm.occupation, patient.maritalStatus || profileForm.maritalStatus].filter(Boolean).join(' • ') || '—'}
                           </div>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', fontWeight: 600 }}>Consulting Doctor:</span>
                           <div style={{ fontWeight: 700, color: '#036d92' }}>
-                            {activeSession?.doctorName || 'Dr. Raj Valaki'} (Room 1)
+                            {activeSession?.doctorName || 'Dr. Raj Valaki'}
                           </div>
                         </div>
                       </div>

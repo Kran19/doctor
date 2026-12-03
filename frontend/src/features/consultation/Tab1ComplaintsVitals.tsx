@@ -452,43 +452,30 @@ export default function Tab1ComplaintsVitals({
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  justifyContent: 'flex-end',
                   marginTop: 24,
                   paddingTop: 16,
                   borderTop: '1px solid #E2E8F0',
                   flexWrap: 'wrap',
-                  gap: 12
+                  gap: 10
                 }}>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={onSkipOrSaveEmpty}
-                      className="btn btn-ghost btn-sm"
-                      style={{ color: '#64748B', fontWeight: 600 }}
-                    >
-                      Skip / Save Empty
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={onSaveClinicalData}
+                    className="btn btn-outline"
+                    style={{ borderColor: '#CBD5E1', color: '#0F172A', background: '#FFFFFF', fontWeight: 700, borderRadius: 8 }}
+                  >
+                    <Save size={14} /> Save Clinical Data
+                  </button>
 
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <button
-                      type="button"
-                      onClick={onSaveClinicalData}
-                      className="btn btn-outline"
-                      style={{ borderColor: '#CBD5E1', color: '#0F172A', background: '#FFFFFF', fontWeight: 700, borderRadius: 8 }}
-                    >
-                      <Save size={14} /> Save Clinical Data
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={onSaveAndNext}
-                      className="btn btn-primary"
-                      style={{ background: '#0284C7', borderColor: '#0284C7', fontWeight: 700, borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    >
-                      Save &amp; Next →
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={onSaveAndNext}
+                    className="btn btn-primary"
+                    style={{ background: '#0284C7', borderColor: '#0284C7', fontWeight: 700, borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    Save &amp; Next →
+                  </button>
                 </div>
               </div>
             </div>

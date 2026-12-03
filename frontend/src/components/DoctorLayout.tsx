@@ -35,14 +35,28 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const router = useRouter();
   const { queue } = useQueueStore();
+  const { notifications } = useUIStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showMoreDropdown, setShowMoreDropdown] = useState(false);
+  const [actionToast, setActionToast] = useState<{ id: string; type: string; message: string } | null>(null);
 
   const moreDropdownRef = useRef<HTMLDivElement>(null);
   const userDropdownRef = useRef<HTMLDivElement>(null);
+  const lastSeenNotifId = useRef<string | null>(notifications[0]?.id ?? null);
+
+  useEffect(() => {
+    const latest = notifications[0];
+    if (!latest || latest.id === lastSeenNotifId.current) return;
+    lastSeenNotifId.current = latest.id;
+    setActionToast({ id: latest.id, type: latest.type || 'info', message: latest.message });
+    const timer = setTimeout(() => {
+      setActionToast(prev => (prev?.id === latest.id ? null : prev));
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [notifications]);
 
   const isSecondaryActive = SECONDARY_NAV_ITEMS.some(item =>
     pathname === item.href || (item.href !== '/doctor/dashboard' && pathname.startsWith(item.href))
@@ -428,6 +442,52 @@ export default function DoctorLayout({ children }: { children: React.ReactNode }
       <main className="main-content">
         {children}
       </main>
+
+      {/* Floating Toast for Clinical Notifications */}
+      {actionToast && (
+        <div
+          className="no-print"
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: 24,
+            right: 24,
+            zIndex: 10000,
+            background: actionToast.type === 'danger' ? '#FEF2F2' : actionToast.type === 'warning' ? '#FFFBEB' : actionToast.type === 'success' ? '#ECFDF5' : '#EFF6FF',
+            border: `2px solid ${actionToast.type === 'danger' ? '#EF4444' : actionToast.type === 'warning' ? '#F59E0B' : actionToast.type === 'success' ? '#10B981' : '#3B82F6'}`,
+            borderRadius: 12,
+            padding: '12px 16px',
+            maxWidth: 440,
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10
+          }}
+        >
+          <ShieldCheck
+            size={18}
+            color={actionToast.type === 'danger' ? '#DC2626' : actionToast.type === 'warning' ? '#D97706' : actionToast.type === 'success' ? '#059669' : '#2563EB'}
+            style={{ flexShrink: 0 }}
+          />
+          <div style={{
+            flex: 1,
+            fontSize: 13,
+            fontWeight: 700,
+            color: actionToast.type === 'danger' ? '#991B1B' : actionToast.type === 'warning' ? '#92400E' : actionToast.type === 'success' ? '#065F46' : '#1E40AF'
+          }}>
+            {actionToast.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 2 }}
+            aria-label="Dismiss notification"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

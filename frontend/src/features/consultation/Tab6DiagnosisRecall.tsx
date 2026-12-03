@@ -82,13 +82,12 @@ export default function Tab6DiagnosisRecall({
             <div className="card" style={{ borderRadius: '0 0 14px 14px', borderTop: 'none', border: '1px solid #E2E8F0', background: '#F8FAFC', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
               <div className="card-body" style={{ padding: '20px 24px' }}>
 
-                {/* Top Control Bar: Patient Category (13) + Rx Font Size (14) + Review Link (12) */}
+                {/* Top Control Bar: Patient Category */}
                 <div style={{
                   display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
                   gap: 12, padding: '12px 16px', background: '#FFFFFF', borderRadius: 10,
                   border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20
                 }}>
-                  {/* Left: Patient Category (Item 13) */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <User size={16} color="#036d92" />
@@ -111,88 +110,6 @@ export default function Tab6DiagnosisRecall({
                       <option value="Corporate">Corporate / TPA Insurance</option>
                       <option value="Standard">Standard Private OPD</option>
                     </select>
-                  </div>
-
-                  {/* Center: Prescription Font Size */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Rx Font:
-                    </span>
-                    <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: 3, borderRadius: 8, border: '1px solid #CBD5E1' }}>
-                      {(['A-', 'A', 'A+'] as const).map(size => {
-                        const isSel = (activeSession?.diagnosis.prescriptionFontSize || 'A') === size;
-                        const label = size === 'A-' ? 'A−' : size;
-                        return (
-                          <button
-                            key={size}
-                            type="button"
-                            onClick={() => {
-                              updateDiagnosis({ prescriptionFontSize: size });
-                            }}
-                            className="btn btn-sm"
-                            style={{
-                              padding: '3px 10px',
-                              minWidth: 36,
-                              fontSize: 11,
-                              fontWeight: 800,
-                              borderRadius: 6,
-                              background: isSel ? '#036d92' : 'transparent',
-                              color: isSel ? '#FFFFFF' : '#475569',
-                              border: 'none',
-                              boxShadow: isSel ? '0 1px 3px rgba(3,109,146,0.3)' : 'none',
-                              cursor: 'pointer',
-                              transition: 'all 0.15s ease'
-                            }}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Right: Review Link */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#1E293B' }}>
-                      <input
-                        type="checkbox"
-                        checked={activeSession?.diagnosis.sendReviewLink ?? true}
-                        onChange={e => updateDiagnosis({ sendReviewLink: e.target.checked })}
-                        style={{ width: 16, height: 16, accentColor: '#036d92', cursor: 'pointer' }}
-                      />
-                      <span>Review Link</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleSendReviewLink}
-                      disabled={activeSession?.diagnosis.reviewLinkSent}
-                      className="btn btn-sm"
-                      style={{
-                        background: activeSession?.diagnosis.reviewLinkSent ? '#ECFDF5' : '#036d92',
-                        color: activeSession?.diagnosis.reviewLinkSent ? '#065F46' : '#FFFFFF',
-                        border: activeSession?.diagnosis.reviewLinkSent ? '1px solid #10B981' : '1px solid #036d92',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        padding: '4px 12px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        borderRadius: 6,
-                        cursor: activeSession?.diagnosis.reviewLinkSent ? 'default' : 'pointer'
-                      }}
-                    >
-                      {activeSession?.diagnosis.reviewLinkSent ? (
-                        <>
-                          <CheckCircle2 size={13} color="#059669" />
-                          <span>Sent ✓</span>
-                        </>
-                      ) : (
-                        <>
-                          <Send size={12} />
-                          <span>Send</span>
-                        </>
-                      )}
-                    </button>
                   </div>
                 </div>
 
@@ -244,69 +161,6 @@ export default function Tab6DiagnosisRecall({
                         </>
                       )}
                     </button>
-                  </div>
-
-                  {/* Item 2: Primary Diagnosis Catalog Quick-Pills */}
-                  <div style={{ marginBottom: 16 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <label style={{ fontSize: 11.5, fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                        Primary Diagnosis Master Templates:
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingTemplate(templatesCatalog[0]);
-                          setShowAdminTemplateModal(true);
-                        }}
-                        className="btn btn-ghost btn-sm"
-                        style={{ fontSize: 11, fontWeight: 700, color: '#036d92', padding: '2px 8px', display: 'flex', alignItems: 'center', gap: 5 }}
-                        title="Manage Diagnosis Templates, default advice, and recall intervals"
-                      >
-                        <Settings2 size={13} />
-                        <span>⚙️ Master Templates & Defaults</span>
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {templatesCatalog.map(item => {
-                        const isSelected = (activeSession?.diagnosis.primaryDiagnosis || '').toLowerCase() === item.primaryDiagnosis.toLowerCase();
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => applyMasterDiagnosisTemplate(item)}
-                            className="btn btn-sm"
-                            style={{
-                              padding: '5px 12px',
-                              borderRadius: 20,
-                              fontSize: 12,
-                              fontWeight: 700,
-                              background: isSelected ? '#036d92' : '#F1F5F9',
-                              color: isSelected ? '#FFFFFF' : '#334155',
-                              border: isSelected ? '1.5px solid #036d92' : '1px solid #CBD5E1',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              boxShadow: isSelected ? '0 2px 4px rgba(3,109,146,0.25)' : 'none',
-                              transition: 'all 0.15s ease'
-                            }}
-                          >
-                            <span>{item.primaryDiagnosis}</span>
-                            <span style={{
-                              fontSize: 10,
-                              opacity: 0.9,
-                              background: isSelected ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
-                              padding: '1px 5px',
-                              borderRadius: 4,
-                              fontFamily: 'monospace'
-                            }}>
-                              {item.icd10Code}
-                            </span>
-                            {isSelected && <Check size={12} />}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
 
                   {/* Item 1: ICD-10 Search / Free-Text & Status (Item 4) */}
