@@ -2889,30 +2889,8 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           }} />
         </div>
 
-        {/* Right: Standalone Protocols & History Toggles */}
+        {/* Right: Sidebar Toggle */}
         <div className="consultation-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {patient?.id && (
-            <Link
-              href={`/doctor/patients/${patient.id}/protocols`}
-              className="btn btn-sm"
-              style={{
-                background: '#F0F9FF',
-                border: '1px solid #BAE6FD',
-                color: '#0369A1',
-                fontWeight: 800,
-                borderRadius: 8,
-                padding: '7px 12px',
-                fontSize: 12,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                textDecoration: 'none'
-              }}
-              title="Open Patient Treatment Protocols & Sessions (separate from individual visits)"
-            >
-              <Layers size={14} /> Protocols
-            </Link>
-          )}
           <button
             onClick={() => setShowSidePanel(!showSidePanel)}
             className="btn btn-sm"
@@ -3322,6 +3300,65 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
             <div className="card" style={{ borderRadius: '0 0 10px 10px', borderTop: 'none', background: '#F8FAFC' }}>
               <div className="card-body" style={{ padding: '20px 24px' }}>
                 <ClinicalProcedureImageManagement patient={patient} caseId={caseId} />
+
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginTop: 20,
+                  paddingTop: 16,
+                  borderTop: '1px solid #E2E8F0',
+                  flexWrap: 'wrap',
+                  gap: 10
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('procedures');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="btn btn-outline"
+                    style={{
+                      background: '#FFFFFF',
+                      borderColor: '#CBD5E1',
+                      color: '#475569',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      height: 36,
+                      padding: '0 14px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5
+                    }}
+                  >
+                    <ArrowLeft size={14} /> Back (Tab 4: Procedures)
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSaveClinicalData();
+                      setActiveTab('diagnosis');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="btn btn-primary"
+                    style={{
+                      background: '#036d92',
+                      borderColor: '#036d92',
+                      fontWeight: 800,
+                      fontSize: 12.5,
+                      height: 36,
+                      padding: '0 16px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      boxShadow: '0 2px 6px rgba(3, 109, 146, 0.25)'
+                    }}
+                  >
+                    <span>Save &amp; Next (Tab 6: Diagnosis &amp; Follow-Up)</span>
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
               </div>
             </div>
           )}

@@ -490,9 +490,28 @@ export default function Tab2Investigations({
                   </div>
                 )}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
-                  <button onClick={() => setActiveTab('drugs')} className="btn btn-primary" style={{ background: '#036d92', borderColor: '#036d92' }}>
-                    Save & Next (Tab 3: Rx Pharmacy) →
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 20, paddingTop: 14, borderTop: '1px solid #E2E8F0', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('complaints');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="btn btn-outline"
+                    style={{ background: '#FFFFFF', borderColor: '#CBD5E1', color: '#475569', fontSize: 12, fontWeight: 700 }}
+                  >
+                    ← Back (Tab 1: Complaints &amp; Vitals)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('drugs');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="btn btn-primary"
+                    style={{ background: '#036d92', borderColor: '#036d92', fontWeight: 800 }}
+                  >
+                    Save &amp; Next (Tab 3: Prescriptions) →
                   </button>
                 </div>
               </div>
