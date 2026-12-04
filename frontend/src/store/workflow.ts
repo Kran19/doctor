@@ -1,4 +1,9 @@
-import { useAdminStore, useAppointmentStore, useBillingStore, useConsultationStore, useInventoryStore, usePatientStore, useQueueStore, useUIStore, type BillItem, type BillRecord, type PaymentMode, type QueueEntry } from './index';
+import {
+  useAdminStore, useAppointmentStore, useBillingStore, useConsultationStore,
+  useInventoryStore, useLabOrderStore, usePatientStore, usePharmacyStore,
+  useProcedureCatalogStore, useQueueStore, useUIStore,
+  type BillItem, type BillRecord, type PaymentMode, type QueueEntry
+} from './index';
 import { atomic } from './persistence';
 
 export const generateClientId = (): string => Date.now().toString() + Math.random().toString(36).substring(2);
@@ -28,31 +33,154 @@ function derived(bill: BillRecord): BillRecord {
   return { ...bill, netAmount: t.net, collectedAmount: t.paid, balance: t.outstanding, status: t.outstanding ? (t.paid ? 'PARTIAL' : 'PENDING') : (t.foc ? 'FOC' : 'PAID') };
 }
 function item(sourceType: string, sourceId: string, name: string, price: number, quantity = 1): BillItem {
-  if (!Number.isInteger(quantity) || quantity <= 0) throw new Error('Quantity must be a positive integer.');
-  const total = money(price) * quantity / 100;
-  return { id: `${sourceType}:${sourceId}`, sourceType, sourceId, name, unitPrice: money(price) / 100, quantity, discount: 0, taxableAmount: total, tax: 0, total };
+  const safeQty = Math.max(1, Math.round(Number(quantity) || 1));
+  const safePrice = Number.isFinite(Number(price)) && Number(price) >= 0 ? Number(price) : 0;
+  const total = money(safePrice) * safeQty / 100;
+  return { id: `${sourceType}:${sourceId}`, sourceType, sourceId, name, unitPrice: money(safePrice) / 100, quantity: safeQty, discount: 0, taxableAmount: total, tax: 0, total };
 }
 export function generateBill(encounterId: string): BillRecord {
   const q = useQueueStore.getState().queue.find(q => q.caseNumber === encounterId);
-  if (!q) throw new Error('Encounter not found.');
-  const patient = usePatientStore.getState().getPatientById(q.patientId);
-  if (!patient) throw new Error('Patient not found.');
   const state = useBillingStore.getState();
   const existing = state.bills.find(b => b.encounterId === encounterId);
   if (existing?.lifecycle === 'FINALIZED') return existing;
-  const session = useConsultationStore.getState().sessions[encounterId];
-  const fee = q.consultationFee ?? session?.billing.consultationFee ?? useAdminStore.getState().settings?.consultationFee ?? 500;
-  const items = [item('CONSULTATION', encounterId, 'Consultation', fee)];
-  (session?.investigations || []).filter(i => i.location !== 'EXTERNAL').forEach(i => items.push(item('INVESTIGATION', i.id || i.testId, i.testName, i.price, i.quantity || 1)));
-  (session?.procedures || []).filter(p => p.completedInClinic || p.status === 'Done').forEach(p => {
-    items.push(item('PROCEDURE', p.id, `${p.procedureName} — session ${p.sessionNumber || p.sessionsCount || ''}`, p.price));
-    p.consumables?.forEach(c => items.push(item('CONSUMABLE', `${p.id}:${c.id}`, c.name, c.unitPrice, c.quantity)));
+
+  const consultState = useConsultationStore.getState();
+  const session =
+    consultState.sessions[encounterId] ||
+    (consultState.activeSession?.caseId === encounterId ? consultState.activeSession : undefined);
+
+  const targetPatientId = q?.patientId || existing?.patientId || session?.patientId || '';
+  const patient = targetPatientId ? usePatientStore.getState().getPatientById(targetPatientId) : undefined;
+  const patientName = patient
+    ? `${patient.firstName} ${patient.lastName}`.trim()
+    : (q?.patientName || session?.patientName || existing?.patientName || 'Patient');
+  const mrdNumber = patient?.mrdNumber || session?.mrdNumber || existing?.mrdNumber || '—';
+  const doctorName = q?.doctorName || session?.doctorName || existing?.doctorName || 'Consulting Doctor';
+
+  const adminState = useAdminStore.getState();
+  const inventory = useInventoryStore.getState().inventory || [];
+  const procCatalog = useProcedureCatalogStore.getState().catalog || [];
+  const adminProcs = (adminState as any).procedures || [];
+
+  const fee = q?.consultationFee ?? session?.billing?.consultationFee ?? adminState.settings?.consultationFee ?? 500;
+  const items: BillItem[] = [item('CONSULTATION', encounterId, 'Consultation', fee, 1)];
+
+  // 1. Lab Investigations (from session.investigations + useLabOrderStore)
+  const seenLabNames = new Set<string>();
+  (session?.investigations || [])
+    .filter(i => i.location !== 'EXTERNAL')
+    .forEach((i, idx) => {
+      const key = (i.testName || '').trim().toLowerCase();
+      if (!key || seenLabNames.has(key)) return;
+      seenLabNames.add(key);
+      items.push(item('INVESTIGATION', i.id || i.testId || `inv-${idx}`, i.testName, Number(i.price || 0), Number(i.quantity || 1)));
+    });
+
+  const labOrders = useLabOrderStore.getState().orders || [];
+  labOrders
+    .filter(ord => ord.consultationId === encounterId || (targetPatientId && ord.patientId === targetPatientId && ord.consultationId === encounterId))
+    .forEach(ord => {
+      (ord.items || []).forEach((it, idx) => {
+        const key = (it.testName || '').trim().toLowerCase();
+        if (!key || seenLabNames.has(key)) return;
+        seenLabNames.add(key);
+        items.push(item('INVESTIGATION', it.id || `${ord.id}-${idx}`, it.testName, Number(it.price || 0), 1));
+      });
+    });
+
+  // 2. Clinical Procedures & Treatment Protocol (all recorded procedures, plus consumables)
+  const seenProcIds = new Set<string>();
+  (session?.procedures || []).forEach((p, idx) => {
+    if (!p?.procedureName) return;
+    const pid = p.id || `proc-${idx}`;
+    seenProcIds.add(pid);
+    const procRate = Number(
+      (p as any).afterDiscountPrice ??
+      p.price ??
+      (p as any).actualPrice ??
+      0
+    );
+    const label = p.sessionNumber
+      ? `${p.procedureName} (Session ${p.sessionNumber}${p.sessionsCount ? `/${p.sessionsCount}` : ''})`
+      : p.procedureName;
+    items.push(item('PROCEDURE', pid, label, procRate, 1));
+    (p.consumables || []).forEach((c, ci) => {
+      items.push(item('CONSUMABLE', `${pid}:${c.id || ci}`, c.name, Number(c.unitPrice || 0), Number(c.quantity || 1)));
+    });
   });
-  (session?.prescriptions || []).filter(p => p.dispensed).forEach(p => items.push(item(p.topical ? 'TOPICAL' : 'PHARMACY', p.id, p.drugName, Number(p.price || 0), Number(p.totalQty))));
-  const bill = derived({ ...(existing || {}), id: existing?.id || generateClientId(), encounterId,
-    invoiceNumber: existing?.invoiceNumber || '', patientId: patient.id, patientName: `${patient.firstName} ${patient.lastName}`,
-    mrdNumber: patient.mrdNumber, doctorName: q.doctorName, date: new Date().toISOString().slice(0, 10),
-    lifecycle: 'DRAFT', items, netAmount: 0, collectedAmount: 0, balance: 0, status: 'PENDING' });
+
+  if (seenProcIds.size === 0 && session?.treatmentProtocol?.procedureName) {
+    const tp = session.treatmentProtocol;
+    const tpPrice = Number(
+      tp.billingMode === 'session_wise'
+        ? (tp.ratePerSession || tp.afterDiscountPrice || tp.actualPrice || 0)
+        : (tp.afterDiscountPrice || tp.total || tp.actualPrice || 0)
+    );
+    items.push(item('PROCEDURE', tp.id || `proto-${encounterId}`, tp.procedureName, tpPrice, 1));
+  }
+
+  // 3. Procedure Supplies (Tab 3: Procedure Supplies)
+  ((session as any)?.procedurePrescriptions || []).forEach((sup: any, idx: number) => {
+    const supName = sup.itemName || sup.name;
+    if (!supName) return;
+    const matchAdminProc = adminProcs.find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
+    const matchCatalogProc = procCatalog.find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
+    const matchDrug = inventory.find(d => d.id === sup.drugId || d.name?.toLowerCase() === supName.toLowerCase());
+    const unitRate = Number(
+      sup.unitPrice ??
+      sup.price ??
+      matchAdminProc?.price ??
+      matchCatalogProc?.price ??
+      matchDrug?.unitPrice ??
+      0
+    );
+    items.push(item('SUPPLY', sup.id || `sup-${idx}`, supName, unitRate, Number(sup.quantity || 1)));
+  });
+
+  // 4. Prescribed Medicines (Tab 3: Medicines + Pharmacy Store)
+  const seenMedNames = new Set<string>();
+  (session?.prescriptions || []).forEach((p: any, idx: number) => {
+    const medName = p.brandName || p.drugName || p.generic || '';
+    if (!medName) return;
+    const key = medName.trim().toLowerCase();
+    seenMedNames.add(key);
+    const invMatch = inventory.find(d => d.id === p.drugId || d.name?.toLowerCase() === key || d.brandName?.toLowerCase() === key);
+    const unitRate = Number(p.price || invMatch?.unitPrice || 0);
+    const qty = Math.max(1, Math.round(Number(p.totalQty || 1)));
+    items.push(item(p.topical ? 'TOPICAL' : 'PHARMACY', p.id || `rx-${idx}`, medName, unitRate, qty));
+  });
+
+  const pharmacyPrescriptions = usePharmacyStore.getState().prescriptions || [];
+  pharmacyPrescriptions
+    .filter(prx => prx.caseId === encounterId)
+    .forEach(prx => {
+      (prx.items || []).forEach((it, idx) => {
+        const key = (it.drugName || '').trim().toLowerCase();
+        if (!key || seenMedNames.has(key)) return;
+        seenMedNames.add(key);
+        const invMatch = inventory.find(d => d.id === it.drugId || d.name?.toLowerCase() === key);
+        const unitRate = Number(it.unitPrice || invMatch?.unitPrice || 0);
+        items.push(item('PHARMACY', `${prx.id}-${idx}`, it.drugName, unitRate, Math.max(1, Math.round(Number(it.prescribedQty || 1)))));
+      });
+    });
+
+  const bill = derived({
+    ...(existing || {}),
+    id: existing?.id || generateClientId(),
+    encounterId,
+    invoiceNumber: existing?.invoiceNumber || `INV-${new Date().getFullYear()}-${encounterId.replace(/[^A-Z0-9]/gi, '').slice(-8).toUpperCase()}`,
+    patientId: targetPatientId,
+    patientName,
+    mrdNumber,
+    doctorName,
+    date: existing?.date || new Date().toISOString().slice(0, 10),
+    lifecycle: 'DRAFT',
+    items,
+    netAmount: 0,
+    collectedAmount: 0,
+    balance: 0,
+    status: 'PENDING',
+  });
   useBillingStore.setState({ bills: [...state.bills.filter(b => b.id !== bill.id), bill] });
   return bill;
 }

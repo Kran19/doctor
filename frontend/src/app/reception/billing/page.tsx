@@ -9,13 +9,15 @@ import {
   TrendingUp, Banknote, Smartphone, Activity,
   Calendar, Layers, X, QrCode,
   Copy, Maximize2, CheckCheck, Stethoscope, TestTube2,
-  Syringe, Pill, HeartPulse, ClipboardList, History
+  Syringe, Pill, HeartPulse, ClipboardList, History, Scissors, RefreshCw
 } from 'lucide-react';
 import {
   useBillingStore, useQueueStore, usePatientStore, useUIStore, useAdminStore,
-  useConsultationStore, useLabOrderStore, useDoctorStore,
+  useConsultationStore, useLabOrderStore, usePharmacyStore, useDoctorStore,
+  useInventoryStore, useProcedureCatalogStore,
   type PaymentMode, type BillRecord
 } from '@/store';
+import { consultationApi } from '@/services/apiClient';
 import {
   adjustBill, discharge, generateBill, settleAndFinalize,
   totals, generateClientId, type Tender
@@ -50,10 +52,16 @@ export default function BillingPage() {
   const { currentUser } = useUIStore();
   const { sessions, activeSession } = useConsultationStore();
   const { orders: labOrders } = useLabOrderStore();
+  const { prescriptions: pharmacyPrescriptions } = usePharmacyStore();
+  const { inventory } = useInventoryStore();
+  const { catalog: procCatalog } = useProcedureCatalogStore();
   const { doctors } = useDoctorStore();
+  const { procedures: adminProcedures } = useAdminStore() as any;
 
   const [selectedBillId, setSelectedBillId] = useState<string>('');
-  const [detailsTab, setDetailsTab] = useState<'ALL' | 'CHARGES' | 'LABS' | 'PROCEDURES' | 'MEDICINES' | 'CLINICAL'>('ALL');
+  const [remoteSession, setRemoteSession] = useState<any>(null);
+  const [remoteProtocol, setRemoteProtocol] = useState<any>(null);
+  const [detailsTab, setDetailsTab] = useState<'ALL' | 'CHARGES' | 'LABS' | 'PROCEDURES' | 'SUPPLIES' | 'MEDICINES' | 'CLINICAL'>('ALL');
   const [showDiscountBox, setShowDiscountBox] = useState(false);
 
   const [error, setError] = useState('');
@@ -86,6 +94,69 @@ export default function BillingPage() {
 
   const bill = useMemo(() => bills.find(b => b.id === selectedBillId) || null, [bills, selectedBillId]);
   const total = bill ? totals(bill) : null;
+
+  // Dynamically hydrate consultation & treatment protocol from backend when viewing a bill
+  useEffect(() => {
+    const caseId = bill?.encounterId;
+    if (!caseId) {
+      setRemoteSession(null);
+      setRemoteProtocol(null);
+      return;
+    }
+    let cancelled = false;
+    setRemoteSession(null);
+    setRemoteProtocol(null);
+
+    // Hydrate from backend consultation API
+    consultationApi
+      .getByCaseId(caseId)
+      .then((res: any) => {
+        if (cancelled) return;
+        const data = res?.data || res;
+        if (data && (data.caseId || data.investigations || data.prescriptions || data.procedures || data.complaints)) {
+          setRemoteSession(data);
+          // Sync into local consultation store if missing or empty so generateBill compiles all charges dynamically
+          const cState = useConsultationStore.getState();
+          const localSess = cState.sessions[caseId];
+          if (!localSess) {
+            useConsultationStore.setState({
+              sessions: { ...cState.sessions, [caseId]: data },
+            });
+          }
+        }
+      })
+      .catch(() => {});
+
+    // Hydrate from treatment protocol API
+    fetch(`/api/treatment-protocol/${encodeURIComponent(caseId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((json: any) => {
+        if (cancelled || !json) return;
+        if (json?.protocol || json?.sessions) {
+          setRemoteProtocol(json);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bill?.id, bill?.encounterId]);
+
+  // Keep draft bill charges synced automatically when doctor adds labs, procedures, supplies, or medicines
+  useEffect(() => {
+    if (!bill?.encounterId || bill.lifecycle === 'FINALIZED') return;
+    try {
+      generateBill(bill.encounterId);
+    } catch {}
+  }, [
+    bill?.encounterId,
+    bill?.lifecycle,
+    sessions,
+    activeSession,
+    labOrders,
+    pharmacyPrescriptions,
+  ]);
 
   // Auto-open details when arriving with ?caseId=... (e.g. from Doctor Finalize handover popup)
   useEffect(() => {
@@ -246,11 +317,11 @@ export default function BillingPage() {
     return filteredRows.slice(start, start + billingPageSize);
   }, [filteredRows, billingPage, billingPageSize]);
 
-  // Real clinical & encounter details for selected bill (no fake fallbacks)
+  // Real clinical & encounter details for selected bill (merged dynamically from local consultation, backend consultation, labs, procedures, supplies, and pharmacy)
   const encounterDetails = useMemo(() => {
     if (!bill) return null;
 
-    let session = (bill.encounterId ? sessions[bill.encounterId] : null) || null;
+    let session: any = (bill.encounterId ? sessions[bill.encounterId] : null) || null;
     if (!session && activeSession && (activeSession.caseId === bill.encounterId || activeSession.patientId === bill.patientId)) {
       session = activeSession;
     }
@@ -260,15 +331,31 @@ export default function BillingPage() {
         session = sessions[qMatch.caseNumber];
       }
     }
+    // Merge remote backend consultation if present
+    if (remoteSession) {
+      session = {
+        ...(remoteSession || {}),
+        ...(session || {}),
+        complaints: session?.complaints?.presentComplaint ? session.complaints : remoteSession?.complaints,
+        vitals: session?.vitals?.bpSystolic ? session.vitals : remoteSession?.vitals,
+        diagnosis: (session?.diagnosis?.finalDiagnosis || session?.diagnosis?.provisional) ? session.diagnosis : remoteSession?.diagnosis,
+        investigations: (session?.investigations?.length ? session.investigations : remoteSession?.investigations) || [],
+        procedures: (session?.procedures?.length ? session.procedures : remoteSession?.procedures) || [],
+        procedurePrescriptions: (session?.procedurePrescriptions?.length ? session.procedurePrescriptions : remoteSession?.procedurePrescriptions) || [],
+        prescriptions: (session?.prescriptions?.length ? session.prescriptions : remoteSession?.prescriptions) || [],
+        treatmentProtocol: session?.treatmentProtocol?.procedureName ? session.treatmentProtocol : remoteSession?.treatmentProtocol,
+      };
+    }
 
     const doc = doctors.find(d => d.name === bill.doctorName || d.name === session?.doctorName || d.id === session?.doctorId);
     const qEntry = queue.find(q => q.caseNumber === bill.encounterId || q.patientId === bill.patientId);
 
-    // Lab items (real session + lab orders + bill items)
+    // 1. Lab items (real session + lab orders + bill items)
     const labs: Array<{ id: string; name: string; code?: string; category: string; specimen?: string; status: string; result?: string; price: number }> = [];
-    (session?.investigations || []).forEach((inv, idx) => {
+    (session?.investigations || []).forEach((inv: any, idx: number) => {
+      if (!inv?.testName) return;
       labs.push({
-        id: inv.testId || `inv-${idx}`,
+        id: inv.id || inv.testId || `inv-${idx}`,
         name: inv.testName,
         category: inv.category || 'Laboratory',
         specimen: inv.specimenTube,
@@ -278,7 +365,12 @@ export default function BillingPage() {
       });
     });
     labOrders
-      .filter(o => (bill.encounterId && o.consultationId === bill.encounterId) || (qEntry && o.consultationId === qEntry.caseNumber))
+      .filter(
+        o =>
+          (bill.encounterId && o.consultationId === bill.encounterId) ||
+          (qEntry && o.consultationId === qEntry.caseNumber) ||
+          (bill.patientId && o.patientId === bill.patientId && (!o.consultationId || o.consultationId === bill.encounterId))
+      )
       .forEach(ord => {
         ord.items.forEach(item => {
           if (!labs.some(x => x.name.toLowerCase() === item.testName.toLowerCase())) {
@@ -300,25 +392,48 @@ export default function BillingPage() {
           id: i.id,
           name: i.name,
           category: 'Investigation',
-          status: 'BILLED',
+          status: 'ORDERED',
           price: i.unitPrice,
         });
       }
     });
 
-    // Procedures (real session + bill items)
+    // 2. Procedures & Treatment Protocol (real session + remote protocol + bill items)
     const procedures: Array<{ id: string; name: string; status: string; sessions?: string; notes?: string; price: number; consumables?: Array<{ name: string; quantity: number; unitPrice: number }> }> = [];
-    (session?.procedures || []).forEach(p => {
+    const sourceProcs =
+      (session?.procedures && session.procedures.length > 0)
+        ? session.procedures
+        : (Array.isArray(remoteProtocol?.sessions) ? remoteProtocol.sessions : []);
+
+    sourceProcs.forEach((p: any, idx: number) => {
+      if (!p?.procedureName) return;
       procedures.push({
-        id: p.id,
+        id: p.id || `proc-${idx}`,
         name: p.procedureName,
         status: p.completedInClinic ? 'Completed' : (p.status || 'Scheduled'),
-        sessions: p.sessionNumber ? `Session ${p.sessionNumber} of ${p.sessionsCount || 1}` : undefined,
-        notes: p.notes,
-        price: Number(p.price || 0),
-        consumables: p.consumables?.map(c => ({ name: c.name, quantity: c.quantity, unitPrice: c.unitPrice })),
+        sessions: p.sessionNumber ? `Session ${p.sessionNumber}${p.sessionsCount ? ` of ${p.sessionsCount}` : ''}` : undefined,
+        notes: p.notes || p.note,
+        price: Number(p.afterDiscountPrice ?? p.price ?? p.actualPrice ?? 0),
+        consumables: p.consumables?.map((c: any) => ({ name: c.name, quantity: c.quantity, unitPrice: c.unitPrice })),
       });
     });
+
+    const activeProto = session?.treatmentProtocol?.procedureName ? session.treatmentProtocol : remoteProtocol?.protocol;
+    if (procedures.length === 0 && activeProto?.procedureName) {
+      procedures.push({
+        id: activeProto.id || 'proto-1',
+        name: activeProto.procedureName,
+        status: activeProto.status || 'ACTIVE',
+        sessions: activeProto.totalSessions ? `${activeProto.totalSessions} Sessions Protocol` : undefined,
+        notes: activeProto.note || activeProto.bodyPart || undefined,
+        price: Number(
+          activeProto.billingMode === 'session_wise'
+            ? (activeProto.ratePerSession || activeProto.afterDiscountPrice || activeProto.actualPrice || 0)
+            : (activeProto.afterDiscountPrice || activeProto.total || activeProto.actualPrice || 0)
+        ),
+      });
+    }
+
     bill.items.filter(i => i.sourceType === 'PROCEDURE').forEach(i => {
       if (!procedures.some(x => x.name.toLowerCase() === i.name.toLowerCase())) {
         procedures.push({
@@ -330,22 +445,82 @@ export default function BillingPage() {
       }
     });
 
-    // Medicines / Prescriptions (real session + bill items)
-    const medicines: Array<{ id: string; drugName: string; genericName?: string; dosage: string; frequency: string; duration: string; totalQty: number | string; instructions: string; dispensed: boolean; price: number }> = [];
-    (session?.prescriptions || []).forEach(rx => {
-      medicines.push({
-        id: rx.id,
-        drugName: rx.brandName || rx.drugName,
-        genericName: rx.genericName,
-        dosage: rx.dosage || '—',
-        frequency: rx.frequency || '—',
-        duration: rx.durationDays ? `${rx.durationDays}d` : '—',
-        totalQty: rx.totalQty || 1,
-        instructions: rx.instructions || rx.timing || '—',
-        dispensed: Boolean(rx.dispensed),
-        price: Number(rx.price || 0),
+    // 3. Procedure Supplies (Tab 3: Procedure Supplies + SUPPLY bill items)
+    const supplies: Array<{ id: string; name: string; code?: string; category?: string; quantity: number; unit: string; unitPrice: number; total: number }> = [];
+    (session?.procedurePrescriptions || []).forEach((sup: any, idx: number) => {
+      const supName = sup.itemName || sup.name;
+      if (!supName) return;
+      const matchAdmin = (adminProcedures || []).find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
+      const matchCat = (procCatalog || []).find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
+      const matchInv = (inventory || []).find(d => d.id === sup.drugId || d.name?.toLowerCase() === supName.toLowerCase());
+      const qty = Math.max(1, Number(sup.quantity || 1));
+      const rate = Number(sup.unitPrice ?? sup.price ?? matchAdmin?.price ?? matchCat?.price ?? matchInv?.unitPrice ?? 0);
+      supplies.push({
+        id: sup.id || `sup-${idx}`,
+        name: supName,
+        code: sup.idCode || sup.code,
+        category: sup.category || 'Procedure Supply',
+        quantity: qty,
+        unit: sup.unit || 'Nos',
+        unitPrice: rate,
+        total: rate * qty,
       });
     });
+    bill.items.filter(i => i.sourceType === 'SUPPLY' || i.sourceType === 'CONSUMABLE').forEach(i => {
+      if (!supplies.some(x => x.name.toLowerCase() === i.name.toLowerCase())) {
+        supplies.push({
+          id: i.id,
+          name: i.name,
+          category: i.sourceType,
+          quantity: i.quantity,
+          unit: 'Nos',
+          unitPrice: i.unitPrice,
+          total: i.total,
+        });
+      }
+    });
+
+    // 4. Medicines / Prescriptions (real session + pharmacy store + bill items)
+    const medicines: Array<{ id: string; drugName: string; genericName?: string; dosage: string; frequency: string; duration: string; totalQty: number | string; instructions: string; dispensed: boolean; price: number }> = [];
+    (session?.prescriptions || []).forEach((rx: any, idx: number) => {
+      const medName = rx.brandName || rx.drugName || rx.generic || '';
+      if (!medName) return;
+      const invMatch = (inventory || []).find(d => d.id === rx.drugId || d.name?.toLowerCase() === medName.toLowerCase());
+      const rate = Number(rx.price || invMatch?.unitPrice || 0);
+      medicines.push({
+        id: rx.id || `rx-${idx}`,
+        drugName: medName,
+        genericName: rx.genericName || rx.generic,
+        dosage: rx.dosage || rx.dose || '—',
+        frequency: rx.frequency || rx.freq || '—',
+        duration: rx.durationDays ? `${rx.durationDays}d` : (rx.day || '—'),
+        totalQty: rx.totalQty || 1,
+        instructions: rx.instructions || rx.timing || rx.note || '—',
+        dispensed: Boolean(rx.dispensed),
+        price: rate * Math.max(1, Number(rx.totalQty || 1)),
+      });
+    });
+    pharmacyPrescriptions
+      .filter(prx => (bill.encounterId && prx.caseId === bill.encounterId) || (qEntry && prx.caseId === qEntry.caseNumber))
+      .forEach(prx => {
+        (prx.items || []).forEach((it, idx) => {
+          if (!medicines.some(x => x.drugName.toLowerCase() === it.drugName.toLowerCase())) {
+            const invMatch = (inventory || []).find(d => d.id === it.drugId || d.name?.toLowerCase() === it.drugName.toLowerCase());
+            const rate = Number(it.unitPrice || invMatch?.unitPrice || 0);
+            medicines.push({
+              id: `${prx.id}-${idx}`,
+              drugName: it.drugName,
+              dosage: it.dosage || '—',
+              frequency: it.frequency || '—',
+              duration: it.durationDays ? `${it.durationDays}d` : '—',
+              totalQty: it.prescribedQty || 1,
+              instructions: it.instructions || '—',
+              dispensed: prx.status === 'DISPENSED',
+              price: rate * Math.max(1, Number(it.prescribedQty || 1)),
+            });
+          }
+        });
+      });
     bill.items.filter(i => i.sourceType === 'PHARMACY' || i.sourceType === 'TOPICAL').forEach(i => {
       if (!medicines.some(x => x.drugName.toLowerCase() === i.name.toLowerCase())) {
         medicines.push({
@@ -357,7 +532,7 @@ export default function BillingPage() {
           totalQty: i.quantity,
           instructions: '—',
           dispensed: true,
-          price: i.unitPrice,
+          price: i.total,
         });
       }
     });
@@ -388,28 +563,32 @@ export default function BillingPage() {
       followUpDate: session?.diagnosis?.followUpDate || '',
       labs,
       procedures,
+      supplies,
       medicines,
     };
-  }, [bill, sessions, activeSession, queue, doctors, labOrders]);
+  }, [bill, sessions, activeSession, remoteSession, remoteProtocol, queue, doctors, labOrders, pharmacyPrescriptions, inventory, procCatalog, adminProcedures]);
 
-  // Open row details (auto-generating bill if it's a queue handover without bill yet)
+  // Open row details (auto-generating / syncing draft bill from live doctor consultation)
   const handleOpenRowDetails = (row: UnifiedListRow) => {
     setError('');
     setNotice('');
     if (row.bill) {
-      setSelectedBillId(row.bill.id);
+      let targetBill = row.bill;
+      if (row.bill.lifecycle !== 'FINALIZED' && row.caseId && row.caseId !== '—') {
+        try {
+          targetBill = generateBill(row.caseId);
+        } catch {}
+      }
+      setSelectedBillId(targetBill.id);
       setDetailsTab('ALL');
       setShowDiscountBox(false);
       request.current = generateClientId();
-      setTenders([{ mode: 'CASH', amount: totals(row.bill).outstanding }]);
+      setTenders([{ mode: 'CASH', amount: totals(targetBill).outstanding }]);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     act(() => {
-      let created = bills.find(x => x.encounterId === row.caseId);
-      if (!created) {
-        created = generateBill(row.caseId);
-      }
+      const created = generateBill(row.caseId);
       if (created) {
         setSelectedBillId(created.id);
         setDetailsTab('ALL');
@@ -703,6 +882,23 @@ export default function BillingPage() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {bill.lifecycle !== 'FINALIZED' && bill.encounterId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    act(() => {
+                      const refreshed = generateBill(bill.encounterId!);
+                      setSelectedBillId(refreshed.id);
+                      setTenders([{ mode: 'CASH', amount: totals(refreshed).outstanding }]);
+                      setNotice('Synced latest labs, procedures, supplies, and medicines from doctor consultation.');
+                    })
+                  }
+                  className="btn btn-outline btn-sm"
+                  style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <RefreshCw size={13} /> Sync Consultation
+                </button>
+              )}
               {total.outstanding > 0 && (
                 <button
                   type="button"
@@ -781,6 +977,7 @@ export default function BillingPage() {
                   { key: 'CHARGES', label: 'Charges', icon: <FileText size={13} />, count: bill.items.length },
                   { key: 'LABS', label: 'Lab Tests', icon: <TestTube2 size={13} />, count: encounterDetails?.labs.length || 0 },
                   { key: 'PROCEDURES', label: 'Procedures', icon: <Syringe size={13} />, count: encounterDetails?.procedures.length || 0 },
+                  { key: 'SUPPLIES', label: 'Supplies', icon: <Scissors size={13} />, count: encounterDetails?.supplies.length || 0 },
                   { key: 'MEDICINES', label: 'Medicines', icon: <Pill size={13} />, count: encounterDetails?.medicines.length || 0 },
                   { key: 'CLINICAL', label: 'Clinical Summary', icon: <Stethoscope size={13} />, count: null },
                 ].map(t => (
@@ -922,6 +1119,43 @@ export default function BillingPage() {
                             <div style={{ fontWeight: 900, fontSize: 14.5, color: '#4C1D95' }}>₹{p.price.toFixed(2)}</div>
                           </div>
                         ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3b. Procedure Supplies */}
+                {(detailsTab === 'ALL' || detailsTab === 'SUPPLIES') && encounterDetails && (
+                  <div>
+                    <h3 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <Scissors size={16} color="#D97706" /> Procedure Supplies ({encounterDetails.supplies.length})
+                    </h3>
+                    {encounterDetails.supplies.length === 0 ? (
+                      <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 12.5 }}>
+                        No procedure supplies requested for this visit.
+                      </div>
+                    ) : (
+                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                          <thead>
+                            <tr style={{ background: '#FFFBEB', borderBottom: '1px solid #FDE68A', textAlign: 'left', color: '#92400E' }}>
+                              <th style={{ padding: '8px 12px' }}>Supply Item</th>
+                              <th style={{ padding: '8px 12px' }}>Code / Category</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'center' }}>Qty</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Total</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {encounterDetails.supplies.map(sup => (
+                              <tr key={sup.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                <td style={{ padding: '9px 12px', fontWeight: 700, color: '#0F172A' }}>{sup.name}</td>
+                                <td style={{ padding: '9px 12px', color: '#475569' }}>{[sup.code, sup.category].filter(Boolean).join(' • ') || '—'}</td>
+                                <td style={{ padding: '9px 12px', textAlign: 'center', fontWeight: 700 }}>{sup.quantity} {sup.unit}</td>
+                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 800 }}>₹{sup.total.toFixed(2)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>
