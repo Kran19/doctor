@@ -5,12 +5,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   CalendarPlus, Calendar, Clock, User, UserPlus, Stethoscope,
-  Search, CheckCircle2, X, ArrowRight, Phone, Ban, Sparkles,
-  FileText, RefreshCw
+  Search, CheckCircle2, X, ArrowRight
 } from 'lucide-react';
 import {
   usePatientStore, useAppointmentStore, useQueueStore, useDoctorStore, useUIStore,
-  SLOTS, type Patient, type Appointment, type VisitType, type Gender
+  SLOTS, type Patient, type VisitType, type Gender
 } from '@/store';
 
 const VISIT_TYPES: Array<{ label: string; value: VisitType }> = [
@@ -47,7 +46,7 @@ function BookAppointmentContent() {
   const { patients, addPatient, getPatientById } = usePatientStore();
   const { doctors: storeDoctors } = useDoctorStore();
   const { doctors: queueDoctors } = useQueueStore();
-  const { appointments, addAppointment, cancelAppointment, getAvailableSlots } = useAppointmentStore();
+  const { appointments, addAppointment, getAvailableSlots } = useAppointmentStore();
   const { addNotification } = useUIStore();
 
   const doctorsList = storeDoctors.length > 0 ? storeDoctors : queueDoctors;
@@ -76,10 +75,6 @@ function BookAppointmentContent() {
   const [visitType, setVisitType] = useState<VisitType>('Consultation');
   const [remarks, setRemarks] = useState('');
   const [formError, setFormError] = useState('');
-
-  // Right-side Schedule Filters
-  const [listFilter, setListFilter] = useState<'SELECTED' | 'TODAY' | 'ALL'>('SELECTED');
-  const [listSearch, setListSearch] = useState('');
 
   // SweetAlert-style Booking Confirmation Modal
   const [confirmedBooking, setConfirmedBooking] = useState<{
@@ -148,30 +143,6 @@ function BookAppointmentContent() {
     }
   }, [bookedSlotSet, availableSlots, selectedSlot]);
 
-  // Live filtered appointments list
-  const displayedAppointments = useMemo(() => {
-    const today = getLocalIsoDate(0);
-    const q = listSearch.trim().toLowerCase();
-    return [...appointments]
-      .filter(a => {
-        if (listFilter === 'SELECTED' && a.date !== selectedDate) return false;
-        if (listFilter === 'TODAY' && a.date !== today) return false;
-        if (q) {
-          const hit =
-            (a.patientName || '').toLowerCase().includes(q) ||
-            (a.doctorName || '').toLowerCase().includes(q) ||
-            (a.time || '').toLowerCase().includes(q) ||
-            (a.remarks || '').toLowerCase().includes(q);
-          if (!hit) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (a.date !== b.date) return a.date.localeCompare(b.date);
-        return (a.time || '').localeCompare(b.time || '');
-      });
-  }, [appointments, listFilter, selectedDate, listSearch]);
-
   const todayCount = useMemo(() => {
     const today = getLocalIsoDate(0);
     return appointments.filter(a => a.date === today && a.status !== 'CANCELLED').length;
@@ -214,7 +185,7 @@ function BookAppointmentContent() {
     }
 
     if (!targetPatient) {
-      setFormError('Please select a patient or switch to "New Patient" to register & book.');
+      setFormError('Please search and select a patient or switch to "New Patient" to register & book.');
       return;
     }
 
@@ -263,6 +234,10 @@ function BookAppointmentContent() {
     setRemarks('');
   };
 
+  const previewPatientName = patientMode === 'new'
+    ? (`${newFirstName} ${newLastName}`.trim() || 'New Patient')
+    : (selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName || ''}`.trim() : 'Not selected yet');
+
   return (
     <div style={{ maxWidth: 1400, margin: '0 auto', padding: '18px 20px 44px' }}>
       {/* Clean Page Header */}
@@ -274,23 +249,21 @@ function BookAppointmentContent() {
         gap: 12,
         marginBottom: 18
       }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 38, height: 38, borderRadius: 10,
-              background: '#FFF7ED', border: '1px solid #FED7AA', color: '#EA580C',
-              display: 'flex', alignItems: 'center', justifyContent: 'center'
-            }}>
-              <CalendarPlus size={20} />
-            </div>
-            <div>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0F172A' }}>
-                Book Appointment
-              </h1>
-              <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748B' }}>
-                Schedule OPD appointments in seconds — syncs live with Doctor &amp; Reception queues
-              </p>
-            </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{
+            width: 38, height: 38, borderRadius: 10,
+            background: '#FFF7ED', border: '1px solid #FED7AA', color: '#EA580C',
+            display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>
+            <CalendarPlus size={20} />
+          </div>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0F172A' }}>
+              Book Appointment
+            </h1>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748B' }}>
+              Schedule OPD appointments in seconds — syncs live with Doctor &amp; Reception queues
+            </p>
           </div>
         </div>
 
@@ -311,44 +284,40 @@ function BookAppointmentContent() {
         </div>
       </div>
 
-      {/* Main 2-Column Single-Page Workspace */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1.35fr) minmax(320px, 1fr)',
-        gap: 18,
-        alignItems: 'start'
-      }}>
-        {/* LEFT COLUMN: Booking Form */}
-        <form
-          onSubmit={handleBookAppointment}
-          style={{
+      {formError && (
+        <div style={{
+          background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B',
+          borderRadius: 10, padding: '10px 14px', fontSize: 12.5, fontWeight: 700,
+          marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+        }}>
+          <span>{formError}</span>
+          <button type="button" onClick={() => setFormError('')} style={{ background: 'none', border: 'none', color: '#991B1B', cursor: 'pointer' }}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* Main 2-Column Booking Form: Left = Patient Selection, Right = Doctor, Date, Slots, Purpose, Notes */}
+      <form
+        onSubmit={handleBookAppointment}
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(320px, 0.9fr) minmax(0, 1.35fr)',
+          gap: 18,
+          alignItems: 'start'
+        }}
+      >
+        {/* LEFT COLUMN: 1. Select Patient + Live Booking Summary */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{
             background: '#FFFFFF',
             border: '1px solid #E2E8F0',
             borderRadius: 16,
             padding: 20,
-            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 18
-          }}
-        >
-          {formError && (
-            <div style={{
-              background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B',
-              borderRadius: 10, padding: '10px 14px', fontSize: 12.5, fontWeight: 700,
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-            }}>
-              <span>{formError}</span>
-              <button type="button" onClick={() => setFormError('')} style={{ background: 'none', border: 'none', color: '#991B1B', cursor: 'pointer' }}>
-                <X size={15} />
-              </button>
-            </div>
-          )}
-
-          {/* 1. Patient Selection */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <User size={15} color="#EA580C" /> 1. Select Patient
               </label>
               <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: 8, padding: 3, gap: 3 }}>
@@ -385,13 +354,13 @@ function BookAppointmentContent() {
                 {selectedPatient ? (
                   <div style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    background: '#FFF7ED', border: '1.5px solid #FDBA74', borderRadius: 10, padding: '10px 14px'
+                    background: '#FFF7ED', border: '1.5px solid #FDBA74', borderRadius: 10, padding: '12px 14px'
                   }}>
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: 14, color: '#0F172A' }}>
+                      <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0F172A' }}>
                         {selectedPatient.firstName} {selectedPatient.lastName}
                       </div>
-                      <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>
                         <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#C2410C' }}>{selectedPatient.mrdNumber}</span>
                         {' • '}{selectedPatient.mobile} • {selectedPatient.age}Y / {selectedPatient.gender}
                       </div>
@@ -415,13 +384,13 @@ function BookAppointmentContent() {
                         onChange={e => setPatientSearch(e.target.value)}
                         placeholder="Type patient name, mobile number, or MRD to search..."
                         className="form-input"
-                        style={{ paddingLeft: 36, height: 40, fontSize: 13 }}
+                        style={{ paddingLeft: 36, height: 42, fontSize: 13 }}
                       />
                     </div>
                     {patientSearch.trim().length > 0 && (
                       <div style={{
                         marginTop: 8,
-                        maxHeight: 190, overflowY: 'auto', border: '1px solid #E2E8F0',
+                        maxHeight: 220, overflowY: 'auto', border: '1px solid #E2E8F0',
                         borderRadius: 10, background: '#F8FAFC'
                       }}>
                         {filteredPatients.length === 0 ? (
@@ -445,7 +414,7 @@ function BookAppointmentContent() {
                                 setPatientSearch('');
                               }}
                               style={{
-                                width: '100%', textAlign: 'left', padding: '9px 12px',
+                                width: '100%', textAlign: 'left', padding: '10px 12px',
                                 border: 'none', borderBottom: '1px solid #E2E8F0',
                                 background: '#FFFFFF', cursor: 'pointer',
                                 display: 'flex', justifyContent: 'space-between', alignItems: 'center'
@@ -481,7 +450,7 @@ function BookAppointmentContent() {
                     onChange={e => setNewFirstName(e.target.value)}
                     placeholder="e.g. Amit"
                     className="form-input"
-                    style={{ height: 36, marginTop: 4, fontSize: 12.5 }}
+                    style={{ height: 38, marginTop: 4, fontSize: 12.5 }}
                   />
                 </div>
                 <div>
@@ -492,10 +461,10 @@ function BookAppointmentContent() {
                     onChange={e => setNewLastName(e.target.value)}
                     placeholder="e.g. Shah"
                     className="form-input"
-                    style={{ height: 36, marginTop: 4, fontSize: 12.5 }}
+                    style={{ height: 38, marginTop: 4, fontSize: 12.5 }}
                   />
                 </div>
-                <div>
+                <div style={{ gridColumn: '1 / -1' }}>
                   <label style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Mobile Number *</label>
                   <input
                     type="tel"
@@ -503,44 +472,86 @@ function BookAppointmentContent() {
                     onChange={e => setNewMobile(e.target.value)}
                     placeholder="10-digit mobile"
                     className="form-input"
-                    style={{ height: 36, marginTop: 4, fontSize: 12.5 }}
+                    style={{ height: 38, marginTop: 4, fontSize: 12.5 }}
                   />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Age</label>
-                    <input
-                      type="number"
-                      value={newAge}
-                      onChange={e => setNewAge(e.target.value)}
-                      className="form-input"
-                      style={{ height: 36, marginTop: 4, fontSize: 12.5 }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Gender</label>
-                    <select
-                      value={newGender}
-                      onChange={e => setNewGender(e.target.value as Gender)}
-                      className="form-input"
-                      style={{ height: 36, marginTop: 4, fontSize: 12.5 }}
-                    >
-                      <option value="M">Male</option>
-                      <option value="F">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
+                <div>
+                  <label style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Age</label>
+                  <input
+                    type="number"
+                    value={newAge}
+                    onChange={e => setNewAge(e.target.value)}
+                    className="form-input"
+                    style={{ height: 38, marginTop: 4, fontSize: 12.5 }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Gender</label>
+                  <select
+                    value={newGender}
+                    onChange={e => setNewGender(e.target.value as Gender)}
+                    className="form-input"
+                    style={{ height: 38, marginTop: 4, fontSize: 12.5 }}
+                  >
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
                 </div>
               </div>
             )}
           </div>
 
+          {/* Compact Booking Summary Card */}
+          <div style={{
+            background: '#F8FAFC',
+            border: '1px solid #E2E8F0',
+            borderRadius: 14,
+            padding: '14px 16px',
+            fontSize: 12.5,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Appointment Summary
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: '#64748B' }}>Patient</span>
+              <strong style={{ color: '#0F172A' }}>{previewPatientName}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: '#64748B' }}>Doctor</span>
+              <strong style={{ color: '#0F172A' }}>{selectedDoctor?.name || '—'}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: '#64748B' }}>Date &amp; Slot</span>
+              <strong style={{ color: '#EA580C' }}>{selectedDate} • {formatSlot12h(selectedSlot)}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: '#64748B' }}>Purpose</span>
+              <strong style={{ color: '#0F172A' }}>{visitType}</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: 2. Select Doctor, 3. Date, 4. Time Slot, Visit Purpose, Notes & Submit */}
+        <div style={{
+          background: '#FFFFFF',
+          border: '1px solid #E2E8F0',
+          borderRadius: 16,
+          padding: 20,
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 18
+        }}>
           {/* 2. Select Doctor */}
           <div>
-            <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
               <Stethoscope size={15} color="#EA580C" /> 2. Select Doctor
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
               {doctorsList.map(doc => {
                 const active = doc.id === selectedDoctorId;
                 return (
@@ -550,7 +561,7 @@ function BookAppointmentContent() {
                     onClick={() => setSelectedDoctorId(doc.id)}
                     style={{
                       textAlign: 'left',
-                      padding: '10px 12px',
+                      padding: '11px 13px',
                       borderRadius: 10,
                       cursor: 'pointer',
                       border: active ? '2px solid #EA580C' : '1px solid #E2E8F0',
@@ -558,10 +569,10 @@ function BookAppointmentContent() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <div style={{ fontWeight: 800, fontSize: 13, color: active ? '#C2410C' : '#0F172A' }}>
+                    <div style={{ fontWeight: 800, fontSize: 13.5, color: active ? '#C2410C' : '#0F172A' }}>
                       {doc.name}
                     </div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                    <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
                       {doc.specialization || 'OPD Consultant'} {doc.room ? `• ${doc.room}` : ''}
                     </div>
                   </button>
@@ -570,10 +581,10 @@ function BookAppointmentContent() {
             </div>
           </div>
 
-          {/* 3. Date & Time Slot */}
-          <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 14, alignItems: 'start' }}>
+          {/* 3. Appointment Date & 4. Time Slot */}
+          <div style={{ display: 'grid', gridTemplateColumns: '215px 1fr', gap: 16, alignItems: 'start' }}>
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                 <Calendar size={15} color="#EA580C" /> 3. Appointment Date
               </label>
               <input
@@ -612,7 +623,7 @@ function BookAppointmentContent() {
             </div>
 
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                 <Clock size={15} color="#EA580C" /> 4. Time Slot ({availableSlots.length} available)
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 6 }}>
@@ -645,10 +656,10 @@ function BookAppointmentContent() {
             </div>
           </div>
 
-          {/* 4. Visit Type & Notes */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 14 }}>
+          {/* Visit Purpose & Notes */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 14 }}>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
                 Visit Purpose
               </label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -674,7 +685,7 @@ function BookAppointmentContent() {
             </div>
 
             <div>
-              <label style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
                 Notes / Chief Complaint (Optional)
               </label>
               <input
@@ -698,7 +709,7 @@ function BookAppointmentContent() {
               className="btn btn-primary"
               style={{
                 background: '#EA580C', borderColor: '#EA580C',
-                padding: '11px 24px', borderRadius: 10, fontWeight: 800, fontSize: 14,
+                padding: '11px 26px', borderRadius: 10, fontWeight: 800, fontSize: 14,
                 display: 'inline-flex', alignItems: 'center', gap: 8,
                 boxShadow: '0 4px 14px rgba(234, 88, 12, 0.25)'
               }}
@@ -706,143 +717,8 @@ function BookAppointmentContent() {
               <CalendarPlus size={17} /> Confirm &amp; Book Appointment
             </button>
           </div>
-        </form>
-
-        {/* RIGHT COLUMN: Live Booked Appointments Schedule */}
-        <div style={{
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-          borderRadius: 16,
-          padding: 18,
-          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <FileText size={16} color="#EA580C" /> Scheduled Appointments ({displayedAppointments.length})
-            </h2>
-          </div>
-
-          <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            {([
-              { key: 'SELECTED', label: `Selected (${selectedDate})` },
-              { key: 'TODAY', label: 'Today' },
-              { key: 'ALL', label: 'All' },
-            ] as const).map(tab => {
-              const active = listFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setListFilter(tab.key)}
-                  style={{
-                    flex: 1, padding: '6px 8px', borderRadius: 8, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
-                    border: active ? '1.5px solid #EA580C' : '1px solid #E2E8F0',
-                    background: active ? '#FFF7ED' : '#F8FAFC',
-                    color: active ? '#C2410C' : '#475569'
-                  }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ position: 'relative', marginBottom: 12 }}>
-            <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
-            <input
-              type="text"
-              value={listSearch}
-              onChange={e => setListSearch(e.target.value)}
-              placeholder="Filter booked appointments..."
-              className="form-input"
-              style={{ paddingLeft: 32, height: 34, fontSize: 12 }}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 560, overflowY: 'auto' }}>
-            {displayedAppointments.length === 0 ? (
-              <div style={{
-                padding: '36px 16px', textAlign: 'center', color: '#94A3B8',
-                background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1'
-              }}>
-                <Calendar size={28} style={{ margin: '0 auto 8px', opacity: 0.5 }} />
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#475569' }}>No appointments found</div>
-                <div style={{ fontSize: 11.5, marginTop: 2 }}>Book a slot on the left to see it appear live here.</div>
-              </div>
-            ) : (
-              displayedAppointments.map(apt => {
-                const isCancelled = apt.status === 'CANCELLED';
-                const isDone = apt.status === 'COMPLETED';
-                return (
-                  <div
-                    key={apt.id}
-                    style={{
-                      padding: '11px 12px',
-                      borderRadius: 10,
-                      border: '1px solid #E2E8F0',
-                      background: isCancelled ? '#F8FAFC' : '#FFFFFF',
-                      opacity: isCancelled ? 0.65 : 1
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: 13.5, color: '#0F172A' }}>
-                          {apt.patientName}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                          {apt.doctorName} • {apt.visitType}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2, fontWeight: 700 }}>
-                          {apt.date} at <span style={{ color: '#EA580C' }}>{formatSlot12h(apt.time)}</span>
-                        </div>
-                        {apt.remarks && (
-                          <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>
-                            Note: {apt.remarks}
-                          </div>
-                        )}
-                      </div>
-                      <span style={{
-                        fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999,
-                        background: isCancelled ? '#FEE2E2' : isDone ? '#DCFCE7' : '#EFF6FF',
-                        color: isCancelled ? '#B91C1C' : isDone ? '#15803D' : '#1D4ED8'
-                      }}>
-                        {apt.status}
-                      </span>
-                    </div>
-
-                    {!isCancelled && !isDone && (
-                      <div style={{ display: 'flex', gap: 6, marginTop: 9, justifyContent: 'flex-end' }}>
-                        <button
-                          type="button"
-                          onClick={() => cancelAppointment(apt.id, 'Cancelled by Reception')}
-                          style={{
-                            padding: '4px 9px', borderRadius: 6, border: '1px solid #FECACA',
-                            background: '#FEF2F2', color: '#B91C1C', fontSize: 11, fontWeight: 700, cursor: 'pointer',
-                            display: 'inline-flex', alignItems: 'center', gap: 4
-                          }}
-                        >
-                          <Ban size={11} /> Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => router.push(`/reception/checkin?patientId=${encodeURIComponent(apt.patientId)}&appointmentId=${encodeURIComponent(apt.id)}`)}
-                          style={{
-                            padding: '4px 10px', borderRadius: 6, border: 'none',
-                            background: '#059669', color: '#FFFFFF', fontSize: 11, fontWeight: 800, cursor: 'pointer',
-                            display: 'inline-flex', alignItems: 'center', gap: 4
-                          }}
-                        >
-                          Check-In →
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
         </div>
-      </div>
+      </form>
 
       {/* SweetAlert-Style Appointment Confirmed Modal */}
       {confirmedBooking && (
