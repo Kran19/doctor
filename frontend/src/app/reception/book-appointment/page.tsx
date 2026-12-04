@@ -500,6 +500,49 @@ function BookAppointmentContent() {
                 </div>
               </div>
             )}
+
+            {/* Visit Purpose & Notes (Left Column) */}
+            <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+                  Visit Purpose
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {VISIT_TYPES.map(v => {
+                    const active = visitType === v.value;
+                    return (
+                      <button
+                        key={v.value}
+                        type="button"
+                        onClick={() => setVisitType(v.value)}
+                        style={{
+                          padding: '6px 11px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                          border: active ? '1.5px solid #EA580C' : '1px solid #CBD5E1',
+                          background: active ? '#FFF7ED' : '#FFFFFF',
+                          color: active ? '#C2410C' : '#475569'
+                        }}
+                      >
+                        {v.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+                  Notes / Chief Complaint (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={remarks}
+                  onChange={e => setRemarks(e.target.value)}
+                  placeholder="e.g. Follow-up review, skin check, lab report discussion..."
+                  className="form-input"
+                  style={{ height: 38, fontSize: 12.5 }}
+                />
+              </div>
+            </div>
           </div>
 
           {/* Compact Booking Summary Card */}
@@ -653,49 +696,6 @@ function BookAppointmentContent() {
                   );
                 })}
               </div>
-            </div>
-          </div>
-
-          {/* Visit Purpose & Notes */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 14 }}>
-            <div>
-              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
-                Visit Purpose
-              </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {VISIT_TYPES.map(v => {
-                  const active = visitType === v.value;
-                  return (
-                    <button
-                      key={v.value}
-                      type="button"
-                      onClick={() => setVisitType(v.value)}
-                      style={{
-                        padding: '6px 11px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                        border: active ? '1.5px solid #EA580C' : '1px solid #CBD5E1',
-                        background: active ? '#FFF7ED' : '#FFFFFF',
-                        color: active ? '#C2410C' : '#475569'
-                      }}
-                    >
-                      {v.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: 6 }}>
-                Notes / Chief Complaint (Optional)
-              </label>
-              <input
-                type="text"
-                value={remarks}
-                onChange={e => setRemarks(e.target.value)}
-                placeholder="e.g. Follow-up review, skin check, lab report discussion..."
-                className="form-input"
-                style={{ height: 38, fontSize: 12.5 }}
-              />
             </div>
           </div>
 
