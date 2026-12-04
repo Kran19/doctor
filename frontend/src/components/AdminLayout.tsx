@@ -60,58 +60,58 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // Structured Navigation Groups for Admin Left Sidebar
   const NAV_SECTIONS: NavSection[] = useMemo(() => [
     {
-      title: 'CORE INTELLIGENCE',
+      title: 'OVERVIEW',
       items: [
-        { label: 'Executive Dashboard', href: '/admin/dashboard', icon: LayoutGrid },
-        { label: 'BI Reports & Analytics', href: '/admin/reports', icon: BarChart3 },
+        { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutGrid },
+        { label: 'Reports & Analytics', href: '/admin/reports', icon: BarChart3 },
       ]
     },
     {
-      title: 'WORKFORCE & HRMS',
+      title: 'TEAM & STAFF',
       items: [
-        { label: 'Doctor Management', href: '/admin/doctors', icon: Stethoscope },
-        { label: 'Staff & RBAC Accounts', href: '/admin/staff', icon: Users },
-        { label: 'HRMS & Attendance', href: '/admin/hrms', icon: Clock },
+        { label: 'Doctors', href: '/admin/doctors', icon: Stethoscope },
+        { label: 'Staff Accounts', href: '/admin/staff', icon: Users },
+        { label: 'Attendance & Leave', href: '/admin/hrms', icon: Clock },
       ]
     },
     {
-      title: 'CLINICAL OPERATIONS',
+      title: 'CLINIC',
       items: [
-        { label: 'OPD Live Queue Control', href: '/admin/queue', icon: Users, badge: activeQueueCount > 0 ? `${activeQueueCount} Active` : undefined, badgeColor: '#4338ca' },
-        { label: 'Patient Master Registry', href: '/admin/patients', icon: User },
+        { label: 'Live Queue', href: '/admin/queue', icon: Users, badge: activeQueueCount > 0 ? `${activeQueueCount} Active` : undefined, badgeColor: '#4338ca' },
+        { label: 'Patients', href: '/admin/patients', icon: User },
         { label: 'Appointments & Holidays', href: '/admin/appointments', icon: Calendar },
-        { label: 'Automated Communications', href: '/admin/notifications', icon: Bell },
+        { label: 'Messages & Alerts', href: '/admin/notifications', icon: Bell },
       ]
     },
     {
-      title: 'FINANCIAL GOVERNANCE',
+      title: 'BILLING & ACCOUNTS',
       items: [
-        { label: 'Billing & Revenue Audit', href: '/admin/billing', icon: DollarSign },
-        { label: 'UPI & Payment QR', href: '/admin/payment-management', icon: CreditCard },
-        { label: 'Clinic Expense Vouchers', href: '/admin/expenses', icon: Receipt },
+        { label: 'Billing & Revenue', href: '/admin/billing', icon: DollarSign },
+        { label: 'Payment & UPI QR', href: '/admin/payment-management', icon: CreditCard },
+        { label: 'Expenses', href: '/admin/expenses', icon: Receipt },
       ]
     },
     {
-      title: 'CLINICAL MASTERS',
+      title: 'MASTERS',
       items: [
-        { label: 'Procedure Master', href: '/admin/procedures', icon: Activity },
-        { label: 'Central Drug Formulary', href: '/admin/drugs', icon: Package, badge: lowStockCount > 0 ? `${lowStockCount} Low` : undefined, badgeColor: '#f59e0b' },
-        { label: 'Diagnostic Lab Masters', href: '/admin/lab', icon: Sparkles },
-        { label: 'Consent Forms (12 Templates)', href: '/admin/consent-forms', icon: FileText, badge: '12 Forms', badgeColor: '#059669' },
+        { label: 'Procedures', href: '/admin/procedures', icon: Activity },
+        { label: 'Medicines', href: '/admin/drugs', icon: Package, badge: lowStockCount > 0 ? `${lowStockCount} Low` : undefined, badgeColor: '#f59e0b' },
+        { label: 'Lab Tests', href: '/admin/lab', icon: Sparkles },
+        { label: 'Consent Forms', href: '/admin/consent-forms', icon: FileText, badge: '12 Forms', badgeColor: '#059669' },
       ]
     },
     {
-      title: 'CYBER DEFENSE & SYSTEM',
+      title: 'SETTINGS & SECURITY',
       items: [
-        { 
-          label: 'Security SOC & Lockdown', 
-          href: '/admin/security-command-center', 
-          icon: ShieldCheck, 
-          badge: threatCount > 0 ? `${threatCount} Threat` : undefined,
+        {
+          label: 'Security',
+          href: '/admin/security-command-center',
+          icon: ShieldCheck,
+          badge: threatCount > 0 ? `${threatCount} Alert` : undefined,
           badgeColor: '#dc2626'
         },
-        { label: 'Clinic Settings & Rx', href: '/admin/settings', icon: Settings },
-        { label: 'Support & Diagnostics', href: '/admin/support', icon: LifeBuoy },
+        { label: 'Clinic Settings', href: '/admin/settings', icon: Settings },
+        { label: 'Help & Support', href: '/admin/support', icon: LifeBuoy },
       ]
     }
   ], [threatCount, lowStockCount, activeQueueCount]);
@@ -122,8 +122,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const q = navSearch.toLowerCase();
     return NAV_SECTIONS.map(section => ({
       ...section,
-      items: section.items.filter(item => 
-        item.label.toLowerCase().includes(q) || 
+      items: section.items.filter(item =>
+        item.label.toLowerCase().includes(q) ||
         section.title.toLowerCase().includes(q)
       )
     })).filter(section => section.items.length > 0);
@@ -138,7 +138,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
       }
     }
-    return { section: 'MEDFLOW ENTERPRISE', item: 'Superadmin Console' };
+    return { section: 'ADMIN', item: 'Admin Panel' };
   }, [NAV_SECTIONS, pathname]);
 
   return (
