@@ -1,19 +1,21 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Activity, LayoutGrid, Users, User, Clock, Wallet,
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
   ClipboardList, Package, RotateCcw, AlertCircle,
-  Pill, UserCircle, CheckCircle2, ShieldAlert, Menu
+  Pill, Scissors, UserCircle, CheckCircle2, ShieldAlert, Menu
 } from 'lucide-react';
-import { usePharmacyStore, useInventoryStore } from '@/store';
+import { usePharmacyStore, useInventoryStore, useConsultationStore, useUIStore } from '@/store';
 
 const MEDICAL_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/medical/dashboard', icon: LayoutGrid },
+  { label: 'MEDICINES REQUESTS', href: '/medical/medicines-requests', icon: Pill, showMedicinesBadge: true },
+  { label: 'PROCEDURE SUPPLIES', href: '/medical/procedure-supplies', icon: Scissors, showSuppliesBadge: true },
   { label: 'DISPENSING QUEUE', href: '/medical/dispensing', icon: ClipboardList, showRxBadge: true },
   { label: 'STOCK MANAGEMENT', href: '/medical/stock', icon: Package, showLowStockBadge: true },
   { label: 'DRUG RETURNS', href: '/medical/returns', icon: RotateCcw },
@@ -26,10 +28,47 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
   const router = useRouter();
   const { prescriptions, batches } = usePharmacyStore();
   const { inventory } = useInventoryStore();
+  const { sessions: consultationSessions, activeSession } = useConsultationStore();
+  const { notifications } = useUIStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [actionToast, setActionToast] = useState<{ id: string; type: string; message: string } | null>(null);
+  const lastSeenNotifId = useRef<string | null>(notifications[0]?.id ?? null);
+
+  useEffect(() => {
+    const latest = notifications[0];
+    if (!latest || latest.id === lastSeenNotifId.current) return;
+    lastSeenNotifId.current = latest.id;
+    setActionToast({ id: latest.id, type: latest.type || 'info', message: latest.message });
+    const timer = setTimeout(() => {
+      setActionToast(prev => (prev?.id === latest.id ? null : prev));
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [notifications]);
+
+  // Live Consultation Tab 3 Medicines & Procedure Supplies request counts
+  const allSessionsMap = new Map<string, any>();
+  Object.values(consultationSessions || {}).forEach(s => { if (s?.caseId) allSessionsMap.set(s.caseId, s); });
+  if (activeSession?.caseId) allSessionsMap.set(activeSession.caseId, activeSession);
+  const consultMedCases = new Set<string>();
+  let medicinesRequestsCount = 0;
+  let procedureSuppliesCount = 0;
+  allSessionsMap.forEach((s, cId) => {
+    if ((s?.prescriptions?.length || 0) > 0) {
+      consultMedCases.add(cId);
+      medicinesRequestsCount += 1;
+    }
+    if ((s?.procedurePrescriptions?.length || 0) > 0) {
+      procedureSuppliesCount += 1;
+    }
+  });
+  prescriptions.forEach(p => {
+    if (p.status !== 'DISPENSED' && (!p.caseId || !consultMedCases.has(p.caseId))) {
+      medicinesRequestsCount += 1;
+    }
+  });
 
   // Pending Prescriptions count
   const pendingRxCount = prescriptions.filter(p => p.status === 'PHARMACY_PENDING' || p.status === 'IN_PROGRESS').length;
@@ -125,6 +164,22 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                   <Icon size={17} color={active ? '#0D9488' : '#64748B'} />
                   <span>{item.label}</span>
                 </div>
+                {(item as any).showMedicinesBadge && medicinesRequestsCount > 0 && (
+                  <span style={{
+                    background: '#0D9488', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
+                    padding: '2px 7px', borderRadius: 10
+                  }}>
+                    {medicinesRequestsCount}
+                  </span>
+                )}
+                {(item as any).showSuppliesBadge && procedureSuppliesCount > 0 && (
+                  <span style={{
+                    background: '#EA580C', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
+                    padding: '2px 7px', borderRadius: 10
+                  }}>
+                    {procedureSuppliesCount}
+                  </span>
+                )}
                 {item.showRxBadge && pendingRxCount > 0 && (
                   <span style={{
                     background: '#0D9488', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
@@ -224,6 +279,12 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
               >
                 <Icon size={15} strokeWidth={active ? 2.5 : 2} />
                 <span>{item.label}</span>
+                {(item as any).showMedicinesBadge && medicinesRequestsCount > 0 && (
+                  <span className="medical-nav-badge" style={{ background: '#0D9488' }}>{medicinesRequestsCount}</span>
+                )}
+                {(item as any).showSuppliesBadge && procedureSuppliesCount > 0 && (
+                  <span className="medical-nav-badge" style={{ background: '#EA580C' }}>{procedureSuppliesCount}</span>
+                )}
                 {item.showRxBadge && pendingRxCount > 0 && (
                   <span className="medical-nav-badge">{pendingRxCount}</span>
                 )}
@@ -375,6 +436,52 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
           {children}
         </main>
       </div>
+
+      {/* Floating Toast for Pharmacy / Medical Notifications */}
+      {actionToast && (
+        <div
+          className="no-print"
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: 24,
+            right: 24,
+            zIndex: 10000,
+            background: actionToast.type === 'danger' ? '#FEF2F2' : actionToast.type === 'warning' ? '#FFFBEB' : actionToast.type === 'success' ? '#ECFDF5' : '#EFF6FF',
+            border: `2px solid ${actionToast.type === 'danger' ? '#EF4444' : actionToast.type === 'warning' ? '#F59E0B' : actionToast.type === 'success' ? '#10B981' : '#3B82F6'}`,
+            borderRadius: 12,
+            padding: '12px 16px',
+            maxWidth: 420,
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10
+          }}
+        >
+          <ShieldCheck
+            size={18}
+            color={actionToast.type === 'danger' ? '#DC2626' : actionToast.type === 'warning' ? '#D97706' : actionToast.type === 'success' ? '#059669' : '#2563EB'}
+            style={{ flexShrink: 0 }}
+          />
+          <div style={{
+            flex: 1,
+            fontSize: 13,
+            fontWeight: 700,
+            color: actionToast.type === 'danger' ? '#991B1B' : actionToast.type === 'warning' ? '#92400E' : actionToast.type === 'success' ? '#065F46' : '#1E40AF'
+          }}>
+            {actionToast.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 2 }}
+            aria-label="Dismiss notification"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
