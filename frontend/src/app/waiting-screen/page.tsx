@@ -208,15 +208,15 @@ export default function WaitingRoomScreen() {
       }}
     >
       {/* ============================================================
-          TOP 60% — FULL-BLEED CLINIC DISPLAY IMAGE
+          TOP 75% — FULL-BLEED CLINIC DISPLAY IMAGE
          ============================================================ */}
       <section
         className="waiting-tv-top-image"
         style={{
-          flex: '0 0 60%',
-          height: '60vh',
-          minHeight: '60vh',
-          maxHeight: '60vh',
+          flex: '0 0 75%',
+          height: '75vh',
+          minHeight: '75vh',
+          maxHeight: '75vh',
           position: 'relative',
           overflow: 'hidden',
           background: '#0F172A',
@@ -472,15 +472,15 @@ export default function WaitingRoomScreen() {
       </section>
 
       {/* ============================================================
-          BOTTOM 40% — ALL PATIENT WAITING DETAILS
+          BOTTOM 25% — ALL PATIENT WAITING DETAILS
          ============================================================ */}
       <section
         className="waiting-tv-bottom-panel"
         style={{
-          flex: '0 0 40%',
-          height: '40vh',
-          minHeight: '40vh',
-          maxHeight: '40vh',
+          flex: '0 0 25%',
+          height: '25vh',
+          minHeight: '25vh',
+          maxHeight: '25vh',
           display: 'flex',
           flexDirection: 'column',
           background: '#0B0F19',
@@ -493,10 +493,10 @@ export default function WaitingRoomScreen() {
           style={{
             flex: 1,
             minHeight: 0,
-            padding: '12px 18px 10px',
+            padding: '8px 14px 6px',
             display: 'grid',
             gridTemplateColumns: '1.05fr 1.05fr 1.65fr',
-            gap: 14,
+            gap: 10,
             overflow: 'hidden'
           }}
         >
@@ -504,15 +504,15 @@ export default function WaitingRoomScreen() {
           <div
             style={{
               background: 'radial-gradient(ellipse at top, #1E1B4B 0%, #0F172A 100%)',
-              borderRadius: 16,
+              borderRadius: 12,
               border: callingEntry ? '2px solid #6366F1' : '1px solid #1E293B',
-              padding: '14px 16px',
+              padding: '8px 12px',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
               alignItems: 'center',
               textAlign: 'center',
-              boxShadow: callingEntry ? '0 0 32px rgba(99,102,241,0.28)' : 'none',
+              boxShadow: callingEntry ? '0 0 24px rgba(99,102,241,0.28)' : 'none',
               overflow: 'hidden'
             }}
           >
@@ -520,19 +520,19 @@ export default function WaitingRoomScreen() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 7,
-                padding: '4px 12px',
+                gap: 6,
+                padding: '2px 10px',
                 borderRadius: 999,
                 background: callingEntry ? 'rgba(239,68,68,0.2)' : 'rgba(100,116,139,0.2)',
                 border: callingEntry ? '1px solid #EF4444' : '1px solid #475569',
                 color: callingEntry ? '#FCA5A5' : '#94A3B8',
-                fontSize: 11,
+                fontSize: 10,
                 fontWeight: 800,
-                letterSpacing: '0.09em',
+                letterSpacing: '0.08em',
                 textTransform: 'uppercase'
               }}
             >
-              <BellRing size={13} />
+              <BellRing size={11} />
               {callingEntry ? 'NOW CALLING' : 'NOW CALLING • STANDBY'}
             </div>
 
@@ -540,66 +540,63 @@ export default function WaitingRoomScreen() {
               <>
                 <div
                   style={{
-                    fontSize: 'clamp(36px, 4.4vw, 60px)',
+                    fontSize: 'clamp(28px, 3vw, 44px)',
                     fontWeight: 900,
                     color: '#FFFFFF',
                     lineHeight: 1.05,
-                    marginTop: 8,
+                    marginTop: 4,
                     letterSpacing: '0.04em',
-                    textShadow: '0 0 28px rgba(99,102,241,0.7)'
+                    textShadow: '0 0 24px rgba(99,102,241,0.7)'
                   }}
                 >
                   {callingEntry.tokenDisplay}
                 </div>
 
-                <div style={{ fontSize: 19, fontWeight: 800, color: '#E2E8F0', marginTop: 2 }}>
-                  {callingEntry.patientName}
-                </div>
-                <div style={{ fontSize: 11.5, color: '#94A3B8', fontFamily: 'monospace', marginTop: 2 }}>
-                  Case: {callingEntry.caseNumber}
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#E2E8F0', marginTop: 1 }}>
+                  {callingEntry.patientName} <span style={{ fontSize: 11, color: '#94A3B8', fontFamily: 'monospace', fontWeight: 600 }}>({callingEntry.caseNumber})</span>
                 </div>
 
                 <div
                   style={{
-                    marginTop: 10,
-                    padding: '6px 14px',
+                    marginTop: 6,
+                    padding: '4px 10px',
                     background: 'rgba(99,102,241,0.22)',
-                    borderRadius: 10,
+                    borderRadius: 8,
                     border: '1px solid rgba(99,102,241,0.45)',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 10,
+                    gap: 8,
                     flexWrap: 'wrap',
                     justifyContent: 'center'
                   }}
                 >
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: '#C7D2FE' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#C7D2FE' }}>
                     {callingEntry.doctorName}
                   </span>
                   <span
                     style={{
-                      padding: '3px 10px',
+                      padding: '2px 8px',
                       background: '#4F46E5',
-                      borderRadius: 7,
-                      fontSize: 14,
+                      borderRadius: 6,
+                      fontSize: 12,
                       fontWeight: 900,
                       color: '#FFFFFF',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 5
+                      gap: 4
                     }}
                   >
-                    {formatRoom(callingEntry.doctorId)} <ArrowRight size={14} />
+                    {formatRoom(callingEntry.doctorId)} <ArrowRight size={12} />
                   </span>
                 </div>
               </>
             ) : (
-              <div style={{ marginTop: 14 }}>
-                <div style={{ fontSize: 17, fontWeight: 800, color: '#94A3B8' }}>
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#94A3B8' }}>
                   Waiting for Next Token Call
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                  Token will flash here with chime when called.
+                <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                  Token will appear here with chime when called.
                 </div>
               </div>
             )}
@@ -609,9 +606,9 @@ export default function WaitingRoomScreen() {
           <div
             style={{
               background: '#111827',
-              borderRadius: 16,
+              borderRadius: 12,
               border: '1px solid #1E293B',
-              padding: '12px 14px',
+              padding: '8px 10px',
               display: 'flex',
               flexDirection: 'column',
               minHeight: 0,
@@ -623,21 +620,21 @@ export default function WaitingRoomScreen() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                paddingBottom: 8,
-                marginBottom: 8,
+                paddingBottom: 5,
+                marginBottom: 6,
                 borderBottom: '1px solid #1F2937',
                 flexShrink: 0
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 800, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <Stethoscope size={15} color="#10B981" /> Consulting Rooms
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <Stethoscope size={13} color="#10B981" /> Consulting Rooms
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#10B981', background: '#064E3B', padding: '2px 8px', borderRadius: 999 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#10B981', background: '#064E3B', padding: '1px 7px', borderRadius: 999 }}>
                 {inSessionEntries.length} In Session
               </span>
             </div>
 
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
               {doctors.map(doc => {
                 const inSession = inSessionEntries.find(q => q.doctorId === doc.id);
                 const isCalling = callingEntry?.doctorId === doc.id;
@@ -647,43 +644,43 @@ export default function WaitingRoomScreen() {
                     key={doc.id}
                     style={{
                       background: '#0F172A',
-                      borderRadius: 11,
+                      borderRadius: 8,
                       border: isCalling ? '1.5px solid #6366F1' : inSession ? '1px solid #10B981' : '1px solid #1F2937',
-                      padding: '9px 12px',
+                      padding: '6px 10px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 10
+                      gap: 8
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span style={{
-                          padding: '2px 7px', borderRadius: 5,
+                          padding: '1px 6px', borderRadius: 4,
                           background: inSession ? '#064E3B' : '#1F2937',
                           color: inSession ? '#34D399' : '#94A3B8',
-                          fontWeight: 800, fontSize: 10.5
+                          fontWeight: 800, fontSize: 10
                         }}>
                           {doc.room}
                         </span>
-                        <span style={{ fontWeight: 800, fontSize: 13.5, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <span style={{ fontWeight: 800, fontSize: 12.5, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {doc.name}
                         </span>
                       </div>
-                      <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>
+                      <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {activePatient ? `${activePatient.patientName} (${activePatient.caseNumber})` : doc.specialization}
                       </div>
                     </div>
 
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
                       <div style={{
-                        fontFamily: 'monospace', fontSize: 16, fontWeight: 900,
+                        fontFamily: 'monospace', fontSize: 14, fontWeight: 900,
                         color: isCalling ? '#818CF8' : inSession ? '#34D399' : '#64748B'
                       }}>
                         {activePatient ? activePatient.tokenDisplay : '—'}
                       </div>
                       <div style={{
-                        fontSize: 9.5, fontWeight: 800, textTransform: 'uppercase',
+                        fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
                         color: isCalling ? '#818CF8' : inSession ? '#10B981' : '#64748B'
                       }}>
                         {isCalling ? 'CALLING' : inSession ? 'IN SESSION' : 'READY'}
@@ -699,9 +696,9 @@ export default function WaitingRoomScreen() {
           <div
             style={{
               background: '#111827',
-              borderRadius: 16,
+              borderRadius: 12,
               border: '1px solid #1E293B',
-              padding: '12px 14px',
+              padding: '8px 10px',
               display: 'flex',
               flexDirection: 'column',
               minHeight: 0,
@@ -713,23 +710,23 @@ export default function WaitingRoomScreen() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                paddingBottom: 8,
-                marginBottom: 8,
+                paddingBottom: 5,
+                marginBottom: 6,
                 borderBottom: '1px solid #1F2937',
                 flexShrink: 0
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 800, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <Users size={15} color="#38BDF8" /> Waiting Patients ({waitingEntries.length})
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <Users size={13} color="#38BDF8" /> Waiting Patients ({waitingEntries.length})
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', background: '#1E293B', padding: '2px 9px', borderRadius: 999 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#38BDF8', background: '#1E293B', padding: '1px 8px', borderRadius: 999 }}>
                 Live Queue
               </span>
             </div>
 
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
               {waitingEntries.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '26px 12px', color: '#64748B', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', padding: '16px 10px', color: '#64748B', fontSize: 12 }}>
                   No patients currently waiting in lounge.
                 </div>
               ) : (
@@ -743,19 +740,19 @@ export default function WaitingRoomScreen() {
                         : index === 0
                           ? '1px solid #38BDF8'
                           : '1px solid #1F2937',
-                      borderRadius: 10,
-                      padding: '8px 12px',
+                      borderRadius: 8,
+                      padding: '6px 10px',
                       display: 'grid',
-                      gridTemplateColumns: '74px 1.2fr 1fr auto',
+                      gridTemplateColumns: '64px 1.2fr 1fr auto',
                       alignItems: 'center',
-                      gap: 10
+                      gap: 8
                     }}
                   >
                     <div
                       style={{
                         fontFamily: 'monospace',
                         fontWeight: 900,
-                        fontSize: 18,
+                        fontSize: 15,
                         color: index === 0 ? '#38BDF8' : '#F8FAFC'
                       }}
                     >
@@ -763,41 +760,41 @@ export default function WaitingRoomScreen() {
                     </div>
 
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: 13.5, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ fontWeight: 800, fontSize: 12.5, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {item.patientName}
                       </div>
-                      <div style={{ fontSize: 10.5, color: '#94A3B8', fontFamily: 'monospace' }}>
+                      <div style={{ fontSize: 10, color: '#94A3B8', fontFamily: 'monospace' }}>
                         {item.caseNumber} • {item.visitType || 'OPD'}
                       </div>
                     </div>
 
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {item.doctorName}
                       </div>
-                      <div style={{ fontSize: 10.5, color: '#64748B' }}>
+                      <div style={{ fontSize: 10, color: '#64748B' }}>
                         {formatRoom(item.doctorId)} • {item.vitalsRecorded ? 'Vitals Ready' : 'Checked In'}
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
                       {item.priority === 'EMERGENCY' && (
-                        <span style={{ padding: '2px 6px', borderRadius: 5, background: '#DC2626', color: '#FFFFFF', fontSize: 9.5, fontWeight: 900 }}>
+                        <span style={{ padding: '1px 5px', borderRadius: 4, background: '#DC2626', color: '#FFFFFF', fontSize: 9, fontWeight: 900 }}>
                           EMERGENCY
                         </span>
                       )}
                       {item.priority === 'URGENT' && (
-                        <span style={{ padding: '2px 6px', borderRadius: 5, background: '#D97706', color: '#FFFFFF', fontSize: 9.5, fontWeight: 900 }}>
+                        <span style={{ padding: '1px 5px', borderRadius: 4, background: '#D97706', color: '#FFFFFF', fontSize: 9, fontWeight: 900 }}>
                           URGENT
                         </span>
                       )}
                       <span
                         style={{
-                          padding: '3px 8px',
-                          borderRadius: 6,
+                          padding: '2px 7px',
+                          borderRadius: 5,
                           background: '#1F2937',
                           color: '#38BDF8',
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: 800,
                           whiteSpace: 'nowrap'
                         }}
@@ -815,31 +812,31 @@ export default function WaitingRoomScreen() {
         {/* Compact Announcement Strip at Bottom Edge */}
         <footer
           style={{
-            height: 34,
+            height: 28,
             flexShrink: 0,
             background: '#0F172A',
             borderTop: '1px solid #1E293B',
             display: 'flex',
             alignItems: 'center',
             overflow: 'hidden',
-            padding: '0 18px'
+            padding: '0 14px'
           }}
         >
           <span
             style={{
-              padding: '2px 8px',
+              padding: '1px 7px',
               background: '#EF4444',
               color: '#FFFFFF',
-              borderRadius: 5,
-              fontSize: 10,
+              borderRadius: 4,
+              fontSize: 9.5,
               fontWeight: 900,
-              marginRight: 14,
+              marginRight: 12,
               whiteSpace: 'nowrap'
             }}
           >
             ANNOUNCEMENT
           </span>
-          <div style={{ color: '#94A3B8', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', display: 'flex', gap: 32, overflow: 'hidden' }}>
+          <div style={{ color: '#94A3B8', fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap', display: 'flex', gap: 28, overflow: 'hidden' }}>
             <span>Please keep your Token Slip and previous prescriptions ready when your token is called.</span>
             <span>•</span>
             <span>OPD Timings: Morning 09:00 AM – 01:00 PM | Evening 04:00 PM – 08:00 PM.</span>
@@ -856,14 +853,14 @@ export default function WaitingRoomScreen() {
           }
           .waiting-tv-top-image {
             flex: none !important;
-            height: 55vh !important;
-            min-height: 320px !important;
+            height: 65vh !important;
+            min-height: 360px !important;
             max-height: none !important;
           }
           .waiting-tv-bottom-panel {
             flex: none !important;
             height: auto !important;
-            min-height: 45vh !important;
+            min-height: 35vh !important;
             max-height: none !important;
           }
           .waiting-tv-grid {
