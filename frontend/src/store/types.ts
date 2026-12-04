@@ -161,6 +161,7 @@ export interface BillRecord {
   discountAmount?: number;
   focAdjustment?: number;
   finalizedAt?: string;
+  dischargedAt?: string;
   clinicSnapshot?: any;
   patientSnapshot?: any;
   notes?: string;

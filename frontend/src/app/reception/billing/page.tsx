@@ -924,21 +924,39 @@ export default function BillingPage() {
               >
                 <Printer size={14} /> Print Invoice
               </Link>
-              {bill.lifecycle === 'FINALIZED' && bill.encounterId && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    act(() => {
-                      discharge(bill.encounterId!);
-                      setNotice(`Patient ${bill.patientName} discharged and encounter closed.`);
-                    })
-                  }
-                  className="btn btn-primary btn-sm"
-                  style={{ background: '#059669', borderColor: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                >
-                  <UserCheck size={14} /> Discharge & Close
-                </button>
-              )}
+              {(bill.lifecycle === 'FINALIZED' || total.outstanding === 0) && (() => {
+                const matchedQ = queue.find(
+                  q =>
+                    (bill.encounterId && (q.caseNumber === bill.encounterId || q.id === bill.encounterId)) ||
+                    (bill.patientId && q.patientId === bill.patientId)
+                );
+                const alreadyDischarged = Boolean(bill.dischargedAt || matchedQ?.status === 'COMPLETED' || matchedQ?.closedAt);
+                if (alreadyDischarged) {
+                  return (
+                    <span
+                      className="badge badge-success"
+                      style={{ padding: '7px 12px', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    >
+                      <CheckCircle2 size={14} /> Discharged &amp; Closed
+                    </span>
+                  );
+                }
+                return (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      act(() => {
+                        discharge(bill.encounterId || bill.id);
+                        setNotice(`Patient ${bill.patientName} discharged and encounter closed.`);
+                      })
+                    }
+                    className="btn btn-primary btn-sm"
+                    style={{ background: '#059669', borderColor: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <UserCheck size={14} /> Discharge &amp; Close
+                  </button>
+                );
+              })()}
             </div>
           </div>
 

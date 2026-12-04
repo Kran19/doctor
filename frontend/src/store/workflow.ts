@@ -299,11 +299,33 @@ export function endConsultation(encounterId: string) {
   });
 }
 export function discharge(encounterId: string) {
-  const bill = useBillingStore.getState().bills.find(b => b.encounterId === encounterId);
-  if (!bill || bill.lifecycle !== 'FINALIZED' || totals(bill).outstanding) throw new Error('Finalize and settle the bill before discharge.');
-  const entry = useQueueStore.getState().queue.find(q => q.caseNumber === encounterId);
-  if (!entry) throw new Error('Encounter not found.');
-  useQueueStore.getState().updateQueueEntry(entry.id, { status: 'COMPLETED', stage: 'COMPLETED', closedAt: new Date().toISOString(), billingStatus: 'PAID' });
+  const billingState = useBillingStore.getState();
+  const bill = billingState.bills.find(b => b.encounterId === encounterId || b.id === encounterId);
+  if (!bill || (bill.lifecycle !== 'FINALIZED' && totals(bill).outstanding > 0) || totals(bill).outstanding > 0) {
+    throw new Error('Finalize and settle the bill before discharge.');
+  }
+  const nowIso = new Date().toISOString();
+  const queueState = useQueueStore.getState();
+  const entry =
+    queueState.queue.find(q => q.caseNumber === encounterId || q.id === encounterId) ||
+    (bill.encounterId ? queueState.queue.find(q => q.caseNumber === bill.encounterId || q.id === bill.encounterId) : undefined) ||
+    (bill.patientId ? queueState.queue.find(q => q.patientId === bill.patientId && q.status !== 'COMPLETED') : undefined) ||
+    (bill.patientId ? queueState.queue.find(q => q.patientId === bill.patientId) : undefined);
+
+  if (entry) {
+    queueState.updateQueueEntry(entry.id, {
+      status: 'COMPLETED',
+      stage: 'COMPLETED',
+      closedAt: nowIso,
+      billingStatus: 'PAID',
+    });
+  }
+
+  useBillingStore.setState({
+    bills: billingState.bills.map(b =>
+      b.id === bill.id ? { ...b, lifecycle: 'FINALIZED', dischargedAt: b.dischargedAt || nowIso } : b
+    ),
+  });
 }
 
 export function dispensePrescription(encounterId: string, prescriptionId: string) {
