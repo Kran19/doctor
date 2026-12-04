@@ -274,15 +274,15 @@ export default function WaitingRoomScreen() {
       }}
     >
       {/* ============================================================
-          TOP 65% — ADMIN-MANAGED AUTOMATIC CLINIC IMAGE SLIDESHOW
+          TOP 70% — ADMIN-MANAGED AUTOMATIC CLINIC IMAGE SLIDESHOW
          ============================================================ */}
       <section
         className="waiting-tv-top-image"
         style={{
-          flex: '0 0 65%',
-          height: '65vh',
-          minHeight: '65vh',
-          maxHeight: '65vh',
+          flex: '0 0 70%',
+          height: '70vh',
+          minHeight: '70vh',
+          maxHeight: '70vh',
           position: 'relative',
           overflow: 'hidden',
           background: '#0F172A',
@@ -420,15 +420,15 @@ export default function WaitingRoomScreen() {
       </section>
 
       {/* ============================================================
-          BOTTOM 35% — AUTOMATIC LIVE PATIENT WAITING BOARD
+          BOTTOM 30% — AUTOMATIC LIVE PATIENT WAITING BOARD
          ============================================================ */}
       <section
         className="waiting-tv-bottom-panel"
         style={{
-          flex: '0 0 35%',
-          height: '35vh',
-          minHeight: '35vh',
-          maxHeight: '35vh',
+          flex: '0 0 30%',
+          height: '30vh',
+          minHeight: '30vh',
+          maxHeight: '30vh',
           display: 'flex',
           flexDirection: 'column',
           background: '#0B0F19',
