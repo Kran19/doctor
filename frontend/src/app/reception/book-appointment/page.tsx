@@ -11,24 +11,11 @@ import {
   usePatientStore, useAppointmentStore, useQueueStore, useDoctorStore, useUIStore,
   type Patient, type VisitType, type Gender
 } from '@/store';
-
-const CLINIC_TIME_SLOTS = [
-  '09:00', '09:15', '09:30', '09:45',
-  '10:00', '10:15', '10:30', '10:45',
-  '11:00', '11:15', '11:30', '11:45',
-  '12:00', '12:30',
-  '14:00', '14:15', '14:30', '14:45',
-  '15:00', '15:15', '15:30', '15:45',
-  '16:00', '16:15', '16:30', '16:45',
-  '17:00', '17:15', '17:30', '17:45',
-  '18:00', '18:15', '18:30', '18:45',
-  '19:00', '19:30', '20:00', '20:30',
-];
-
-function slotToMinutes(slot24: string): number {
-  const [hStr, mStr] = slot24.split(':');
-  return (parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0);
-}
+import {
+  getDoctorDayScheduleForDate,
+  timeToMinutes,
+  formatTime12h,
+} from '@/lib/doctorSchedule';
 
 const VISIT_TYPES: Array<{ label: string; value: VisitType }> = [
   { label: 'Consultation', value: 'Consultation' },
@@ -121,7 +108,47 @@ function BookAppointmentContent() {
     }
   }, [doctorsList, selectedDoctorId]);
 
+  // Hydrate Admin-configured day-wise doctor schedules live from server
+  useEffect(() => {
+    let active = true;
+    const loadSchedules = () => {
+      fetch('/api/doctor-schedules', { cache: 'no-store' })
+        .then(r => r.json())
+        .then(res => {
+          if (!active || !res?.success || !res.schedules) return;
+          const map = res.schedules as Record<string, any>;
+          useDoctorStore.setState(state => ({
+            doctors: state.doctors.map(d => {
+              const saved = map[d.id];
+              if (!saved) return d;
+              return {
+                ...d,
+                slotDurationMins: saved.slotDurationMins || d.slotDurationMins || 15,
+                weeklySchedule: saved.weeklySchedule || d.weeklySchedule,
+                schedule: saved.schedule || d.schedule,
+              };
+            }),
+          }));
+        })
+        .catch(() => {});
+    };
+    loadSchedules();
+    const onFocus = () => loadSchedules();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
   const selectedDoctor = doctorsList.find(d => d.id === selectedDoctorId) || doctorsList[0];
+
+  // Dynamic day-wise schedule from Admin -> Doctors (/admin/doctors)
+  const doctorDayInfo = useMemo(
+    () => getDoctorDayScheduleForDate(selectedDoctor, selectedDate),
+    [selectedDoctor, selectedDate]
+  );
+  const doctorDaySlots = doctorDayInfo.slots;
 
   // Filter patients ONLY when user types a search query (no unsolicited suggestions)
   const filteredPatients = useMemo(() => {
@@ -157,10 +184,10 @@ function BookAppointmentContent() {
   const isSlotPastLocked = (slot24: string): boolean => {
     if (selectedDate < todayIso) return true;
     if (selectedDate > todayIso) return false;
-    return slotToMinutes(slot24) <= currentMinutes;
+    return timeToMinutes(slot24) <= currentMinutes;
   };
 
-  // Booked & available slots for selected doctor + date (excluding both booked & past-locked slots)
+  // Booked & available slots for selected doctor + date (using Admin day-wise schedule)
   const bookedSlotSet = useMemo(() => {
     const set = new Set<string>();
     appointments
@@ -170,21 +197,22 @@ function BookAppointmentContent() {
   }, [appointments, selectedDoctorId, selectedDate]);
 
   const availableSlots = useMemo(() => {
-    return CLINIC_TIME_SLOTS.filter(slot => {
+    return doctorDaySlots.filter(slot => {
       if (bookedSlotSet.has(slot)) return false;
       if (selectedDate < todayIso) return false;
-      if (selectedDate === todayIso && slotToMinutes(slot) <= currentMinutes) return false;
+      if (selectedDate === todayIso && timeToMinutes(slot) <= currentMinutes) return false;
       return true;
     });
-  }, [bookedSlotSet, selectedDate, todayIso, currentMinutes]);
+  }, [doctorDaySlots, bookedSlotSet, selectedDate, todayIso, currentMinutes]);
 
-  // Auto-select the next upcoming available live slot whenever current selection becomes past or booked
+  // Auto-select the next upcoming available live slot whenever doctor/day/time changes
   useEffect(() => {
     const currentInvalid =
       !selectedSlot ||
+      !doctorDaySlots.includes(selectedSlot) ||
       bookedSlotSet.has(selectedSlot) ||
       selectedDate < todayIso ||
-      (selectedDate === todayIso && slotToMinutes(selectedSlot) <= currentMinutes);
+      (selectedDate === todayIso && timeToMinutes(selectedSlot) <= currentMinutes);
 
     if (currentInvalid) {
       if (availableSlots.length > 0) {
@@ -193,7 +221,16 @@ function BookAppointmentContent() {
         setSelectedSlot('');
       }
     }
-  }, [bookedSlotSet, availableSlots, selectedSlot, selectedDate, todayIso, currentMinutes]);
+  }, [doctorDaySlots, bookedSlotSet, availableSlots, selectedSlot, selectedDate, todayIso, currentMinutes]);
+
+  const findNextWorkingIsoDate = () => {
+    for (let offset = 1; offset <= 14; offset++) {
+      const candidate = getLocalIsoDate(offset);
+      const info = getDoctorDayScheduleForDate(selectedDoctor, candidate);
+      if (info.slots.length > 0) return candidate;
+    }
+    return getLocalIsoDate(1);
+  };
 
   const todayCount = useMemo(() => {
     const today = getLocalIsoDate(0);
@@ -723,7 +760,7 @@ function BookAppointmentContent() {
             </div>
 
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
                 <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Clock size={15} color="#EA580C" /> 4. Time Slot ({availableSlots.length} available)
                 </label>
@@ -739,43 +776,69 @@ function BookAppointmentContent() {
                   </span>
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>
-                {CLINIC_TIME_SLOTS.map(slot => {
-                  const isPast = isSlotPastLocked(slot);
-                  const isBooked = bookedSlotSet.has(slot);
-                  const isLocked = isPast || isBooked;
-                  const active = selectedSlot === slot && !isLocked;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      disabled={isLocked}
-                      title={isPast ? 'Past time — locked' : isBooked ? 'Already booked' : `Select ${formatSlot12h(slot)}`}
-                      onClick={() => setSelectedSlot(slot)}
-                      style={{
-                        padding: '7px 4px',
-                        borderRadius: 8,
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: isLocked ? 'not-allowed' : 'pointer',
-                        border: active ? '2px solid #EA580C' : isBooked ? '1px solid #FECACA' : '1px solid #E2E8F0',
-                        background: isPast ? '#F1F5F9' : isBooked ? '#FEF2F2' : active ? '#EA580C' : '#FFFFFF',
-                        color: isPast ? '#94A3B8' : isBooked ? '#DC2626' : active ? '#FFFFFF' : '#334155',
-                        opacity: isPast ? 0.65 : 1,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 3,
-                        textDecoration: isBooked ? 'line-through' : 'none'
-                      }}
-                    >
-                      {isPast && <Lock size={10} />}
-                      <span>{formatSlot12h(slot)}</span>
-                    </button>
-                  );
-                })}
+              <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 8, fontWeight: 600 }}>
+                {doctorDayInfo.dayLabel}: <strong style={{ color: '#334155' }}>{doctorDayInfo.shiftSummary}</strong> ({doctorDayInfo.slotDurationMins} min slots)
               </div>
-              {availableSlots.length === 0 && (
+
+              {doctorDaySlots.length === 0 ? (
+                <div style={{
+                  padding: '16px 14px', borderRadius: 10,
+                  background: '#FFF7ED', border: '1px solid #FED7AA', color: '#9A3412',
+                  fontSize: 12.5, fontWeight: 700,
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap'
+                }}>
+                  <span>{selectedDoctor?.name || 'Doctor'} is off on {doctorDayInfo.dayLabel} ({selectedDate}).</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(findNextWorkingIsoDate())}
+                    style={{
+                      background: '#EA580C', color: '#FFFFFF', border: 'none',
+                      borderRadius: 7, padding: '5px 11px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer'
+                    }}
+                  >
+                    Next Working Day →
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>
+                  {doctorDaySlots.map(slot => {
+                    const isPast = isSlotPastLocked(slot);
+                    const isBooked = bookedSlotSet.has(slot);
+                    const isLocked = isPast || isBooked;
+                    const active = selectedSlot === slot && !isLocked;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        disabled={isLocked}
+                        title={isPast ? 'Past time — locked' : isBooked ? 'Already booked' : `Select ${formatTime12h(slot)}`}
+                        onClick={() => setSelectedSlot(slot)}
+                        style={{
+                          padding: '7px 4px',
+                          borderRadius: 8,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: isLocked ? 'not-allowed' : 'pointer',
+                          border: active ? '2px solid #EA580C' : isBooked ? '1px solid #FECACA' : '1px solid #E2E8F0',
+                          background: isPast ? '#F1F5F9' : isBooked ? '#FEF2F2' : active ? '#EA580C' : '#FFFFFF',
+                          color: isPast ? '#94A3B8' : isBooked ? '#DC2626' : active ? '#FFFFFF' : '#334155',
+                          opacity: isPast ? 0.65 : 1,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 3,
+                          textDecoration: isBooked ? 'line-through' : 'none'
+                        }}
+                      >
+                        {isPast && <Lock size={10} />}
+                        <span>{formatTime12h(slot)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {doctorDaySlots.length > 0 && availableSlots.length === 0 && (
                 <div style={{
                   marginTop: 10, padding: '8px 12px', borderRadius: 8,
                   background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E',
@@ -784,13 +847,13 @@ function BookAppointmentContent() {
                   <span>All slots for {selectedDate} have passed or are booked.</span>
                   <button
                     type="button"
-                    onClick={() => setSelectedDate(getLocalIsoDate(1))}
+                    onClick={() => setSelectedDate(findNextWorkingIsoDate())}
                     style={{
                       background: '#EA580C', color: '#FFFFFF', border: 'none',
                       borderRadius: 6, padding: '4px 10px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer'
                     }}
                   >
-                    Switch to Tomorrow →
+                    Next Working Day →
                   </button>
                 </div>
               )}

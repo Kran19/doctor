@@ -2,6 +2,8 @@
 // Types
 // ============================================================
 
+import type { WeeklySchedule } from '@/lib/doctorSchedule';
+
 export type Gender = 'M' | 'F' | 'Other';
 export type QueueStatus = 'WAITING' | 'CALLING' | 'IN_SESSION' | 'ON_HOLD' | 'BILLING_PENDING' | 'COMPLETED' | 'CANCELLED' | 'MISSED';
 export type BillingStatus = 'PAID' | 'PARTIAL' | 'PENDING' | 'FOC';
@@ -74,6 +76,7 @@ export interface Doctor {
   followUpValidityDays?: number;
   slotDurationMins?: number;
   schedule?: string;
+  weeklySchedule?: WeeklySchedule;
   status?: 'ACTIVE' | 'ON_LEAVE' | 'INACTIVE';
   totalConsultations?: number;
   rating?: number;
