@@ -8,6 +8,7 @@ import {
   useBillingStore,
   useAppointmentStore,
   useInventoryStore,
+  useDoctorStore,
   type Patient,
   type QueueEntry,
   type BillRecord,
@@ -61,12 +62,13 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           if (p.id && full) patientNameById.set(p.id, full);
         }
 
-        const [patRes, qRes, billRes, pharmRes, apptRes] = await Promise.all([
+        const [patRes, qRes, billRes, pharmRes, apptRes, docsRes] = await Promise.all([
           patientApi.getAll().catch(() => null),
           queueApi.getAll().catch(() => null),
           billingApi.getAll().catch(() => null),
           shouldSyncCatalogs ? pharmacyApi.getInventory().catch(() => null) : Promise.resolve(null),
           shouldSyncCatalogs ? appointmentApi.getAll().catch(() => null) : Promise.resolve(null),
+          shouldSyncCatalogs ? fetch('/api/doctors', { cache: 'no-store' }).then(r => r.json()).catch(() => null) : Promise.resolve(null),
         ]);
 
         if (cancelled) return;
@@ -390,6 +392,15 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               appointments: Array.from(byId.values()),
             };
           });
+        }
+
+        // 6. Sync Admin-Managed Doctors Directory & Day-Wise Timings
+        if (docsRes && docsRes.success && Array.isArray(docsRes.doctors) && docsRes.doctors.length > 0) {
+          useDoctorStore.setState({ doctors: docsRes.doctors });
+          useQueueStore.setState((state) => ({
+            ...state,
+            doctors: docsRes.doctors,
+          }));
         }
 
         initialSyncedRef.current = true;

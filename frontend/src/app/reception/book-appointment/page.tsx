@@ -108,32 +108,21 @@ function BookAppointmentContent() {
     }
   }, [doctorsList, selectedDoctorId]);
 
-  // Hydrate Admin-configured day-wise doctor schedules live from server
+  // Hydrate Admin-configured doctors directory & day-wise schedules live from server
   useEffect(() => {
     let active = true;
-    const loadSchedules = () => {
-      fetch('/api/doctor-schedules', { cache: 'no-store' })
+    const loadDoctorsAndSchedules = () => {
+      fetch('/api/doctors', { cache: 'no-store' })
         .then(r => r.json())
         .then(res => {
-          if (!active || !res?.success || !res.schedules) return;
-          const map = res.schedules as Record<string, any>;
-          useDoctorStore.setState(state => ({
-            doctors: state.doctors.map(d => {
-              const saved = map[d.id];
-              if (!saved) return d;
-              return {
-                ...d,
-                slotDurationMins: saved.slotDurationMins || d.slotDurationMins || 15,
-                weeklySchedule: saved.weeklySchedule || d.weeklySchedule,
-                schedule: saved.schedule || d.schedule,
-              };
-            }),
-          }));
+          if (!active || !res?.success || !Array.isArray(res.doctors) || res.doctors.length === 0) return;
+          useDoctorStore.setState({ doctors: res.doctors });
+          useQueueStore.setState(state => ({ ...state, doctors: res.doctors }));
         })
         .catch(() => {});
     };
-    loadSchedules();
-    const onFocus = () => loadSchedules();
+    loadDoctorsAndSchedules();
+    const onFocus = () => loadDoctorsAndSchedules();
     window.addEventListener('focus', onFocus);
     return () => {
       active = false;
