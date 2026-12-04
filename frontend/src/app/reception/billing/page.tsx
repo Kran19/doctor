@@ -88,6 +88,13 @@ export default function BillingPage() {
   const [copiedUPI, setCopiedUPI] = useState(false);
   const [settleDone, setSettleDone] = useState(false);
   const [settleResult, setSettleResult] = useState<{ invoiceNum: string; amount: number; mode: string } | null>(null);
+  const [dischargeAlert, setDischargeAlert] = useState<{
+    billId: string;
+    patientName: string;
+    caseId: string;
+    invoiceNumber: string;
+    paidAmount: number;
+  } | null>(null);
 
   const lock = useRef(false);
   const request = useRef(generateClientId());
@@ -931,14 +938,38 @@ export default function BillingPage() {
                     (bill.patientId && q.patientId === bill.patientId)
                 );
                 const alreadyDischarged = Boolean(bill.dischargedAt || matchedQ?.status === 'COMPLETED' || matchedQ?.closedAt);
+                const openDischargeSuccess = () =>
+                  setDischargeAlert({
+                    billId: bill.id,
+                    patientName: bill.patientName,
+                    caseId: bill.encounterId || '—',
+                    invoiceNumber: bill.invoiceNumber || bill.encounterId || 'INV',
+                    paidAmount: total.paid > 0 ? total.paid : total.net,
+                  });
+
                 if (alreadyDischarged) {
                   return (
-                    <span
-                      className="badge badge-success"
-                      style={{ padding: '7px 12px', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    <button
+                      type="button"
+                      onClick={openDischargeSuccess}
+                      title="View discharge confirmation"
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: 999,
+                        border: '1px solid #A7F3D0',
+                        background: '#ECFDF5',
+                        color: '#047857',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        transition: 'all 0.15s ease'
+                      }}
                     >
-                      <CheckCircle2 size={14} /> Discharged &amp; Closed
-                    </span>
+                      <CheckCircle2 size={13} /> Discharged &amp; Closed
+                    </button>
                   );
                 }
                 return (
@@ -947,13 +978,25 @@ export default function BillingPage() {
                     onClick={() =>
                       act(() => {
                         discharge(bill.encounterId || bill.id);
-                        setNotice(`Patient ${bill.patientName} discharged and encounter closed.`);
+                        openDischargeSuccess();
                       })
                     }
-                    className="btn btn-primary btn-sm"
-                    style={{ background: '#059669', borderColor: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      border: '1px solid #10B981',
+                      background: '#059669',
+                      color: '#FFFFFF',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      boxShadow: '0 2px 6px rgba(5, 150, 105, 0.22)'
+                    }}
                   >
-                    <UserCheck size={14} /> Discharge &amp; Close
+                    <UserCheck size={13} /> Discharged &amp; Closed
                   </button>
                 );
               })()}
@@ -1972,6 +2015,165 @@ export default function BillingPage() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          SWEETALERT-STYLE DISCHARGED & CLOSED CONFIRMATION POPUP
+         ==================================================================== */}
+      {dischargeAlert && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Successfully Completed — Discharged & Closed"
+          onClick={() => setDischargeAlert(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10000,
+            background: 'rgba(15, 23, 42, 0.5)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 400,
+              background: '#FFFFFF',
+              borderRadius: 20,
+              padding: '28px 24px 22px',
+              textAlign: 'center',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+              border: '1px solid #E2E8F0',
+              position: 'relative'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setDischargeAlert(null)}
+              aria-label="Close modal"
+              style={{
+                position: 'absolute',
+                top: 14,
+                right: 14,
+                background: 'none',
+                border: 'none',
+                color: '#94A3B8',
+                cursor: 'pointer',
+                padding: 4
+              }}
+            >
+              <X size={17} />
+            </button>
+
+            {/* SweetAlert-style animated checkmark ring */}
+            <div style={{
+              width: 72,
+              height: 72,
+              borderRadius: '50%',
+              background: '#ECFDF5',
+              border: '4px solid #A7F3D0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              <CheckCircle2 size={38} color="#059669" strokeWidth={2.4} />
+            </div>
+
+            <div style={{
+              display: 'inline-block',
+              fontSize: 11,
+              fontWeight: 800,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: '#047857',
+              background: '#ECFDF5',
+              border: '1px solid #A7F3D0',
+              padding: '3px 10px',
+              borderRadius: 999,
+              marginBottom: 8
+            }}>
+              Discharged &amp; Closed
+            </div>
+
+            <h2 style={{ margin: '0 0 6px', fontSize: 21, fontWeight: 900, color: '#0F172A' }}>
+              Successfully Completed!
+            </h2>
+
+            <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
+              <strong style={{ color: '#0F172A' }}>{dischargeAlert.patientName}</strong> has been discharged and the visit encounter is now closed.
+            </p>
+
+            <div style={{
+              background: '#F8FAFC',
+              border: '1px solid #E2E8F0',
+              borderRadius: 12,
+              padding: '10px 14px',
+              marginBottom: 20,
+              fontSize: 12,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10
+            }}>
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ color: '#64748B', fontWeight: 600 }}>Case / Invoice</div>
+                <div style={{ fontFamily: 'monospace', fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
+                  {dischargeAlert.caseId}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ color: '#64748B', fontWeight: 600 }}>Amount Paid</div>
+                <div style={{ fontWeight: 900, color: '#059669', fontSize: 14, marginTop: 2 }}>
+                  ₹{dischargeAlert.paidAmount.toFixed(2)}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+              <Link
+                href={`/reception/billing/invoice/${dischargeAlert.billId}`}
+                className="btn btn-outline"
+                style={{
+                  flex: 1,
+                  textDecoration: 'none',
+                  fontWeight: 700,
+                  fontSize: 13,
+                  borderRadius: 10,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6
+                }}
+              >
+                <Printer size={14} /> Print Invoice
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setDischargeAlert(null);
+                  setSelectedBillId('');
+                }}
+                className="btn btn-primary"
+                style={{
+                  flex: 1,
+                  background: '#059669',
+                  borderColor: '#059669',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  borderRadius: 10
+                }}
+              >
+                OK, Done
+              </button>
+            </div>
           </div>
         </div>
       )}
