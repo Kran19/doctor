@@ -493,9 +493,6 @@ export default function NursingRequestsBoard({}: NursingRequestsBoardProps) {
                           Open Patient Triage File →
                         </Link>
                       )}
-                      <Link href="/nursing/lab-reports" style={{ fontSize: 12, fontWeight: 700, color: '#4F46E5', textDecoration: 'none' }}>
-                        Upload Lab Report →
-                      </Link>
                     </div>
 
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

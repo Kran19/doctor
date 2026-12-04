@@ -5,16 +5,17 @@ import { useRouter } from 'next/navigation';
 import {
   Activity, Users, User, Clock, FileText, Search,
   CheckCircle2, AlertCircle, ArrowRight, HeartPulse,
-  Upload, ShieldAlert, Sparkles, Filter, ChevronRight,
-  ClipboardList, Stethoscope, AlertTriangle, MessageSquare
+  ShieldAlert, ChevronRight,
+  ClipboardList, Stethoscope, AlertTriangle, FlaskConical
 } from 'lucide-react';
-import { useQueueStore, usePatientStore, useUIStore, QueueEntry, Patient } from '@/store';
+import { useQueueStore, usePatientStore, useLabOrderStore, useUIStore } from '@/store';
 import QueueStatusBadge from '@/components/QueueStatusBadge';
 
 export default function NursingDashboardPage() {
   const router = useRouter();
   const { queue } = useQueueStore();
   const { patients } = usePatientStore();
+  const { orders: labOrders } = useLabOrderStore();
   const { addNotification } = useUIStore();
 
   // Search state with debounce
@@ -66,7 +67,7 @@ export default function NursingDashboardPage() {
   const totalPatientsToday = queue.length;
   const vitalsPendingQueue = queue.filter(q => q.status === 'WAITING' && !q.vitalsRecorded);
   const vitalsPendingCount = vitalsPendingQueue.length;
-  const reportsToUploadCount = queue.filter(q => q.status === 'ON_HOLD' || (q.vitalsRecorded && !q.labReady)).length;
+  const pendingLabOrdersCount = (labOrders || []).filter(o => o.status !== 'COMPLETED').length;
   const vitalsDoneCount = queue.filter(q => q.vitalsRecorded).length;
 
   // Filtered queue
@@ -263,22 +264,22 @@ export default function NursingDashboardPage() {
           </div>
         </div>
 
-        {/* Card 3: Reports to Upload / Digitize */}
+        {/* Card 3: Pending Lab Orders */}
         <div className="card" style={{ padding: 20, borderRadius: 18, border: '1px solid #E2E8F0', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                Reports to Upload
+                Pending Lab Orders
               </div>
               <div style={{ fontSize: 32, fontWeight: 900, color: '#0F172A', marginTop: 4 }}>
-                {reportsToUploadCount}
+                {pendingLabOrdersCount}
               </div>
-              <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Clock size={13} /> In-clinic diagnostic backlog
+              <div style={{ fontSize: 11.5, color: '#4F46E5', fontWeight: 600, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Clock size={13} /> Active lab requisitions
               </div>
             </div>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <FileText size={22} />
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: '#EEF2FF', color: '#4F46E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <FlaskConical size={22} />
             </div>
           </div>
         </div>
@@ -476,7 +477,7 @@ export default function NursingDashboardPage() {
                             </Link>
                           ) : (
                             <Link
-                              href={`/nursing/lab-reports?caseId=${entry.caseNumber}&patientId=${entry.patientId}`}
+                              href={`/nursing/vitals?caseId=${entry.caseNumber}&patientId=${entry.patientId}&token=${entry.tokenDisplay}`}
                               className="btn btn-sm btn-outline"
                               style={{
                                 borderColor: '#CBD5E1', color: '#334155', fontSize: 11.5,
@@ -484,7 +485,7 @@ export default function NursingDashboardPage() {
                                 display: 'inline-flex', alignItems: 'center', gap: 5
                               }}
                             >
-                              <Upload size={12} color="#059669" /> Upload Lab
+                              <Activity size={12} color="#059669" /> View Vitals
                             </Link>
                           )}
                         </td>
@@ -567,7 +568,7 @@ export default function NursingDashboardPage() {
               </Link>
 
               <Link
-                href="/nursing/lab-reports"
+                href="/nursing/lab-orders"
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   padding: '9px 12px', background: '#F8FAFC', borderRadius: 8, fontSize: 12.5,
@@ -576,7 +577,7 @@ export default function NursingDashboardPage() {
                 className="hover:bg-emerald-50"
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <FileText size={15} color="#0284C7" /> Pending Diagnostic Reports
+                  <FlaskConical size={15} color="#4F46E5" /> Lab Order Requests
                 </span>
                 <ChevronRight size={14} color="#94A3B8" />
               </Link>

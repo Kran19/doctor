@@ -7,7 +7,7 @@ import {
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
-  FileText, HeartPulse, UserCircle, Menu, FlaskConical
+  HeartPulse, UserCircle, Menu, FlaskConical
 } from 'lucide-react';
 import { useQueueStore, useLabOrderStore, useUIStore } from '@/store';
 
@@ -15,7 +15,6 @@ const NURSING_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/nursing/dashboard', icon: LayoutGrid },
   { label: 'LAB ORDERS', href: '/nursing/lab-orders', icon: FlaskConical, showLabOrdersBadge: true },
   { label: 'VITALS ENTRY', href: '/nursing/vitals', icon: Activity, showBadge: true },
-  { label: 'LAB REPORTS', href: '/nursing/lab-reports', icon: FileText, showPendingBadge: true },
   { label: 'STAFF PROFILE', href: '/nursing/profile', icon: UserCircle },
 ];
 
@@ -45,8 +44,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
 
   // Triage backlog count: waiting patients who need vitals
   const vitalsPendingCount = queue.filter(q => q.status === 'WAITING' && !q.vitalsRecorded).length;
-  // Lab reports to upload / pending
-  const pendingReportsCount = queue.filter(q => q.status === 'ON_HOLD' || (q.vitalsRecorded && !q.labReady)).length;
   // Lab Order Requests count (Tab 2: Lab Orders)
   const pendingLabOrdersCount = (labOrders || []).filter(o => o.status !== 'COMPLETED').length;
 
@@ -148,14 +145,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                     {vitalsPendingCount}
                   </span>
                 )}
-                {item.showPendingBadge && pendingReportsCount > 0 && (
-                  <span style={{
-                    background: '#059669', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
-                    padding: '2px 7px', borderRadius: 10
-                  }}>
-                    {pendingReportsCount}
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -236,9 +225,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                 )}
                 {item.showBadge && vitalsPendingCount > 0 && (
                   <span className="nursing-nav-badge">{vitalsPendingCount}</span>
-                )}
-                {item.showPendingBadge && pendingReportsCount > 0 && (
-                  <span className="nursing-nav-badge" style={{ background: '#059669' }}>{pendingReportsCount}</span>
                 )}
               </Link>
             );
