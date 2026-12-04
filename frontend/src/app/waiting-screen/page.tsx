@@ -1,9 +1,7 @@
 'use client';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import Link from 'next/link';
 import {
-  Activity, Volume2, ArrowRight, Maximize2, Minimize2,
-  BellRing, ArrowLeft, Users, Stethoscope
+  Activity, ArrowRight, BellRing, Users, Stethoscope
 } from 'lucide-react';
 import { useQueueStore, CURRENT_TAB_ID } from '@/store';
 import { queueApi } from '@/services/apiClient';
@@ -25,8 +23,6 @@ export default function WaitingRoomScreen() {
   const [liveBackendQueue, setLiveBackendQueue] = useState<any[] | null>(null);
   const [time, setTime] = useState('');
   const [dateLabel, setDateLabel] = useState('');
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [chimeActive, setChimeActive] = useState(false);
 
   // Admin-managed banner slideshow + announcement
   const [bannerImages, setBannerImages] = useState<string[]>([DEFAULT_BANNER_IMAGE]);
@@ -188,7 +184,6 @@ export default function WaitingRoomScreen() {
 
   const playChime = useCallback((targetEntry?: any) => {
     const activeCall = targetEntry || callingEntry;
-    setChimeActive(true);
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
@@ -227,7 +222,6 @@ export default function WaitingRoomScreen() {
         utter.rate = 0.9;
         window.speechSynthesis.speak(utter);
       }
-      setChimeActive(false);
     }, 1200);
   }, [callingEntry, formatRoom]);
 
@@ -261,16 +255,6 @@ export default function WaitingRoomScreen() {
 
     return () => clearInterval(timer);
   }, [waitingEntries.length, doctors.length]);
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setIsFullscreen(false);
-    }
-  };
 
   const activeImage = bannerImages[slideIndex % bannerImages.length] || DEFAULT_BANNER_IMAGE;
 
@@ -383,87 +367,23 @@ export default function WaitingRoomScreen() {
             </div>
           </div>
 
-          {/* Right Controls: Chime, Fullscreen, Live Clock, Reception */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => playChime()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '7px 12px',
-                borderRadius: 8,
-                background: 'rgba(15, 23, 42, 0.72)',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                color: chimeActive ? '#38BDF8' : '#F8FAFC',
-                cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: 12
-              }}
-            >
-              <Volume2 size={14} /> Chime
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              style={{
-                padding: '7px 9px',
-                borderRadius: 8,
-                background: 'rgba(15, 23, 42, 0.72)',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                color: '#F8FAFC',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center'
-              }}
-              title="Toggle Fullscreen"
-            >
-              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            </button>
-
-            <div
-              style={{
-                background: 'rgba(15, 23, 42, 0.82)',
-                backdropFilter: 'blur(8px)',
-                padding: '6px 14px',
-                borderRadius: 9,
-                border: '1px solid rgba(56, 189, 248, 0.35)',
-                textAlign: 'right'
-              }}
-            >
-              <div style={{ fontSize: 16, fontWeight: 900, color: '#38BDF8', fontFamily: 'monospace', lineHeight: 1.1 }}>
-                {time}
-              </div>
-              {dateLabel && (
-                <div style={{ fontSize: 10, color: '#CBD5E1', fontWeight: 600 }}>{dateLabel}</div>
-              )}
+          {/* Top-Right Corner: Live Time & Date Only */}
+          <div
+            style={{
+              background: 'rgba(15, 23, 42, 0.82)',
+              backdropFilter: 'blur(8px)',
+              padding: '8px 18px',
+              borderRadius: 12,
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              textAlign: 'right'
+            }}
+          >
+            <div style={{ fontSize: 20, fontWeight: 900, color: '#38BDF8', fontFamily: 'monospace', lineHeight: 1.1 }}>
+              {time}
             </div>
-
-            <Link href="/reception/dashboard" style={{ textDecoration: 'none' }}>
-              <button
-                type="button"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '7px 12px',
-                  borderRadius: 8,
-                  background: 'rgba(15, 23, 42, 0.72)',
-                  backdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  color: '#CBD5E1',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 700
-                }}
-              >
-                <ArrowLeft size={13} /> Reception
-              </button>
-            </Link>
+            {dateLabel && (
+              <div style={{ fontSize: 11.5, color: '#CBD5E1', fontWeight: 600, marginTop: 2 }}>{dateLabel}</div>
+            )}
           </div>
         </header>
 
