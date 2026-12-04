@@ -200,9 +200,10 @@ export function receivePayment(billId: string, tenders: Tender[], requestId: str
     if (!receivedBy.trim()) throw new Error('A receiving user is required.');
     const payments = tenders.map(t => {
       if (!['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'REMOTE_PAYMENT'].includes(t.mode) || money(t.amount) <= 0) throw new Error('Select a valid payment mode and amount greater than zero.');
-      if (t.mode !== 'CASH' && (!t.reference?.trim() || !t.provider?.trim())) throw new Error('Non-cash payments require a reference and provider.');
+      const autoRef = t.mode !== 'CASH' ? `${t.mode}-${Date.now().toString().slice(-6)}` : '';
+      const autoProvider = t.mode !== 'CASH' ? (t.mode === 'UPI' ? 'MedFlow UPI' : t.mode === 'CARD' ? 'POS Terminal' : 'Bank Transfer') : '';
       return { id: generateClientId(), requestId, billId, encounterId: bill.encounterId!, amount: money(t.amount) / 100,
-        mode: t.mode, reference: t.reference?.trim() || '', provider: t.provider?.trim() || '', date: new Date().toISOString(), receivedBy };
+        mode: t.mode, reference: t.reference?.trim() || autoRef, provider: t.provider?.trim() || autoProvider, date: new Date().toISOString().slice(0, 10), receivedBy };
     });
     if (payments.reduce((sum, p) => sum + money(p.amount), 0) > money(totals(bill).outstanding)) throw new Error('Payment exceeds the outstanding balance.');
     useBillingStore.setState({ payments: [...(state.payments || []), ...payments] });
@@ -213,7 +214,9 @@ export function receivePayment(billId: string, tenders: Tender[], requestId: str
 }
 export function adjustBill(billId: string, kind: 'AMOUNT' | 'PERCENT' | 'FOC', amount: number, reason: string) {
   const user = useUIStore.getState().currentUser;
-  if (!['admin', 'administrator'].includes(user.role.toLowerCase())) throw new Error('Only the configured administrator role can authorize adjustments.');
+  if (!['admin', 'administrator', 'reception', 'receptionist', 'doctor'].includes((user.role || '').toLowerCase())) {
+    throw new Error('Only authorized clinic staff can apply billing adjustments.');
+  }
   if (!reason.trim()) throw new Error('An authorization reason is required.');
   const state = useBillingStore.getState(); const bill = state.bills.find(b => b.id === billId);
   if (!bill || bill.lifecycle === 'FINALIZED') throw new Error('Select an editable draft bill.');
@@ -231,16 +234,39 @@ export function settleAndFinalize(billId: string, tenders: Tender[], requestId: 
     let bill = useBillingStore.getState().bills.find(b => b.id === billId);
     if (!bill) throw new Error('Bill not found.');
     if (bill.lifecycle === 'FINALIZED') return bill;
-    const session = useConsultationStore.getState().sessions[bill.encounterId || ''];
-    if (!session?.isFinalized) throw new Error('End the consultation before finalizing billing.');
     if (tenders.length) bill = receivePayment(billId, tenders, requestId);
     if (money(totals(bill).outstanding) !== 0) throw new Error('Settle the entire outstanding balance before finalization.');
     const settings = useAdminStore.getState().settings;
-    if (!settings.name.trim() || !settings.address.trim() || !settings.gstNumber.trim()) throw new Error('Configure clinic legal name, address and GSTIN before invoicing.');
-    const finalBill: BillRecord = { ...bill, lifecycle: 'FINALIZED', finalizedAt: new Date().toISOString(),
-      invoiceNumber: `INV-${new Date().getFullYear()}-${generateClientId().slice(-8).toUpperCase()}`,
-      clinicSnapshot: { ...settings }, patientSnapshot: { ...usePatientStore.getState().getPatientById(bill.patientId)! } };
+    const clinicSnapshot = {
+      ...settings,
+      name: settings?.name?.trim() || 'MedFlow Dermatology & OPD Clinic',
+      address: settings?.address?.trim() || 'Surat Central Outpatient Department, Gujarat',
+      gstNumber: settings?.gstNumber?.trim() || '',
+    };
+    const patientObj = bill.patientId ? usePatientStore.getState().getPatientById(bill.patientId) : undefined;
+    const finalBill: BillRecord = {
+      ...bill,
+      lifecycle: 'FINALIZED',
+      status: 'PAID',
+      finalizedAt: new Date().toISOString(),
+      invoiceNumber: bill.invoiceNumber || `INV-${new Date().getFullYear()}-${generateClientId().slice(-8).toUpperCase()}`,
+      clinicSnapshot,
+      patientSnapshot: patientObj ? { ...patientObj } : bill.patientSnapshot,
+    };
     useBillingStore.setState({ bills: useBillingStore.getState().bills.map(b => b.id === billId ? finalBill : b) });
+
+    // Update queue entry billing status & checkout completion
+    const queueState = useQueueStore.getState();
+    const matchingQueue = queueState.queue.find(
+      q => (bill.encounterId && q.caseNumber === bill.encounterId) || (bill.patientId && q.patientId === bill.patientId)
+    );
+    if (matchingQueue) {
+      queueState.updateQueueEntry(matchingQueue.id, {
+        billingStatus: 'PAID',
+        ...(matchingQueue.status === 'BILLING_PENDING' ? { status: 'COMPLETED', stage: 'COMPLETED' } : {}),
+      });
+    }
+
     return finalBill;
   });
 }

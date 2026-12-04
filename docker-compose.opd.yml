@@ -33,6 +33,7 @@ services:
       DATABASE_URL: postgresql://${OPD_POSTGRES_USER:-opd_user}:${OPD_POSTGRES_PASSWORD:-opd_change_me}@opd_postgres:5432/${OPD_POSTGRES_DB:-opd_medflow_db}
       FRONTEND_URL: ${OPD_FRONTEND_URL:-http://189.72.184.154:3050,http://localhost:3050}
       JWT_SECRET: ${OPD_JWT_SECRET:-change_this_jwt_secret}
+      ENFORCE_AUTH: ${OPD_ENFORCE_AUTH:-false}
     depends_on:
       opd_postgres:
         condition: service_healthy

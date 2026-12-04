@@ -47,12 +47,16 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 const DEFAULT_STAFF_HASH = hashPassword('password123', 'medflow_static_seed_salt_v1');
 
 const FALLBACK_STAFF: Array<AuthUser & { passwordHash: string }> = [
-  { id: 'usr-admin-1', name: 'Amit Dave', email: 'admin@medflow.health', role: 'ADMIN', passwordHash: DEFAULT_STAFF_HASH },
-  { id: 'usr-doc-1', name: 'Dr. Arvind Shah', email: 'doctor@medflow.health', role: 'DOCTOR', specialization: 'Dermatology', room: 'Cabin 1', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-admin-1', name: 'Dr. Kalp Patel', email: 'admin@medflow.health', role: 'ADMIN', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-admin-2', name: 'Dr. Kalp Patel', email: 'kalp.patel@medflow.health', role: 'ADMIN', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-doc-1', name: 'Dr. Arvind Shah', email: 'doctor@medflow.health', role: 'DOCTOR', specialization: 'Dermatology', room: 'Cabin 2', passwordHash: DEFAULT_STAFF_HASH },
   { id: 'usr-doc-2', name: 'Dr. Raj Valaki', email: 'raj.valaki@medflow.health', role: 'DOCTOR', specialization: 'Dermatology & Cosmetology', room: 'Cabin 1', passwordHash: DEFAULT_STAFF_HASH },
   { id: 'usr-rec-1', name: 'Pooja Patel', email: 'reception@medflow.health', role: 'RECEPTION', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-rec-2', name: 'Pooja Patel', email: 'pooja.patel@medflow.health', role: 'RECEPTION', passwordHash: DEFAULT_STAFF_HASH },
   { id: 'usr-nur-1', name: 'Bhavna Desai', email: 'nursing@medflow.health', role: 'NURSING', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-nur-2', name: 'Bhavna Desai', email: 'bhavna.desai@medflow.health', role: 'NURSING', passwordHash: DEFAULT_STAFF_HASH },
   { id: 'usr-med-1', name: 'Suresh Shah', email: 'pharmacy@medflow.health', role: 'MEDICAL', passwordHash: DEFAULT_STAFF_HASH },
+  { id: 'usr-med-2', name: 'Suresh Shah', email: 'suresh.shah@medflow.health', role: 'MEDICAL', passwordHash: DEFAULT_STAFF_HASH },
 ];
 
 function getJwtSecret(): string {

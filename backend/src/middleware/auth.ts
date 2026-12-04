@@ -17,7 +17,12 @@ function isAuthEnforced(): boolean {
  * in production or whenever ENFORCE_AUTH=true / API_AUTH_SECRET is configured.
  */
 export function apiAuthMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  if (req.path === '/health' || req.path.startsWith('/auth/') || req.method === 'OPTIONS') {
+  if (
+    req.path === '/health' ||
+    req.path.startsWith('/auth/') ||
+    (req.path === '/queue' && req.method === 'GET') ||
+    req.method === 'OPTIONS'
+  ) {
     return next();
   }
 

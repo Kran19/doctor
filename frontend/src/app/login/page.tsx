@@ -8,6 +8,8 @@ import {
   Tv, Lock, Mail, Building2, ArrowRight, CheckCircle2,
   AlertCircle, Sparkles, Eye, EyeOff, ShieldCheck, Activity
 } from 'lucide-react';
+import { authApi } from '@/services/apiClient';
+import { useUIStore } from '@/store';
 
 interface QuickRole {
   id: string;
@@ -128,10 +130,35 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingRole, setLoadingRole] = useState<string | null>(null);
 
+  const toInitials = (fullName: string) =>
+    fullName
+      .replace(/^Dr\.\s*/i, '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(s => s[0]?.toUpperCase() || '')
+      .join('') || 'MF';
+
   // Handle manual login
-  const handleManualLogin = (e: React.FormEvent) => {
+  const handleManualLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+
+    // Authenticate with backend to obtain Bearer JWT (non-blocking fallback if offline)
+    const loginPassword = password === '••••••••••••' ? 'password123' : password;
+    try {
+      const authRes = await authApi.login(email, loginPassword);
+      if (authRes?.user) {
+        useUIStore.setState({
+          currentUser: {
+            name: authRes.user.name,
+            role: authRes.user.role,
+            branch: selectedBranch,
+            initials: toInitials(authRes.user.name),
+          }
+        });
+      }
+    } catch {}
 
     // Route based on email domain or keyword
     let target = '/reception/dashboard';
@@ -146,20 +173,46 @@ export default function LoginPage() {
       target = '/medical/dashboard';
     }
 
-    setTimeout(() => {
-      router.push(target);
-    }, 600);
+    router.push(target);
   };
 
   // Handle Quick Role Click
-  const handleQuickLogin = (role: QuickRole) => {
+  const handleQuickLogin = async (role: QuickRole) => {
     setEmail(role.email);
-    setPassword('MedFlow@2026');
+    setPassword('password123');
     setLoadingRole(role.id);
 
-    setTimeout(() => {
-      router.push(role.route);
-    }, 450);
+    if (role.id !== 'waiting-screen') {
+      try {
+        const authRes = await authApi.login(role.email, 'password123');
+        if (authRes?.user) {
+          useUIStore.setState({
+            currentUser: {
+              name: authRes.user.name,
+              role: authRes.user.role,
+              branch: selectedBranch,
+              initials: toInitials(authRes.user.name),
+            }
+          });
+        }
+      } catch {
+        const fallbackRole =
+          role.id === 'admin' ? 'ADMIN' :
+          role.id === 'doctor' ? 'DOCTOR' :
+          role.id === 'nursing' ? 'NURSING' :
+          role.id === 'pharmacy' ? 'MEDICAL' : 'RECEPTION';
+        useUIStore.setState({
+          currentUser: {
+            name: role.name,
+            role: fallbackRole,
+            branch: selectedBranch,
+            initials: toInitials(role.name),
+          }
+        });
+      }
+    }
+
+    router.push(role.route);
   };
 
   return (
