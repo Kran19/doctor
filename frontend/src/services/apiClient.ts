@@ -7,6 +7,17 @@ const API_BASE_URL = typeof window !== 'undefined' && (window as any).__MEDFLOW_
   ? (window as any).__MEDFLOW_API_URL__
   : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api');
 
+export function getWebSocketUrl(): string {
+  const base = API_BASE_URL.replace(/\/api\/?$/, '');
+  if (base.startsWith('https://')) return `${base.replace(/^https:\/\//, 'wss://')}/ws`;
+  if (base.startsWith('http://')) return `${base.replace(/^http:\/\//, 'ws://')}/ws`;
+  if (typeof window !== 'undefined') {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}/ws`;
+  }
+  return 'ws://localhost:5001/ws';
+}
+
 const AUTH_TOKEN_KEY = 'medflow_jwt_token';
 
 export function getAuthToken(): string | null {

@@ -3,6 +3,7 @@ import { ConsultationService } from '../services/consultationService';
 import { AuditService } from '../services/auditService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { requireRoles, type AuthenticatedRequest } from '../middleware/auth';
+import { broadcastEvent } from '../realtime/wsHub';
 
 const router = Router();
 
@@ -28,6 +29,11 @@ router.post(
   requireRoles('DOCTOR', 'RECEPTION', 'NURSING'),
   asyncHandler(async (req: Request, res: Response) => {
     const saved = await ConsultationService.saveDraft(req.params.caseId, req.body);
+    broadcastEvent('CONSULTATION_UPDATED', {
+      caseId: req.params.caseId,
+      patientId: req.body?.patient_id,
+      doctorName: req.body?.doctor_name,
+    });
     res.json({ success: true, message: 'Consultation draft saved', data: saved });
   })
 );
@@ -46,6 +52,13 @@ router.post(
       details: { patientId: req.body?.patient_id },
       ipAddress: req.ip,
     }).catch(() => {});
+    const queueStatus = req.body?.queue_status === 'COMPLETED' ? 'COMPLETED' : 'BILLING_PENDING';
+    broadcastEvent('CONSULTATION_COMPLETED', {
+      caseId: req.params.caseId,
+      patientId: req.body?.patient_id,
+      doctorName: req.body?.doctor_name || 'Consulting Doctor',
+      queueStatus,
+    });
     res.json({ success: true, message: 'Consultation finalized & completed', data: result });
   })
 );

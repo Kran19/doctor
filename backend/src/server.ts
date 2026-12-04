@@ -1,8 +1,10 @@
+import http from 'http';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
 import apiRouter from './routes';
+import { initWebSocketServer } from './realtime/wsHub';
 import { checkDatabaseConnection } from './config/database';
 import { runMigrations } from './db/migrate';
 import { runSeed } from './db/seed';
@@ -100,8 +102,12 @@ async function startServer() {
     console.warn('[PostgreSQL] Startup probe notice:', err.message);
   }
 
-  app.listen(PORT, () => {
+  const httpServer = http.createServer(app);
+  initWebSocketServer(httpServer);
+
+  httpServer.listen(PORT, () => {
     console.log(`[Backend] 🚀 MedFlow REST API running on http://localhost:${PORT}`);
+    console.log(`[Backend] ⚡ MedFlow WebSocket Hub running on ws://localhost:${PORT}/ws`);
     console.log(`[Backend] 📋 Health status: http://localhost:${PORT}/api/health`);
     console.log('----------------------------------------------------');
   });

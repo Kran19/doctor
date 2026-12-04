@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { patientApi, queueApi, billingApi, appointmentApi, pharmacyApi } from '@/services/apiClient';
+import { patientApi, queueApi, billingApi, appointmentApi, pharmacyApi, getWebSocketUrl } from '@/services/apiClient';
 import {
   usePatientStore,
   useQueueStore,
@@ -16,25 +16,44 @@ import {
   type SSEEvent,
 } from '@/store';
 
-const POLL_INTERVAL_MS = 3000;
+const FALLBACK_POLL_DISCONNECTED_MS = 4000;
+const RECONCILE_POLL_CONNECTED_MS = 30000;
 
 export function BackendSyncProvider({ children }: { children: React.ReactNode }) {
   const inFlightRef = useRef(false);
+  const pendingResyncRef = useRef(false);
+  const pendingFullRef = useRef(false);
   const initialSyncedRef = useRef(false);
   const prevStatusByCaseRef = useRef<Map<string, string>>(new Map());
-  const pollCountRef = useRef(0);
+  const wsConnectedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
+    let reconnectAttempt = 0;
+
+    const setWsStatus = (status: 'connected' | 'reconnecting' | 'disconnected') => {
+      wsConnectedRef.current = status === 'connected';
+      if (typeof window !== 'undefined') {
+        (window as any).__MEDFLOW_WS_STATUS__ = status;
+        window.dispatchEvent(new CustomEvent('medflow-ws-status', { detail: { status } }));
+      }
+    };
 
     async function syncFromBackend(fullSync = false) {
-      if (cancelled || inFlightRef.current) return;
+      if (cancelled) return;
+      if (inFlightRef.current) {
+        pendingResyncRef.current = true;
+        if (fullSync) pendingFullRef.current = true;
+        return;
+      }
       inFlightRef.current = true;
-      pollCountRef.current += 1;
 
       try {
         const isFirstRun = !initialSyncedRef.current;
-        const shouldSyncCatalogs = isFirstRun || fullSync || pollCountRef.current % 4 === 0;
+        const shouldSyncCatalogs = isFirstRun || fullSync;
 
         const patientNameById = new Map<string, string>();
         for (const p of usePatientStore.getState().patients || []) {
@@ -42,7 +61,6 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           if (p.id && full) patientNameById.set(p.id, full);
         }
 
-        // Fetch live clinical streams in parallel (Queue + Billing + Patients on every cycle; Inventory/Appointments periodically)
         const [patRes, qRes, billRes, pharmRes, apptRes] = await Promise.all([
           patientApi.getAll().catch(() => null),
           queueApi.getAll().catch(() => null),
@@ -53,7 +71,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
 
         if (cancelled) return;
 
-        // 1. Sync Patients (non-destructive merge preserving freshly created local records)
+        // 1. Sync Patients (non-destructive merge)
         if (patRes && patRes.success && Array.isArray(patRes.data)) {
           const mappedPatients: Patient[] = patRes.data.map((p: any) => {
             const fullName = (p.name || `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`).trim();
@@ -114,7 +132,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           });
         }
 
-        // 2. Sync Billing Invoices BEFORE Queue event emission so Reception Payment Popup has fresh totals!
+        // 2. Sync Billing Invoices BEFORE Queue events so Reception Payment Popup gets live totals immediately
         if (billRes && billRes.success && Array.isArray(billRes.data) && billRes.data.length > 0) {
           const mappedBills: BillRecord[] = billRes.data.map((inv: any) => {
             const payStatus = inv.payment_status || inv.status || 'PENDING';
@@ -202,7 +220,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           });
         }
 
-        // 3. Sync OPD Queue + Detect Real-Time Status Transitions (Doctor -> Reception Handover / Call Patient)
+        // 3. Sync OPD Queue + Emit Real-Time Handover & Calling Events
         if (qRes && qRes.success && Array.isArray(qRes.data)) {
           let detectedEvent: SSEEvent | null = null;
 
@@ -235,7 +253,6 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               const nextStatus = (item.status || existing?.status || 'WAITING') as QueueEntry['status'];
               const prevKnownStatus = prevStatusByCaseRef.current.get(caseNumber) ?? existing?.status;
 
-              // Trigger live real-time handover/calling event whenever PostgreSQL reflects a new transition
               if (!isFirstRun && prevKnownStatus !== nextStatus) {
                 if (nextStatus === 'BILLING_PENDING') {
                   detectedEvent = {
@@ -347,7 +364,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           }));
         }
 
-        // 5. Sync Appointments (non-destructive merge)
+        // 5. Sync Appointments
         if (apptRes && apptRes.success && Array.isArray(apptRes.data) && apptRes.data.length > 0) {
           const mappedAppointments: Appointment[] = apptRes.data.map((appt: any) => ({
             id: appt.id,
@@ -380,28 +397,100 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
         console.warn('[BackendSyncProvider] Live sync warning:', err);
       } finally {
         inFlightRef.current = false;
+        if (pendingResyncRef.current && !cancelled) {
+          const nextFull = pendingFullRef.current;
+          pendingResyncRef.current = false;
+          pendingFullRef.current = false;
+          syncFromBackend(nextFull);
+        }
       }
     }
 
-    // Immediate initial sync
-    syncFromBackend(true);
+    // Persistent Real-Time WebSocket Connection (sub-50ms push across all hospital devices)
+    function connectWebSocket() {
+      if (cancelled || typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
+      try {
+        const wsUrl = getWebSocketUrl();
+        ws = new WebSocket(wsUrl);
 
-    // Live auto-refresh polling every 3s while tab is visible (Doctor <-> Reception <-> Nursing <-> TV)
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+        ws.onopen = () => {
+          reconnectAttempt = 0;
+          setWsStatus('connected');
+          // Sync immediately on reconnect in case events occurred while offline
+          if (initialSyncedRef.current) {
+            syncFromBackend(false);
+          }
+          if (pingTimer) window.clearInterval(pingTimer);
+          pingTimer = window.setInterval(() => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              try {
+                ws.send(JSON.stringify({ type: 'PING' }));
+              } catch {}
+            }
+          }, 20_000);
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (!msg?.type || msg.type === 'PONG' || msg.type === 'CONNECTED') return;
+
+            const isCatalogEvent =
+              msg.type === 'APPOINTMENT_UPDATED' || msg.type === 'PHARMACY_UPDATED';
+            // Trigger immediate real-time fetch on ANY clinical WebSocket broadcast
+            syncFromBackend(isCatalogEvent);
+          } catch {}
+        };
+
+        ws.onerror = () => {
+          // Handled cleanly by onclose reconnect loop
+        };
+
+        ws.onclose = () => {
+          if (pingTimer) {
+            window.clearInterval(pingTimer);
+            pingTimer = null;
+          }
+          if (cancelled) return;
+          setWsStatus('reconnecting');
+          const delay = Math.min(10_000, 1000 * Math.pow(2, reconnectAttempt));
+          reconnectAttempt += 1;
+          reconnectTimer = window.setTimeout(connectWebSocket, delay);
+        };
+      } catch {
+        setWsStatus('disconnected');
+      }
+    }
+
+    // Initial bootstrap sync + open WebSocket channel
+    syncFromBackend(true);
+    connectWebSocket();
+
+    // Safety-net fallback poll (4s only if WS is down; 30s gentle reconciliation when WS is live)
+    let lastReconcileAt = Date.now();
+    const fallbackTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (!wsConnectedRef.current) {
+        lastReconcileAt = now;
+        syncFromBackend(false);
+      } else if (now - lastReconcileAt >= RECONCILE_POLL_CONNECTED_MS) {
+        lastReconcileAt = now;
         syncFromBackend(false);
       }
-    }, POLL_INTERVAL_MS);
+    }, FALLBACK_POLL_DISCONNECTED_MS);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         syncFromBackend(false);
+        if (!ws || ws.readyState === WebSocket.CLOSED) {
+          connectWebSocket();
+        }
       }
     };
     window.addEventListener('focus', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
-    // Instant same-browser cross-tab sync trigger
     let bc: BroadcastChannel | null = null;
     try {
       if (typeof BroadcastChannel !== 'undefined') {
@@ -414,9 +503,15 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
 
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      setWsStatus('disconnected');
+      window.clearInterval(fallbackTimer);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pingTimer) window.clearInterval(pingTimer);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      if (ws) {
+        try { ws.close(); } catch {}
+      }
       if (bc) {
         try { bc.close(); } catch {}
       }

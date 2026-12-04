@@ -4,6 +4,7 @@ import { AuditService } from '../services/auditService';
 import { requireFields } from '../middleware/validate';
 import { asyncHandler } from '../middleware/errorHandler';
 import { requireRoles, type AuthenticatedRequest } from '../middleware/auth';
+import { broadcastEvent } from '../realtime/wsHub';
 
 const router = Router();
 
@@ -21,6 +22,14 @@ router.get('/case/:caseId', asyncHandler(async (req: Request, res: Response) => 
 
 router.post('/', requireFields(['patient_id']), asyncHandler(async (req: Request, res: Response) => {
   const invoice = await BillingService.createInvoice(req.body);
+  broadcastEvent('BILLING_UPDATED', {
+    billId: invoice.id,
+    caseId: invoice.case_id,
+    patientId: invoice.patient_id,
+    status: invoice.payment_status,
+    netAmount: invoice.net_amount,
+    balanceAmount: invoice.balance_amount,
+  });
   res.status(201).json({ success: true, message: 'Invoice generated successfully', data: invoice });
 }));
 
@@ -39,6 +48,11 @@ router.post(
       details: { amount: req.body?.amount, mode: req.body?.payment_mode || 'CASH' },
       ipAddress: req.ip,
     }).catch(() => {});
+    broadcastEvent('PAYMENT_RECORDED', {
+      invoiceId: req.params.invoiceId,
+      amount: req.body?.amount,
+      mode: req.body?.payment_mode || 'CASH',
+    });
     res.json({ success: true, message: 'Payment recorded successfully', ...result });
   })
 );

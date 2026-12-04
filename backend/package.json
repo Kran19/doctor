@@ -23,6 +23,7 @@
     "@types/express": "^4.17.21",
     "@types/node": "^20.17.0",
     "@types/pg": "^8.11.11",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"
   }

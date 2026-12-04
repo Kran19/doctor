@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { checkDatabaseConnection, isPostgresAvailable } from '../config/database';
+import { getWsStats } from '../realtime/wsHub';
 import patientRoutes from './patientRoutes';
 import queueRoutes from './queueRoutes';
 import vitalsRoutes from './vitalsRoutes';
@@ -27,6 +28,7 @@ router.get('/health', async (_req: Request, res: Response) => {
       connected: pgConnected,
       mode: pgConnected ? 'PostgreSQL Active (Port 5432)' : 'Resilient Local Cache (Postgres Waiting)',
     },
+    websocket: getWsStats(),
     timestamp: new Date().toISOString(),
   });
 });

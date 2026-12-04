@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { PatientService } from '../services/patientService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { requireRoles } from '../middleware/auth';
+import { broadcastEvent } from '../realtime/wsHub';
 
 const router = Router();
 
@@ -31,6 +32,7 @@ router.post(
       return res.status(400).json({ success: false, error: 'Missing required field: first_name' });
     }
     const patient = await PatientService.create(req.body);
+    broadcastEvent('PATIENT_CREATED', { patientId: patient.id, name: patient.name, mrdNumber: patient.mrd_number });
     res.status(201).json({ success: true, message: 'Patient registered successfully', data: patient });
   })
 );
@@ -41,6 +43,7 @@ router.put(
   asyncHandler(async (req: Request, res: Response) => {
     const updated = await PatientService.update(req.params.id, req.body);
     if (!updated) return res.status(404).json({ success: false, error: 'Patient not found' });
+    broadcastEvent('PATIENT_UPDATED', { patientId: updated.id, name: updated.name });
     res.json({ success: true, message: 'Patient record updated', data: updated });
   })
 );
