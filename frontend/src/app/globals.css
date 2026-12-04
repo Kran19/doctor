@@ -4101,9 +4101,29 @@ tbody tr.row-completed { opacity: 0.7; }
   box-sizing: border-box;
 }
 
+/* Always keep consultation tabs cleanly scrollable inside container on all widths */
+.consultation-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.consultation-tabs .tab-item {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .consultation-layout-grid {
   max-width: 100%;
   min-width: 0;
+}
+
+.consultation-layout-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .consultation-layout-grid input,
@@ -4113,7 +4133,72 @@ tbody tr.row-completed { opacity: 0.7; }
   box-sizing: border-box;
 }
 
+/* Fix vertical text clipping on compact inputs & selects (e.g. STATUS & PAYMENT STATUS dropdowns) */
+.form-input[style*="height: 28"],
+.form-input[style*="height: 30"],
+.form-input[style*="height: 32"],
+.form-input[style*="height: 34"],
+.form-input[style*="height: 36"],
+.form-input[style*="height: 38"] {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+  line-height: 1.25 !important;
+}
+
+.form-select[style*="height: 28"],
+.form-select[style*="height: 30"],
+.form-select[style*="height: 32"],
+.form-select[style*="height: 34"],
+.form-select[style*="height: 36"],
+.form-select[style*="height: 38"] {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  padding-right: 28px !important;
+  line-height: 1.25 !important;
+  background-position: right 9px center !important;
+}
+
+/* Treatment Protocol Responsive Grids */
+.protocol-meta-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.protocol-laser-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+}
+
+.protocol-status-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.95fr) minmax(240px, 2.2fr) minmax(115px, 0.85fr) minmax(150px, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.protocol-status-row > div,
+.protocol-meta-row > div,
+.protocol-laser-grid > div {
+  min-width: 0;
+}
+
+@media screen and (max-width: 1120px) {
+  .protocol-meta-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media screen and (max-width: 1024px) {
+  .protocol-status-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .protocol-status-row .protocol-remarks-col {
+    grid-column: 1 / -1;
+  }
+
   .consultation-layout-grid [style*="grid-template-columns: 1fr 1fr 1fr"],
   .consultation-layout-grid [style*="grid-template-columns:1fr 1fr 1fr"],
   .consultation-layout-grid [style*="grid-template-columns: 1.2fr 1.2fr 1fr 1fr"],
@@ -4134,6 +4219,10 @@ tbody tr.row-completed { opacity: 0.7; }
 }
 
 @media screen and (max-width: 768px) {
+  .protocol-meta-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .protocol-billing-toggle {
     max-width: 100% !important;
     width: 100% !important;
@@ -4164,6 +4253,17 @@ tbody tr.row-completed { opacity: 0.7; }
 
   .protocol-span-2 {
     grid-column: span 1 !important;
+  }
+}
+
+@media screen and (max-width: 560px) {
+  .protocol-meta-row,
+  .protocol-status-row {
+    grid-template-columns: 1fr;
+  }
+
+  .protocol-laser-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

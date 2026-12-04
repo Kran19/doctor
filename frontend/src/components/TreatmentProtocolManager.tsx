@@ -1671,17 +1671,17 @@ export default function TreatmentProtocolManager({
                   <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                     
                     {/* ROW 1: SCHEDULE & CLINICAL DEMOGRAPHICS */}
-                    <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
-                      gap: 10,
-                      background: '#F8FAFC',
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      border: '1px solid #E2E8F0'
-                    }}>
+                    <div
+                      className="protocol-meta-row"
+                      style={{
+                        background: '#F8FAFC',
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: '1px solid #E2E8F0'
+                      }}
+                    >
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#0369A1', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10, fontWeight: 800, color: '#0369A1', display: 'block', marginBottom: 3 }}>
                           1. F/U DATE *
                         </label>
                         <input
@@ -1690,12 +1690,12 @@ export default function TreatmentProtocolManager({
                           data-testid="session-date-input"
                           value={session.scheduledDate}
                           onChange={e => handleSessionFieldChange(session.id, { scheduledDate: e.target.value })}
-                          style={{ height: 32, fontSize: 12, fontWeight: 800, fontFamily: 'monospace' }}
+                          style={{ height: 36, padding: '0 10px', fontSize: 12, fontWeight: 800, fontFamily: 'monospace' }}
                         />
                       </div>
 
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: isDone ? '#15803D' : '#64748B', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10, fontWeight: 800, color: isDone ? '#15803D' : '#64748B', display: 'block', marginBottom: 3 }}>
                           2. PERFORMANCE DATE
                         </label>
                         <input
@@ -1705,7 +1705,7 @@ export default function TreatmentProtocolManager({
                           value={session.performanceDate || ''}
                           onChange={e => handleSessionFieldChange(session.id, { performanceDate: e.target.value })}
                           style={{
-                            height: 32, fontSize: 12, fontWeight: 800, fontFamily: 'monospace',
+                            height: 36, padding: '0 10px', fontSize: 12, fontWeight: 800, fontFamily: 'monospace',
                             color: isDone ? '#15803D' : '#0F172A',
                             background: isDone ? '#F0FDF4' : '#FFFFFF'
                           }}
@@ -1713,7 +1713,7 @@ export default function TreatmentProtocolManager({
                       </div>
 
                       <div style={{ minWidth: 0 }}>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 3 }}>
                           3. PROCEDURE / TECH
                         </label>
                         <input
@@ -1721,12 +1721,12 @@ export default function TreatmentProtocolManager({
                           className="form-input"
                           value={session.procedureName}
                           onChange={e => handleSessionFieldChange(session.id, { procedureName: e.target.value })}
-                          style={{ height: 32, fontSize: 12, fontWeight: 800 }}
+                          style={{ height: 36, padding: '0 10px', fontSize: 12, fontWeight: 800 }}
                         />
                       </div>
 
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 3 }}>
                           4. THERAPIST / BY
                         </label>
                         <input
@@ -1734,12 +1734,12 @@ export default function TreatmentProtocolManager({
                           className="form-input"
                           value={session.therapist || protocolForm.therapist}
                           onChange={e => handleSessionFieldChange(session.id, { therapist: e.target.value })}
-                          style={{ height: 32, fontSize: 12, fontWeight: 700 }}
+                          style={{ height: 36, padding: '0 10px', fontSize: 12, fontWeight: 700 }}
                         />
                       </div>
 
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 3 }}>
                           5. BODY PART
                         </label>
                         <input
@@ -1747,7 +1747,7 @@ export default function TreatmentProtocolManager({
                           className="form-input"
                           value={session.bodyPart || protocolForm.bodyPart}
                           onChange={e => handleSessionFieldChange(session.id, { bodyPart: e.target.value })}
-                          style={{ height: 32, fontSize: 12, fontWeight: 900, textAlign: 'center', color: '#0369A1' }}
+                          style={{ height: 36, padding: '0 10px', fontSize: 12, fontWeight: 900, textAlign: 'center', color: '#0369A1' }}
                         />
                       </div>
                     </div>
@@ -1759,7 +1759,7 @@ export default function TreatmentProtocolManager({
                       borderRadius: 8,
                       border: '1.5px solid #FDE68A'
                     }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                         <span style={{ fontSize: 10.5, fontWeight: 900, color: '#92400E', textTransform: 'uppercase', letterSpacing: 0.5, display: 'flex', alignItems: 'center', gap: 5 }}>
                           <Zap size={13} color="#D97706" />
                           ⚡ Laser Machine Settings (All 11 Parameters Directly Writable)
@@ -1769,11 +1769,7 @@ export default function TreatmentProtocolManager({
                         </span>
                       </div>
 
-                      <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(78px, 1fr))',
-                        gap: 6
-                      }}>
+                      <div className="protocol-laser-grid">
                         {/* 1. Skin Type */}
                         <div>
                           <label style={{ fontSize: 9.5, fontWeight: 800, color: '#78350F', display: 'block', marginBottom: 1 }}>Skin Type</label>
@@ -1811,7 +1807,7 @@ export default function TreatmentProtocolManager({
                         </div>
 
                         {/* 4. Wavelength */}
-                        <div style={{ minWidth: 85 }}>
+                        <div>
                           <label style={{ fontSize: 9.5, fontWeight: 800, color: '#78350F', display: 'block', marginBottom: 1 }}>Wavelength</label>
                           <input
                             type="text"
@@ -1910,19 +1906,18 @@ export default function TreatmentProtocolManager({
                     </div>
 
                     {/* ROW 3: STATUS, REMARKS, RATE & PAYMENT STATUS */}
-                    <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
-                      gap: 10,
-                      alignItems: 'flex-end',
-                      background: '#F0FDF4',
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      border: '1.5px solid #BBF7D0'
-                    }}>
+                    <div
+                      className="protocol-status-row"
+                      style={{
+                        background: '#F0FDF4',
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: '1.5px solid #BBF7D0'
+                      }}
+                    >
                       {/* STATUS Dropdown */}
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 4 }}>
                           STATUS *
                         </label>
                         <select
@@ -1946,8 +1941,12 @@ export default function TreatmentProtocolManager({
                             }
                           }}
                           style={{
-                            height: 32, fontSize: 11.5, fontWeight: 900,
-                            background: isDone ? '#DCFCE7' : isConfirmed ? '#E0F2FE' : isDelayed ? '#FEF9C3' : isCancelled ? '#FEE2E2' : '#FFFFFF',
+                            height: 38,
+                            padding: '0 30px 0 12px',
+                            lineHeight: '1.25',
+                            fontSize: 12.5,
+                            fontWeight: 800,
+                            backgroundColor: isDone ? '#DCFCE7' : isConfirmed ? '#E0F2FE' : isDelayed ? '#FEF9C3' : isCancelled ? '#FEE2E2' : '#FFFFFF',
                             color: isDone ? '#166534' : isConfirmed ? '#0369A1' : isDelayed ? '#854D0E' : isCancelled ? '#991B1B' : '#334155'
                           }}
                         >
@@ -1960,8 +1959,8 @@ export default function TreatmentProtocolManager({
                       </div>
 
                       {/* REMARK / CLINICAL REASON */}
-                      <div className="protocol-span-2" style={{ minWidth: 0 }}>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 2 }}>
+                      <div className="protocol-remarks-col" style={{ minWidth: 0 }}>
+                        <label style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 4 }}>
                           REMARKS / CLINICAL REASON
                         </label>
                         <input
@@ -1970,13 +1969,20 @@ export default function TreatmentProtocolManager({
                           value={session.remark || ''}
                           placeholder="Clinical observation, delay notes, or cancellation reason..."
                           onChange={e => handleSessionFieldChange(session.id, { remark: e.target.value })}
-                          style={{ height: 32, fontSize: 12, fontWeight: 600, background: '#FFFFFF' }}
+                          style={{
+                            height: 38,
+                            padding: '0 12px',
+                            lineHeight: '1.25',
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            background: '#FFFFFF'
+                          }}
                         />
                       </div>
 
                       {/* RATE (₹) */}
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 4 }}>
                           RATE (₹) *
                         </label>
                         <input
@@ -1987,13 +1993,22 @@ export default function TreatmentProtocolManager({
                             const r = parseFloat(e.target.value) || 0;
                             handleSessionFieldChange(session.id, { rate: r, price: r });
                           }}
-                          style={{ height: 32, fontSize: 12.5, fontWeight: 900, textAlign: 'center', color: '#0369A1', background: '#FFFFFF' }}
+                          style={{
+                            height: 38,
+                            padding: '0 10px',
+                            lineHeight: '1.25',
+                            fontSize: 13,
+                            fontWeight: 900,
+                            textAlign: 'center',
+                            color: '#0369A1',
+                            background: '#FFFFFF'
+                          }}
                         />
                       </div>
 
                       {/* PAYMENT STATUS */}
                       <div>
-                        <label style={{ fontSize: 10, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 2 }}>
+                        <label style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', display: 'block', marginBottom: 4 }}>
                           PAYMENT STATUS *
                         </label>
                         <select
@@ -2001,8 +2016,12 @@ export default function TreatmentProtocolManager({
                           value={session.paymentStatus || (isDone ? 'Done' : 'Pending')}
                           onChange={e => handleSessionFieldChange(session.id, { paymentStatus: e.target.value as any })}
                           style={{
-                            height: 32, fontSize: 11.5, fontWeight: 900,
-                            background: (session.paymentStatus === 'Done' || session.paymentStatus === 'Paid') ? '#DCFCE7' :
+                            height: 38,
+                            padding: '0 30px 0 12px',
+                            lineHeight: '1.25',
+                            fontSize: 12.5,
+                            fontWeight: 800,
+                            backgroundColor: (session.paymentStatus === 'Done' || session.paymentStatus === 'Paid') ? '#DCFCE7' :
                                         session.paymentStatus === 'Partially Paid' ? '#FEF9C3' :
                                         session.paymentStatus === 'Cancelled' ? '#FEE2E2' : '#FFFFFF',
                             color: (session.paymentStatus === 'Done' || session.paymentStatus === 'Paid') ? '#166534' :
@@ -2185,7 +2204,7 @@ export default function TreatmentProtocolManager({
                           className="form-select"
                           value={session.status || 'Pending'}
                           onChange={e => handleSessionFieldChange(session.id, { status: e.target.value as any })}
-                          style={{ height: 28, fontSize: 11, fontWeight: 800, width: 95 }}
+                          style={{ height: 32, padding: '0 26px 0 8px', lineHeight: '1.25', fontSize: 11.5, fontWeight: 800, width: 105 }}
                         >
                           <option value="Done">✓ Done</option>
                           <option value="Confirmed">✓ Confirmed</option>
@@ -2226,7 +2245,7 @@ export default function TreatmentProtocolManager({
                           className="form-select"
                           value={session.paymentStatus || 'Pending'}
                           onChange={e => handleSessionFieldChange(session.id, { paymentStatus: e.target.value as any })}
-                          style={{ height: 28, fontSize: 11, fontWeight: 800, width: 95 }}
+                          style={{ height: 32, padding: '0 26px 0 8px', lineHeight: '1.25', fontSize: 11.5, fontWeight: 800, width: 105 }}
                         >
                           <option value="Done">Done</option>
                           <option value="Paid">Paid</option>
