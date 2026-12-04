@@ -5,12 +5,30 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   CalendarPlus, Calendar, Clock, User, UserPlus, Stethoscope,
-  Search, CheckCircle2, X, ArrowRight
+  Search, CheckCircle2, X, ArrowRight, Lock
 } from 'lucide-react';
 import {
   usePatientStore, useAppointmentStore, useQueueStore, useDoctorStore, useUIStore,
-  SLOTS, type Patient, type VisitType, type Gender
+  type Patient, type VisitType, type Gender
 } from '@/store';
+
+const CLINIC_TIME_SLOTS = [
+  '09:00', '09:15', '09:30', '09:45',
+  '10:00', '10:15', '10:30', '10:45',
+  '11:00', '11:15', '11:30', '11:45',
+  '12:00', '12:30',
+  '14:00', '14:15', '14:30', '14:45',
+  '15:00', '15:15', '15:30', '15:45',
+  '16:00', '16:15', '16:30', '16:45',
+  '17:00', '17:15', '17:30', '17:45',
+  '18:00', '18:15', '18:30', '18:45',
+  '19:00', '19:30', '20:00', '20:30',
+];
+
+function slotToMinutes(slot24: string): number {
+  const [hStr, mStr] = slot24.split(':');
+  return (parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0);
+}
 
 const VISIT_TYPES: Array<{ label: string; value: VisitType }> = [
   { label: 'Consultation', value: 'Consultation' },
@@ -119,15 +137,30 @@ function BookAppointmentContent() {
     }).slice(0, 12);
   }, [patients, patientSearch]);
 
-  // Available & booked slots for selected doctor + date
-  const availableSlots = useMemo(() => {
-    try {
-      return getAvailableSlots(selectedDoctorId, selectedDate);
-    } catch {
-      return SLOTS;
-    }
-  }, [selectedDoctorId, selectedDate, appointments, getAvailableSlots]);
+  // Live current time (updates every 15s so past slots lock automatically in real time)
+  const [nowDate, setNowDate] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowDate(new Date()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
+  const todayIso = useMemo(() => {
+    const y = nowDate.getFullYear();
+    const m = String(nowDate.getMonth() + 1).padStart(2, '0');
+    const d = String(nowDate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, [nowDate]);
+
+  const currentMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const liveClockLabel = nowDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+  const isSlotPastLocked = (slot24: string): boolean => {
+    if (selectedDate < todayIso) return true;
+    if (selectedDate > todayIso) return false;
+    return slotToMinutes(slot24) <= currentMinutes;
+  };
+
+  // Booked & available slots for selected doctor + date (excluding both booked & past-locked slots)
   const bookedSlotSet = useMemo(() => {
     const set = new Set<string>();
     appointments
@@ -136,12 +169,31 @@ function BookAppointmentContent() {
     return set;
   }, [appointments, selectedDoctorId, selectedDate]);
 
-  // Auto-pick first available slot if current slot becomes booked
+  const availableSlots = useMemo(() => {
+    return CLINIC_TIME_SLOTS.filter(slot => {
+      if (bookedSlotSet.has(slot)) return false;
+      if (selectedDate < todayIso) return false;
+      if (selectedDate === todayIso && slotToMinutes(slot) <= currentMinutes) return false;
+      return true;
+    });
+  }, [bookedSlotSet, selectedDate, todayIso, currentMinutes]);
+
+  // Auto-select the next upcoming available live slot whenever current selection becomes past or booked
   useEffect(() => {
-    if (bookedSlotSet.has(selectedSlot) && availableSlots.length > 0) {
-      setSelectedSlot(availableSlots[0]);
+    const currentInvalid =
+      !selectedSlot ||
+      bookedSlotSet.has(selectedSlot) ||
+      selectedDate < todayIso ||
+      (selectedDate === todayIso && slotToMinutes(selectedSlot) <= currentMinutes);
+
+    if (currentInvalid) {
+      if (availableSlots.length > 0) {
+        setSelectedSlot(availableSlots[0]);
+      } else {
+        setSelectedSlot('');
+      }
     }
-  }, [bookedSlotSet, availableSlots, selectedSlot]);
+  }, [bookedSlotSet, availableSlots, selectedSlot, selectedDate, todayIso, currentMinutes]);
 
   const todayCount = useMemo(() => {
     const today = getLocalIsoDate(0);
@@ -195,7 +247,12 @@ function BookAppointmentContent() {
     }
 
     if (!selectedDate || !selectedSlot) {
-      setFormError('Please choose an appointment date and time slot.');
+      setFormError('No upcoming time slot selected. Please pick an available future slot or choose Tomorrow.');
+      return;
+    }
+
+    if (isSlotPastLocked(selectedSlot)) {
+      setFormError('This time slot has already passed and is locked. Please choose an upcoming time slot.');
       return;
     }
 
@@ -569,7 +626,9 @@ function BookAppointmentContent() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: '#64748B' }}>Date &amp; Slot</span>
-              <strong style={{ color: '#EA580C' }}>{selectedDate} • {formatSlot12h(selectedSlot)}</strong>
+              <strong style={{ color: '#EA580C' }}>
+                {selectedDate} • {selectedSlot ? formatSlot12h(selectedSlot) : 'No slots left today'}
+              </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: '#64748B' }}>Purpose</span>
@@ -664,36 +723,77 @@ function BookAppointmentContent() {
             </div>
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                <Clock size={15} color="#EA580C" /> 4. Time Slot ({availableSlots.length} available)
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 6 }}>
-                {SLOTS.map(slot => {
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Clock size={15} color="#EA580C" /> 4. Time Slot ({availableSlots.length} available)
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, fontWeight: 700 }}>
+                  <span style={{
+                    padding: '2px 8px', borderRadius: 999,
+                    background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0'
+                  }}>
+                    Live: {liveClockLabel}
+                  </span>
+                  <span style={{ color: '#94A3B8', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                    <Lock size={10} /> Past Locked
+                  </span>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>
+                {CLINIC_TIME_SLOTS.map(slot => {
+                  const isPast = isSlotPastLocked(slot);
                   const isBooked = bookedSlotSet.has(slot);
-                  const active = selectedSlot === slot && !isBooked;
+                  const isLocked = isPast || isBooked;
+                  const active = selectedSlot === slot && !isLocked;
                   return (
                     <button
                       key={slot}
                       type="button"
-                      disabled={isBooked}
+                      disabled={isLocked}
+                      title={isPast ? 'Past time — locked' : isBooked ? 'Already booked' : `Select ${formatSlot12h(slot)}`}
                       onClick={() => setSelectedSlot(slot)}
                       style={{
                         padding: '7px 4px',
                         borderRadius: 8,
                         fontSize: 11.5,
                         fontWeight: 700,
-                        cursor: isBooked ? 'not-allowed' : 'pointer',
-                        border: active ? '2px solid #EA580C' : '1px solid #E2E8F0',
-                        background: isBooked ? '#F1F5F9' : active ? '#EA580C' : '#FFFFFF',
-                        color: isBooked ? '#94A3B8' : active ? '#FFFFFF' : '#334155',
+                        cursor: isLocked ? 'not-allowed' : 'pointer',
+                        border: active ? '2px solid #EA580C' : isBooked ? '1px solid #FECACA' : '1px solid #E2E8F0',
+                        background: isPast ? '#F1F5F9' : isBooked ? '#FEF2F2' : active ? '#EA580C' : '#FFFFFF',
+                        color: isPast ? '#94A3B8' : isBooked ? '#DC2626' : active ? '#FFFFFF' : '#334155',
+                        opacity: isPast ? 0.65 : 1,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 3,
                         textDecoration: isBooked ? 'line-through' : 'none'
                       }}
                     >
-                      {formatSlot12h(slot)}
+                      {isPast && <Lock size={10} />}
+                      <span>{formatSlot12h(slot)}</span>
                     </button>
                   );
                 })}
               </div>
+              {availableSlots.length === 0 && (
+                <div style={{
+                  marginTop: 10, padding: '8px 12px', borderRadius: 8,
+                  background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E',
+                  fontSize: 12, fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                }}>
+                  <span>All slots for {selectedDate} have passed or are booked.</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(getLocalIsoDate(1))}
+                    style={{
+                      background: '#EA580C', color: '#FFFFFF', border: 'none',
+                      borderRadius: 6, padding: '4px 10px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer'
+                    }}
+                  >
+                    Switch to Tomorrow →
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
