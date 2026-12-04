@@ -190,7 +190,7 @@ export default function MedicalDashboardPage() {
                     onClick={() => {
                       setIsSearchOpen(false);
                       setSearchTerm('');
-                      router.push(`/medical/dispensing/${p.caseId}`);
+                      router.push('/medical/medicines-requests');
                     }}
                     style={{
                       padding: '10px 12px', borderBottom: '1px solid #F1F5F9',
@@ -216,14 +216,14 @@ export default function MedicalDashboardPage() {
             )}
           </div>
 
-          {/* Quick Dispense Button */}
+          {/* Quick Medicines Requests Button */}
           <Link
-            href="/medical/dispensing"
+            href="/medical/medicines-requests"
             className="btn btn-primary"
             style={{ height: 38, padding: '0 16px', fontSize: 12.5, background: '#059669', borderColor: '#059669', fontWeight: 800 }}
           >
             <ClipboardList size={15} />
-            <span>Dispensing Queue</span>
+            <span>Medicines Requests</span>
           </Link>
         </div>
       </div>
@@ -422,7 +422,7 @@ export default function MedicalDashboardPage() {
 
                       <td style={{ textAlign: 'right', paddingRight: 20 }}>
                         <Link
-                          href={`/medical/dispensing/${rx.caseId}`}
+                          href="/medical/medicines-requests"
                           className="btn btn-sm"
                           style={{
                             background: isDispensed ? '#F1F5F9' : '#059669',
@@ -431,7 +431,7 @@ export default function MedicalDashboardPage() {
                             borderRadius: 8, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5
                           }}
                         >
-                          {isDispensed ? 'View Receipt' : 'Dispense POS'} <ArrowRight size={12} />
+                          {isDispensed ? 'View Request' : 'Open Request'} <ArrowRight size={12} />
                         </Link>
                       </td>
                     </tr>
@@ -444,10 +444,10 @@ export default function MedicalDashboardPage() {
           {/* Bottom Footer Button */}
           <div style={{ padding: '12px 20px', borderTop: '1px solid #F1F5F9', background: '#F8FAFC', textAlign: 'center' }}>
             <Link
-              href="/medical/dispensing"
+              href="/medical/medicines-requests"
               style={{ fontSize: 12.5, fontWeight: 800, color: '#059669', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <span>VIEW FULL DISPENSING ROSTER ➔</span>
+              <span>VIEW ALL MEDICINES REQUESTS ➔</span>
             </Link>
           </div>
         </div>

@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Pill, Scissors, Search, CheckCircle2, Clock, Stethoscope,
-  RefreshCw, Printer, PackageCheck, ArrowRight
+  RefreshCw, Printer, PackageCheck
 } from 'lucide-react';
 import {
   useConsultationStore,
@@ -551,14 +551,6 @@ export default function MedicalRequestsBoard({ mode }: MedicalRequestsBoardProps
                   {/* Medical / Pharmacy Action Bar */}
                   <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      {isMedicines && req.rawPharmacyRxId && (
-                        <Link
-                          href={`/medical/dispensing/${encodeURIComponent(req.caseId)}`}
-                          style={{ fontSize: 12, fontWeight: 700, color: '#0D9488', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                        >
-                          Open Dispensing POS <ArrowRight size={12} />
-                        </Link>
-                      )}
                       <Link
                         href="/medical/stock"
                         style={{ fontSize: 12, fontWeight: 700, color: '#475569', textDecoration: 'none' }}

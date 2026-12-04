@@ -16,9 +16,7 @@ const MEDICAL_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/medical/dashboard', icon: LayoutGrid },
   { label: 'MEDICINES REQUESTS', href: '/medical/medicines-requests', icon: Pill, showMedicinesBadge: true },
   { label: 'PROCEDURE SUPPLIES', href: '/medical/procedure-supplies', icon: Scissors, showSuppliesBadge: true },
-  { label: 'DISPENSING QUEUE', href: '/medical/dispensing', icon: ClipboardList, showRxBadge: true },
   { label: 'STOCK MANAGEMENT', href: '/medical/stock', icon: Package, showLowStockBadge: true },
-  { label: 'DRUG RETURNS', href: '/medical/returns', icon: RotateCcw },
   { label: 'INVENTORY ALERTS', href: '/medical/alerts', icon: AlertTriangle, showAlertBadge: true },
   { label: 'STAFF PROFILE', href: '/medical/profile', icon: UserCircle },
 ];
@@ -70,8 +68,6 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
     }
   });
 
-  // Pending Prescriptions count
-  const pendingRxCount = prescriptions.filter(p => p.status === 'PHARMACY_PENDING' || p.status === 'IN_PROGRESS').length;
   // Low Stock items count (stock <= reorderLevel)
   const lowStockCount = inventory.filter(i => i.stock <= i.reorderLevel).length;
   // Near-expiry (within 180 days) or expired
@@ -180,14 +176,6 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                     {procedureSuppliesCount}
                   </span>
                 )}
-                {item.showRxBadge && pendingRxCount > 0 && (
-                  <span style={{
-                    background: '#0D9488', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
-                    padding: '2px 7px', borderRadius: 10
-                  }}>
-                    {pendingRxCount}
-                  </span>
-                )}
                 {item.showLowStockBadge && lowStockCount > 0 && (
                   <span style={{
                     background: '#F59E0B', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
@@ -285,9 +273,6 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                 {(item as any).showSuppliesBadge && procedureSuppliesCount > 0 && (
                   <span className="medical-nav-badge" style={{ background: '#EA580C' }}>{procedureSuppliesCount}</span>
                 )}
-                {item.showRxBadge && pendingRxCount > 0 && (
-                  <span className="medical-nav-badge">{pendingRxCount}</span>
-                )}
                 {item.showLowStockBadge && lowStockCount > 0 && (
                   <span className="medical-nav-badge" style={{ background: '#F59E0B' }}>{lowStockCount}</span>
                 )}
@@ -365,7 +350,7 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                   </Link>
 
                   <Link
-                    href="/medical/dispensing"
+                    href="/medical/medicines-requests"
                     onClick={() => setShowUserDropdown(false)}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10,
@@ -374,8 +359,8 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                     }}
                     className="hover:bg-slate-50"
                   >
-                    <ClipboardList size={15} color="#059669" />
-                    <span>Active Dispensing Hub ({pendingRxCount})</span>
+                    <Pill size={15} color="#0D9488" />
+                    <span>Medicines Requests ({medicinesRequestsCount})</span>
                   </Link>
 
                   <Link
