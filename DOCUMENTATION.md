@@ -76,7 +76,7 @@ sequenceDiagram
     Nurse->>Store: Open /nursing/vitals
     Nurse->>Store: Enter BP, Pulse, Temp, SpO2, Weight, Height, BMI
     Store->>Store: vitalsRecorded = true, calculate BMI & MAP
-    Store-->>Doctor: OPD Queue Card turns green with recorded vitals
+    ore-->>Doctor: OPD Queue Card turns green with recorded vitals
 ```
 
 - Nursing staff records vital signs before the doctor consultation.
