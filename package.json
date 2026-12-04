@@ -20,6 +20,10 @@
     "db:setup": "npm run db:setup --workspace=backend",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
+    "deploy": "node scripts/deploy-live.mjs",
+    "deploy:nocache": "node scripts/deploy-live.mjs nocache",
+    "deploy:status": "node scripts/deploy-live.mjs status",
+    "deploy:logs": "node scripts/deploy-live.mjs logs",
     "test:flow": "npm run test:flow --workspace=backend",
     "test:e2e": "npm run test:e2e --workspace=frontend"
   },

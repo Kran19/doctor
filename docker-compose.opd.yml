@@ -1,0 +1,71 @@
+services:
+  opd_postgres:
+    image: postgres:16-alpine
+    container_name: opd_postgres_prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${OPD_POSTGRES_USER:-opd_user}
+      POSTGRES_PASSWORD: ${OPD_POSTGRES_PASSWORD:-opd_change_me}
+      POSTGRES_DB: ${OPD_POSTGRES_DB:-opd_medflow_db}
+    volumes:
+      - opd_postgres_data:/var/lib/postgresql/data
+      - ./backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/src/db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OPD_POSTGRES_USER:-opd_user} -d ${OPD_POSTGRES_DB:-opd_medflow_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - opd_network
+
+  opd_backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: opd_backend_prod
+    restart: unless-stopped
+    ports:
+      - "${OPD_BACKEND_PORT:-5050}:5001"
+    environment:
+      PORT: 5001
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${OPD_POSTGRES_USER:-opd_user}:${OPD_POSTGRES_PASSWORD:-opd_change_me}@opd_postgres:5432/${OPD_POSTGRES_DB:-opd_medflow_db}
+      FRONTEND_URL: ${OPD_FRONTEND_URL:-http://189.72.184.154:3050,http://localhost:3050}
+      JWT_SECRET: ${OPD_JWT_SECRET:-change_this_jwt_secret}
+    depends_on:
+      opd_postgres:
+        condition: service_healthy
+    networks:
+      - opd_network
+
+  opd_frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${OPD_PUBLIC_API_URL:-http://189.72.184.154:5050/api}
+    container_name: opd_frontend_prod
+    restart: unless-stopped
+    ports:
+      - "${OPD_FRONTEND_PORT:-3050}:3000"
+    environment:
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${OPD_PUBLIC_API_URL:-http://189.72.184.154:5050/api}
+    volumes:
+      - opd_frontend_uploads:/app/public/uploads
+    depends_on:
+      - opd_backend
+    networks:
+      - opd_network
+
+volumes:
+  opd_postgres_data:
+    driver: local
+  opd_frontend_uploads:
+    driver: local
+
+networks:
+  opd_network:
+    driver: bridge

@@ -14,6 +14,7 @@ set -euo pipefail
 
 APP_DIR="/home/opd"
 COMPOSE_FILE="docker-compose.opd.yml"
+ENV_FILE=".env.opd"
 PROJECT_NAME="opd"
 REMOTE="origin"
 BRANCH="main"
@@ -52,6 +53,11 @@ if [ ! -f "${COMPOSE_FILE}" ]; then
   exit 1
 fi
 
+ENV_ARGS=()
+if [ -f "${ENV_FILE}" ]; then
+  ENV_ARGS=(--env-file "${ENV_FILE}")
+fi
+
 echo ""
 echo "[1/4] Fetching latest code from ${REMOTE}/${BRANCH}..."
 git fetch "${REMOTE}" "${BRANCH}"
@@ -61,26 +67,35 @@ echo "Current commit: $(git log -1 --oneline)"
 echo ""
 echo "[2/4] Building OPD Docker images (isolated project: ${PROJECT_NAME})..."
 if [ -n "${NO_CACHE}" ]; then
-  docker compose -p "${PROJECT_NAME}" -f "${COMPOSE_FILE}" build --no-cache
+  docker compose -p "${PROJECT_NAME}" "${ENV_ARGS[@]}" -f "${COMPOSE_FILE}" build --no-cache
 else
-  docker compose -p "${PROJECT_NAME}" -f "${COMPOSE_FILE}" build
+  docker compose -p "${PROJECT_NAME}" "${ENV_ARGS[@]}" -f "${COMPOSE_FILE}" build
 fi
 
 echo ""
 echo "[3/4] Starting/updating OPD containers (preserving DB & uploaded media volumes)..."
-docker compose -p "${PROJECT_NAME}" -f "${COMPOSE_FILE}" up -d
+docker compose -p "${PROJECT_NAME}" "${ENV_ARGS[@]}" -f "${COMPOSE_FILE}" up -d
 
 echo ""
 echo "[4/4] Verifying OPD services..."
 sleep 4
 
-BACKEND_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5050/api/health || echo "000")
-FRONTEND_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3050/login || echo "000")
-WAITING_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3050/waiting-screen || echo "000")
+FE_PORT="${OPD_FRONTEND_PORT:-3050}"
+BE_PORT="${OPD_BACKEND_PORT:-5050}"
+if [ -f "${ENV_FILE}" ]; then
+  # shellcheck disable=SC1090
+  source "${ENV_FILE}"
+  FE_PORT="${OPD_FRONTEND_PORT:-3050}"
+  BE_PORT="${OPD_BACKEND_PORT:-5050}"
+fi
 
-echo "  Backend  (http://189.72.184.154:5050/api/health)    -> HTTP ${BACKEND_CODE}"
-echo "  Frontend (http://189.72.184.154:3050/login)         -> HTTP ${FRONTEND_CODE}"
-echo "  TV Board (http://189.72.184.154:3050/waiting-screen)-> HTTP ${WAITING_CODE}"
+BACKEND_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${BE_PORT}/api/health" || echo "000")
+FRONTEND_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${FE_PORT}/login" || echo "000")
+WAITING_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${FE_PORT}/waiting-screen" || echo "000")
+
+echo "  Backend  (http://189.72.184.154:${BE_PORT}/api/health)    -> HTTP ${BACKEND_CODE}"
+echo "  Frontend (http://189.72.184.154:${FE_PORT}/login)         -> HTTP ${FRONTEND_CODE}"
+echo "  TV Board (http://189.72.184.154:${FE_PORT}/waiting-screen)-> HTTP ${WAITING_CODE}"
 
 echo ""
 docker ps --filter "name=opd_" --format "table {{.Names}}\t{{.Ports}}\t{{.Status}}"
