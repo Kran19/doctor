@@ -7,14 +7,13 @@ import {
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
-  FileText, HeartPulse, UserCircle, Menu, ClipboardList, FlaskConical, Pill
+  FileText, HeartPulse, UserCircle, Menu, FlaskConical
 } from 'lucide-react';
-import { useQueueStore, useLabOrderStore, useConsultationStore, useUIStore } from '@/store';
+import { useQueueStore, useLabOrderStore, useUIStore } from '@/store';
 
 const NURSING_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/nursing/dashboard', icon: LayoutGrid },
   { label: 'LAB ORDERS', href: '/nursing/lab-orders', icon: FlaskConical, showLabOrdersBadge: true },
-  { label: 'PRESCRIPTIONS', href: '/nursing/prescriptions', icon: Pill, showPrescriptionsBadge: true },
   { label: 'VITALS ENTRY', href: '/nursing/vitals', icon: Activity, showBadge: true },
   { label: 'LAB REPORTS', href: '/nursing/lab-reports', icon: FileText, showPendingBadge: true },
   { label: 'STAFF PROFILE', href: '/nursing/profile', icon: UserCircle },
@@ -25,7 +24,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
   const router = useRouter();
   const { queue } = useQueueStore();
   const { orders: labOrders } = useLabOrderStore();
-  const { sessions: consultationSessions } = useConsultationStore();
   const { notifications } = useUIStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -51,13 +49,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
   const pendingReportsCount = queue.filter(q => q.status === 'ON_HOLD' || (q.vitalsRecorded && !q.labReady)).length;
   // Lab Order Requests count (Tab 2: Lab Orders)
   const pendingLabOrdersCount = (labOrders || []).filter(o => o.status !== 'COMPLETED').length;
-  // Prescription & Procedure Supply Requests count (Tab 3: Medicines & Procedure Supplies)
-  const pendingPrescriptionsCount = Object.values(consultationSessions || {}).reduce((acc, s: any) => {
-    if (!s) return acc;
-    const hasMed = (s.prescriptions?.length || 0) > 0 ? 1 : 0;
-    const hasSupply = (s.procedurePrescriptions?.length || 0) > 0 ? 1 : 0;
-    return acc + hasMed + hasSupply;
-  }, 0);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -147,14 +138,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                     padding: '2px 7px', borderRadius: 10
                   }}>
                     {pendingLabOrdersCount}
-                  </span>
-                )}
-                {(item as any).showPrescriptionsBadge && pendingPrescriptionsCount > 0 && (
-                  <span style={{
-                    background: '#EA580C', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
-                    padding: '2px 7px', borderRadius: 10
-                  }}>
-                    {pendingPrescriptionsCount}
                   </span>
                 )}
                 {item.showBadge && vitalsPendingCount > 0 && (
@@ -250,9 +233,6 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                 <span>{item.label}</span>
                 {(item as any).showLabOrdersBadge && pendingLabOrdersCount > 0 && (
                   <span className="nursing-nav-badge" style={{ background: '#4F46E5' }}>{pendingLabOrdersCount}</span>
-                )}
-                {(item as any).showPrescriptionsBadge && pendingPrescriptionsCount > 0 && (
-                  <span className="nursing-nav-badge" style={{ background: '#EA580C' }}>{pendingPrescriptionsCount}</span>
                 )}
                 {item.showBadge && vitalsPendingCount > 0 && (
                   <span className="nursing-nav-badge">{vitalsPendingCount}</span>

@@ -3,5 +3,5 @@
 import NursingRequestsBoard from '@/features/nursing/NursingRequestsBoard';
 
 export default function NursingRequestsPage() {
-  return <NursingRequestsBoard mode="all" />;
+  return <NursingRequestsBoard mode="lab" />;
 }
