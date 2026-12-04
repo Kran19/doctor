@@ -64,10 +64,11 @@ function AppointmentsContent() {
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(defaultDoctor?.id || 'doc-arvind');
   const selectedDoctor = doctorsList.find(d => d.id === selectedDoctorId) || displayedDoctors[0] || doctorsList[0];
 
-  // Calendar State (Defaults to September 2026 to match mock clinical date)
-  const [calendarYear, setCalendarYear] = useState(2026);
-  const [calendarMonth, setCalendarMonth] = useState(8); // September (0-indexed)
-  const [selectedDate, setSelectedDate] = useState<string>('2026-09-27');
+  // Calendar State (Defaults to today's date)
+  const todayObj = new Date();
+  const [calendarYear, setCalendarYear] = useState(todayObj.getFullYear());
+  const [calendarMonth, setCalendarMonth] = useState(todayObj.getMonth());
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayObj.toISOString().slice(0, 10));
   const [selectedSlot, setSelectedSlot] = useState<string>('10:00');
   const [visitPurpose, setVisitPurpose] = useState('');
   const [remarks, setRemarks] = useState('');

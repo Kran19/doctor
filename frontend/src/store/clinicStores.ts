@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { patientApi, queueApi, billingApi, vitalsApi } from '@/services/apiClient';
+import { patientApi, queueApi, billingApi, vitalsApi, appointmentApi } from '@/services/apiClient';
 import { safeStorage, notifyTabSync, playChimeTone } from './storage';
 import type {
   Gender, QueueStatus, BillingStatus, PaymentMode, VisitType, AppointmentStatus, SSEEvent,
@@ -516,16 +516,39 @@ export const useAppointmentStore = create<AppointmentState>()(
       appointments: APPOINTMENTS,
       availableSlots: SLOTS,
       addAppointment: (apt) => {
-        set(s => ({ appointments: [...s.appointments, { ...apt, id: `apt-${Date.now()}` }] }));
+        const newApt: Appointment = { ...apt, id: `apt-${Date.now()}` };
+        set(s => ({ appointments: [...s.appointments, newApt] }));
         notifyTabSync('doctor-appointments');
+        try {
+          appointmentApi.create({
+            id: newApt.id,
+            patient_id: newApt.patientId,
+            patient_name: newApt.patientName,
+            doctor_id: newApt.doctorId,
+            doctor_name: newApt.doctorName,
+            appointment_date: newApt.date,
+            time_slot: newApt.time,
+            visit_type: newApt.visitType || 'Consultation',
+            status: newApt.status || 'SCHEDULED',
+            reason: newApt.remarks || '',
+          }).catch(err => console.warn('[BackendSync] appointment create async push:', err.message));
+        } catch {}
       },
       updateAppointment: (id, data) => {
         set(s => ({ appointments: s.appointments.map(a => a.id === id ? { ...a, ...data } : a) }));
         notifyTabSync('doctor-appointments');
+        try {
+          if (data.status) {
+            appointmentApi.updateStatus(id, data.status).catch(() => {});
+          }
+        } catch {}
       },
       cancelAppointment: (id, _reason) => {
         set(s => ({ appointments: s.appointments.map(a => a.id === id ? { ...a, status: 'CANCELLED' } : a) }));
         notifyTabSync('doctor-appointments');
+        try {
+          appointmentApi.updateStatus(id, 'CANCELLED').catch(() => {});
+        } catch {}
       },
       getAvailableSlots: (doctorId, date) => {
         try {

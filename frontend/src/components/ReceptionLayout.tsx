@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import {
-  LayoutGrid, UserPlus, Search, SquareCheckBig, Users,
+  LayoutGrid, UserPlus, Search, SquareCheckBig, Users, CalendarPlus,
   Wallet, Maximize2, Minimize2, ChevronDown,
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
   X, Bell, Menu, RefreshCw, Printer, CreditCard, Banknote, Smartphone
@@ -21,6 +21,7 @@ interface NavItem {
 
 const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', drawerLabel: 'Dashboard Overview', href: '/reception/dashboard', icon: LayoutGrid },
+  { label: 'Book Appointment', drawerLabel: 'Book Appointment', href: '/reception/book-appointment', icon: CalendarPlus },
   { label: 'Check-In', drawerLabel: 'Walk-In Check-In', href: '/reception/checkin', icon: SquareCheckBig },
   { label: 'OPD Queue', drawerLabel: 'Live OPD Queue', href: '/reception/queue', icon: Users, showBadge: true },
   { label: 'Register', drawerLabel: 'Register New Patient', href: '/reception/register', icon: UserPlus },
