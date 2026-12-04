@@ -1,47 +1,144 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Activity, Volume2, ArrowRight, Maximize2, Minimize2,
-  BellRing, ArrowLeft, Image as ImageIcon, RotateCcw, Users, Stethoscope
+  BellRing, ArrowLeft, Users, Stethoscope
 } from 'lucide-react';
 import { useQueueStore, CURRENT_TAB_ID } from '@/store';
+import { queueApi } from '@/services/apiClient';
 
-const CUSTOM_IMAGES_STORAGE_KEY = 'medflow_waiting_screen_images_v1';
+interface WaitingScreenImage {
+  id: string;
+  url: string;
+  fileName: string;
+  uploadedAt: string;
+}
+
 const DEFAULT_BANNER_IMAGE = '/waiting-banner.jpg';
+const DEFAULT_ANNOUNCEMENT =
+  'Please keep your Token Slip and previous prescriptions ready when your token is called.  •  OPD Timings: Morning 09:00 AM – 01:00 PM | Evening 04:00 PM – 08:00 PM.';
+const WAITING_SYNC_STORAGE_KEY = 'medflow_waiting_screen_updated_at';
 
 export default function WaitingRoomScreen() {
   const { queue, doctors } = useQueueStore();
+  const [liveBackendQueue, setLiveBackendQueue] = useState<any[] | null>(null);
   const [time, setTime] = useState('');
   const [dateLabel, setDateLabel] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [chimeActive, setChimeActive] = useState(false);
-  const [bannerImages, setBannerImages] = useState<string[]>([DEFAULT_BANNER_IMAGE]);
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [, setSyncTick] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load any custom uploaded banner images from localStorage
-  useEffect(() => {
+  // Admin-managed banner slideshow + announcement
+  const [bannerImages, setBannerImages] = useState<string[]>([DEFAULT_BANNER_IMAGE]);
+  const [slideIntervalSeconds, setSlideIntervalSeconds] = useState<number>(6);
+  const [announcement, setAnnouncement] = useState<string>(DEFAULT_ANNOUNCEMENT);
+  const [slideIndex, setSlideIndex] = useState(0);
+
+  // Refs for automatic vertical scrolling of waiting patients & rooms + auto-chime tracking
+  const waitingListRef = useRef<HTMLDivElement | null>(null);
+  const roomsListRef = useRef<HTMLDivElement | null>(null);
+  const lastAnnouncedKeyRef = useRef<string>('');
+  const [, setSyncTick] = useState(0);
+
+  // Fetch Admin-uploaded images & settings from /api/waiting-screen-media
+  const fetchWaitingMedia = useCallback(async () => {
     try {
-      const raw = localStorage.getItem(CUSTOM_IMAGES_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setBannerImages(parsed);
+      const res = await fetch('/api/waiting-screen-media', { cache: 'no-store' });
+      const json = await res.json();
+      if (json?.success && json.data) {
+        const urls: string[] = Array.isArray(json.data.images)
+          ? json.data.images.map((img: WaitingScreenImage) => img.url).filter(Boolean)
+          : [];
+        setBannerImages(urls.length > 0 ? urls : [DEFAULT_BANNER_IMAGE]);
+        if (typeof json.data.slideIntervalSeconds === 'number' && json.data.slideIntervalSeconds >= 3) {
+          setSlideIntervalSeconds(json.data.slideIntervalSeconds);
+        }
+        if (typeof json.data.announcement === 'string' && json.data.announcement.trim()) {
+          setAnnouncement(json.data.announcement.trim());
         }
       }
     } catch {}
   }, []);
 
-  // Auto-rotate slideshow if multiple custom images are uploaded
+  // Poll live queue from backend API so TV updates automatically even on a separate screen
+  const fetchLiveQueue = useCallback(async () => {
+    try {
+      const res: any = await queueApi.getAll();
+      const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : null;
+      if (rows && rows.length > 0) {
+        setLiveBackendQueue(rows);
+      }
+    } catch {}
+  }, []);
+
+  // Initial load + automatic 5-second background polling for both Admin images & live queue
   useEffect(() => {
-    if (bannerImages.length <= 1) return;
+    fetchWaitingMedia();
+    fetchLiveQueue();
+    const poll = setInterval(() => {
+      fetchWaitingMedia();
+      fetchLiveQueue();
+      try {
+        useQueueStore.persist?.rehydrate?.();
+      } catch {}
+      setSyncTick(Date.now());
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [fetchWaitingMedia, fetchLiveQueue]);
+
+  // Real-time cross-tab sync when Admin uploads an image or Reception/Doctor updates queue
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel('doctor_medflow_sync');
+        bc.onmessage = (event) => {
+          if (event.data?.tabId === CURRENT_TAB_ID) return;
+          if (event.data?.key === 'waiting-screen-media') {
+            fetchWaitingMedia();
+          }
+          if (event.data?.key === 'doctor-queue') {
+            try {
+              useQueueStore.persist?.rehydrate?.();
+            } catch {}
+            fetchLiveQueue();
+            setSyncTick(Date.now());
+          }
+        };
+      }
+    } catch {}
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === WAITING_SYNC_STORAGE_KEY) {
+        fetchWaitingMedia();
+      }
+      if (e.key === 'doctor-queue') {
+        try {
+          useQueueStore.persist?.rehydrate?.();
+        } catch {}
+        fetchLiveQueue();
+        setSyncTick(Date.now());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      try { bc?.close(); } catch {}
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [fetchWaitingMedia, fetchLiveQueue]);
+
+  // Automatic image slideshow timer (runs continuously when multiple Admin images exist)
+  useEffect(() => {
+    if (bannerImages.length <= 1) {
+      setSlideIndex(0);
+      return;
+    }
     const id = setInterval(() => {
       setSlideIndex(prev => (prev + 1) % bannerImages.length);
-    }, 8000);
+    }, slideIntervalSeconds * 1000);
     return () => clearInterval(id);
-  }, [bannerImages.length]);
+  }, [bannerImages.length, slideIntervalSeconds]);
 
   // Live Clock & Date
   useEffect(() => {
@@ -59,81 +156,38 @@ export default function WaitingRoomScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  // Real-time cross-tab sync so queue changes reflect immediately on the TV display
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    let bc: BroadcastChannel | null = null;
-    try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        bc = new BroadcastChannel('doctor_medflow_sync');
-        bc.onmessage = (event) => {
-          if (event.data?.tabId === CURRENT_TAB_ID) return;
-          if (event.data?.key === 'doctor-queue') {
-            setSyncTick(Date.now());
-          }
-        };
-      }
-    } catch {}
+  // Merge local Zustand queue with backend queue (prefer live Zustand when present, supplement with backend)
+  const effectiveQueue = (() => {
+    if (queue && queue.length > 0) return queue;
+    if (liveBackendQueue && liveBackendQueue.length > 0) {
+      return liveBackendQueue.map((row: any, idx: number) => ({
+        id: row.id || `bq-${idx}`,
+        tokenDisplay: row.tokenDisplay || row.tokenNumber || `T-${idx + 1}`,
+        patientName: row.patientName || `${row.patient?.firstName || ''} ${row.patient?.lastName || ''}`.trim() || 'Patient',
+        caseNumber: row.caseNumber || row.caseId || '—',
+        doctorId: row.doctorId || '',
+        doctorName: row.doctorName || row.doctor?.name || 'Doctor',
+        status: row.status || 'WAITING',
+        priority: row.priority || 'NORMAL',
+        visitType: row.visitType || 'OPD',
+        vitalsRecorded: Boolean(row.vitalsRecorded),
+        callCount: row.callCount || 0,
+      }));
+    }
+    return [];
+  })();
 
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'doctor-queue') setSyncTick(Date.now());
-      if (e.key === CUSTOM_IMAGES_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setBannerImages(parsed);
-            setSlideIndex(0);
-          }
-        } catch {}
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      try { bc?.close(); } catch {}
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
+  const callingEntry = effectiveQueue.find((q: any) => q.status === 'CALLING');
+  const inSessionEntries = effectiveQueue.filter((q: any) => q.status === 'IN_SESSION');
+  const waitingEntries = effectiveQueue.filter((q: any) => q.status === 'WAITING');
 
-  const callingEntry = queue.find(q => q.status === 'CALLING');
-  const inSessionEntries = queue.filter(q => q.status === 'IN_SESSION');
-  const waitingEntries = queue.filter(q => q.status === 'WAITING');
+  const formatRoom = useCallback(
+    (doctorId?: string) => doctors.find(d => d.id === doctorId)?.room || 'Room 1',
+    [doctors]
+  );
 
-  const activeImage = bannerImages[slideIndex % bannerImages.length] || DEFAULT_BANNER_IMAGE;
-  const isCustomImage = !(bannerImages.length === 1 && bannerImages[0] === DEFAULT_BANNER_IMAGE);
-
-  const handleUploadImages = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const readers = Array.from(files).slice(0, 6).map(file =>
-      new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Failed to read image'));
-        reader.readAsDataURL(file);
-      })
-    );
-    Promise.all(readers)
-      .then(urls => {
-        const valid = urls.filter(Boolean);
-        if (valid.length > 0) {
-          setBannerImages(valid);
-          setSlideIndex(0);
-          try {
-            localStorage.setItem(CUSTOM_IMAGES_STORAGE_KEY, JSON.stringify(valid));
-          } catch {}
-        }
-      })
-      .catch(() => {});
-  };
-
-  const handleResetBanner = () => {
-    setBannerImages([DEFAULT_BANNER_IMAGE]);
-    setSlideIndex(0);
-    try {
-      localStorage.removeItem(CUSTOM_IMAGES_STORAGE_KEY);
-    } catch {}
-  };
-
-  const playChime = () => {
+  const playChime = useCallback((targetEntry?: any) => {
+    const activeCall = targetEntry || callingEntry;
     setChimeActive(true);
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -164,11 +218,9 @@ export default function WaitingRoomScreen() {
 
     setTimeout(() => {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const roomName = callingEntry
-          ? (doctors.find(d => d.id === callingEntry.doctorId)?.room || 'Room 1')
-          : 'Room 1';
-        const phrase = callingEntry
-          ? `Token number ${callingEntry.tokenDisplay}, ${callingEntry.patientName}, please proceed to ${roomName}.`
+        const roomName = activeCall ? formatRoom(activeCall.doctorId) : 'Room 1';
+        const phrase = activeCall
+          ? `Token number ${activeCall.tokenDisplay}, ${activeCall.patientName}, please proceed to ${roomName}.`
           : `Attention please, MedFlow OPD consultation is now calling.`;
         const utter = new SpeechSynthesisUtterance(phrase);
         utter.lang = 'en-IN';
@@ -176,8 +228,39 @@ export default function WaitingRoomScreen() {
         window.speechSynthesis.speak(utter);
       }
       setChimeActive(false);
-    }, 1300);
-  };
+    }, 1200);
+  }, [callingEntry, formatRoom]);
+
+  // Automatic chime & voice callout whenever a NEW patient is called
+  useEffect(() => {
+    if (!callingEntry) return;
+    const key = `${callingEntry.id}:${callingEntry.callCount || 0}`;
+    if (lastAnnouncedKeyRef.current && lastAnnouncedKeyRef.current !== key) {
+      playChime(callingEntry);
+    }
+    lastAnnouncedKeyRef.current = key;
+  }, [callingEntry, playChime]);
+
+  // Automatic smooth vertical auto-scroll for Waiting Patients & Consulting Rooms lists
+  useEffect(() => {
+    const autoScrollContainer = (el: HTMLDivElement | null) => {
+      if (!el) return;
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      if (maxScroll <= 4) return;
+      if (el.scrollTop >= maxScroll - 4) {
+        el.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ top: Math.min(72, maxScroll - el.scrollTop), behavior: 'smooth' });
+      }
+    };
+
+    const timer = setInterval(() => {
+      autoScrollContainer(waitingListRef.current);
+      autoScrollContainer(roomsListRef.current);
+    }, 3500);
+
+    return () => clearInterval(timer);
+  }, [waitingEntries.length, doctors.length]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -189,8 +272,7 @@ export default function WaitingRoomScreen() {
     }
   };
 
-  const formatRoom = (doctorId?: string) =>
-    doctors.find(d => d.id === doctorId)?.room || 'Room 1';
+  const activeImage = bannerImages[slideIndex % bannerImages.length] || DEFAULT_BANNER_IMAGE;
 
   return (
     <div
@@ -208,7 +290,7 @@ export default function WaitingRoomScreen() {
       }}
     >
       {/* ============================================================
-          TOP 75% — FULL-BLEED CLINIC DISPLAY IMAGE
+          TOP 75% — ADMIN-MANAGED AUTOMATIC CLINIC IMAGE SLIDESHOW
          ============================================================ */}
       <section
         className="waiting-tv-top-image"
@@ -224,6 +306,7 @@ export default function WaitingRoomScreen() {
         }}
       >
         <img
+          key={activeImage}
           src={activeImage}
           alt="MedFlow Clinic Display"
           style={{
@@ -231,22 +314,23 @@ export default function WaitingRoomScreen() {
             height: '100%',
             objectFit: 'cover',
             objectPosition: 'center',
-            display: 'block'
+            display: 'block',
+            animation: 'tvFadeIn 0.7s ease'
           }}
         />
 
-        {/* Subtle Top & Bottom Gradient Overlays for Floating Controls */}
+        {/* Subtle Top & Bottom Gradient Scrim */}
         <div
           style={{
             position: 'absolute',
             inset: 0,
             background:
-              'linear-gradient(180deg, rgba(11,15,25,0.68) 0%, rgba(11,15,25,0.08) 28%, rgba(11,15,25,0.04) 76%, rgba(11,15,25,0.55) 100%)',
+              'linear-gradient(180deg, rgba(11,15,25,0.65) 0%, rgba(11,15,25,0.06) 24%, rgba(11,15,25,0.04) 78%, rgba(11,15,25,0.5) 100%)',
             pointerEvents: 'none'
           }}
         />
 
-        {/* Floating Top Overlay Bar inside the 60% Image Area */}
+        {/* Floating Top Overlay Bar */}
         <header
           style={{
             position: 'absolute',
@@ -299,66 +383,11 @@ export default function WaitingRoomScreen() {
             </div>
           </div>
 
-          {/* Right Controls: Change Image, Chime, Fullscreen, Live Clock, Reception */}
+          {/* Right Controls: Chime, Fullscreen, Live Clock, Reception */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={e => handleUploadImages(e.target.files)}
-            />
-
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '7px 12px',
-                borderRadius: 8,
-                background: 'rgba(15, 23, 42, 0.72)',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                color: '#F8FAFC',
-                cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: 12
-              }}
-              title="Upload custom clinic banner image(s)"
-            >
-              <ImageIcon size={14} /> Change Image
-            </button>
-
-            {isCustomImage && (
-              <button
-                type="button"
-                onClick={handleResetBanner}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '7px 10px',
-                  borderRadius: 8,
-                  background: 'rgba(15, 23, 42, 0.72)',
-                  backdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  color: '#CBD5E1',
-                  cursor: 'pointer',
-                  fontWeight: 700,
-                  fontSize: 12
-                }}
-                title="Reset to default clinic banner"
-              >
-                <RotateCcw size={13} /> Reset
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={playChime}
+              onClick={() => playChime()}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -438,7 +467,7 @@ export default function WaitingRoomScreen() {
           </div>
         </header>
 
-        {/* Slideshow Dots (only when multiple images are uploaded) */}
+        {/* Slideshow Progress Dots (when multiple Admin images are uploaded) */}
         {bannerImages.length > 1 && (
           <div
             style={{
@@ -448,22 +477,21 @@ export default function WaitingRoomScreen() {
               transform: 'translateX(-50%)',
               display: 'flex',
               gap: 6,
-              zIndex: 10
+              zIndex: 10,
+              background: 'rgba(15,23,42,0.45)',
+              padding: '5px 10px',
+              borderRadius: 999
             }}
           >
             {bannerImages.map((_, idx) => (
-              <button
+              <span
                 key={idx}
-                type="button"
-                onClick={() => setSlideIndex(idx)}
                 style={{
                   width: idx === slideIndex ? 22 : 8,
                   height: 8,
                   borderRadius: 999,
-                  border: 'none',
                   background: idx === slideIndex ? '#38BDF8' : 'rgba(255,255,255,0.45)',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
+                  transition: 'all 0.25s'
                 }}
               />
             ))}
@@ -472,7 +500,7 @@ export default function WaitingRoomScreen() {
       </section>
 
       {/* ============================================================
-          BOTTOM 25% — ALL PATIENT WAITING DETAILS
+          BOTTOM 25% — AUTOMATIC LIVE PATIENT WAITING BOARD
          ============================================================ */}
       <section
         className="waiting-tv-bottom-panel"
@@ -487,7 +515,7 @@ export default function WaitingRoomScreen() {
           overflow: 'hidden'
         }}
       >
-        {/* 3-Column Live Patient Waiting Board */}
+        {/* 3-Column Auto-Running Live Board */}
         <div
           className="waiting-tv-grid"
           style={{
@@ -533,7 +561,7 @@ export default function WaitingRoomScreen() {
               }}
             >
               <BellRing size={11} />
-              {callingEntry ? 'NOW CALLING' : 'NOW CALLING • STANDBY'}
+              {callingEntry ? 'NOW CALLING' : 'NOW CALLING • LIVE'}
             </div>
 
             {callingEntry ? (
@@ -553,7 +581,10 @@ export default function WaitingRoomScreen() {
                 </div>
 
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#E2E8F0', marginTop: 1 }}>
-                  {callingEntry.patientName} <span style={{ fontSize: 11, color: '#94A3B8', fontFamily: 'monospace', fontWeight: 600 }}>({callingEntry.caseNumber})</span>
+                  {callingEntry.patientName}{' '}
+                  <span style={{ fontSize: 11, color: '#94A3B8', fontFamily: 'monospace', fontWeight: 600 }}>
+                    ({callingEntry.caseNumber})
+                  </span>
                 </div>
 
                 <div
@@ -596,13 +627,13 @@ export default function WaitingRoomScreen() {
                   Waiting for Next Token Call
                 </div>
                 <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                  Token will appear here with chime when called.
+                  Auto-announces token &amp; room when doctor calls.
                 </div>
               </div>
             )}
           </div>
 
-          {/* PANEL 2: CONSULTING ROOMS (IN SESSION) */}
+          {/* PANEL 2: CONSULTING ROOMS (AUTO-SCROLLING) */}
           <div
             style={{
               background: '#111827',
@@ -634,9 +665,13 @@ export default function WaitingRoomScreen() {
               </span>
             </div>
 
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div
+              ref={roomsListRef}
+              className="tv-hide-scrollbar"
+              style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}
+            >
               {doctors.map(doc => {
-                const inSession = inSessionEntries.find(q => q.doctorId === doc.id);
+                const inSession = inSessionEntries.find((q: any) => q.doctorId === doc.id);
                 const isCalling = callingEntry?.doctorId === doc.id;
                 const activePatient = inSession || (isCalling ? callingEntry : null);
                 return (
@@ -650,7 +685,8 @@ export default function WaitingRoomScreen() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 8
+                      gap: 8,
+                      flexShrink: 0
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
@@ -692,7 +728,7 @@ export default function WaitingRoomScreen() {
             </div>
           </div>
 
-          {/* PANEL 3: ALL WAITING PATIENTS QUEUE DETAILS */}
+          {/* PANEL 3: ALL WAITING PATIENTS QUEUE DETAILS (AUTO-SCROLLING) */}
           <div
             style={{
               background: '#111827',
@@ -720,17 +756,21 @@ export default function WaitingRoomScreen() {
                 <Users size={13} color="#38BDF8" /> Waiting Patients ({waitingEntries.length})
               </div>
               <span style={{ fontSize: 10, fontWeight: 700, color: '#38BDF8', background: '#1E293B', padding: '1px 8px', borderRadius: 999 }}>
-                Live Queue
+                Auto Live
               </span>
             </div>
 
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div
+              ref={waitingListRef}
+              className="tv-hide-scrollbar"
+              style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}
+            >
               {waitingEntries.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '16px 10px', color: '#64748B', fontSize: 12 }}>
                   No patients currently waiting in lounge.
                 </div>
               ) : (
-                waitingEntries.map((item, index) => (
+                waitingEntries.map((item: any, index: number) => (
                   <div
                     key={item.id}
                     style={{
@@ -745,7 +785,8 @@ export default function WaitingRoomScreen() {
                       display: 'grid',
                       gridTemplateColumns: '64px 1.2fr 1fr auto',
                       alignItems: 'center',
-                      gap: 8
+                      gap: 8,
+                      flexShrink: 0
                     }}
                   >
                     <div
@@ -809,7 +850,7 @@ export default function WaitingRoomScreen() {
           </div>
         </div>
 
-        {/* Compact Announcement Strip at Bottom Edge */}
+        {/* Auto-Scrolling Announcement Marquee at Bottom Edge */}
         <footer
           style={{
             height: 28,
@@ -831,20 +872,41 @@ export default function WaitingRoomScreen() {
               fontSize: 9.5,
               fontWeight: 900,
               marginRight: 12,
-              whiteSpace: 'nowrap'
+              whiteSpace: 'nowrap',
+              zIndex: 2
             }}
           >
             ANNOUNCEMENT
           </span>
-          <div style={{ color: '#94A3B8', fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap', display: 'flex', gap: 28, overflow: 'hidden' }}>
-            <span>Please keep your Token Slip and previous prescriptions ready when your token is called.</span>
-            <span>•</span>
-            <span>OPD Timings: Morning 09:00 AM – 01:00 PM | Evening 04:00 PM – 08:00 PM.</span>
+          <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+            <div className="tv-marquee-track" style={{ color: '#CBD5E1', fontSize: 11.5, fontWeight: 500, whiteSpace: 'nowrap', display: 'inline-block' }}>
+              <span>{announcement}</span>
+              <span style={{ margin: '0 48px', color: '#475569' }}>•</span>
+              <span>{announcement}</span>
+            </div>
           </div>
         </footer>
       </section>
 
       <style jsx>{`
+        .tv-hide-scrollbar {
+          scrollbar-width: none;
+        }
+        .tv-hide-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        @keyframes tvFadeIn {
+          from { opacity: 0.35; }
+          to { opacity: 1; }
+        }
+        .tv-marquee-track {
+          padding-left: 100%;
+          animation: tvMarquee 28s linear infinite;
+        }
+        @keyframes tvMarquee {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-100%); }
+        }
         @media (max-width: 1024px) {
           .waiting-tv-shell {
             height: auto !important;

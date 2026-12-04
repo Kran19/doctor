@@ -12,7 +12,7 @@ import {
   FileText, Activity, Lock, Sliders, DollarSign,
   HelpCircle, BarChart3, Bell, CheckCircle2, ShieldAlert,
   LifeBuoy, Search, PanelLeftClose, PanelLeftOpen,
-  CreditCard, Receipt, Eye, Menu
+  CreditCard, Receipt, Eye, Menu, Tv
 } from 'lucide-react';
 import { useAdminStore, useInventoryStore, useQueueStore } from '@/store';
 
@@ -81,6 +81,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { label: 'Patients', href: '/admin/patients', icon: User },
         { label: 'Appointments & Holidays', href: '/admin/appointments', icon: Calendar },
         { label: 'Messages & Alerts', href: '/admin/notifications', icon: Bell },
+        { label: 'Waiting Screen TV', href: '/admin/waiting-screen', icon: Tv },
       ]
     },
     {
