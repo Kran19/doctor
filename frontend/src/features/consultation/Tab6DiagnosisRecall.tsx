@@ -1,11 +1,12 @@
 'use client';
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Calendar, Check,
-  Save, Search, Stethoscope
+  AlertTriangle, ArrowLeft, ArrowRight, Calendar, Check, CheckCircle2,
+  Copy, ExternalLink, Phone, Save, Search, Send, Star, Stethoscope
 } from 'lucide-react';
 import { formatToDDMMYYYY, type MasterDiagnosisItem } from '@/features/consultation/consultationConstants';
 import type { ConsultationSession, Patient } from '@/store';
+import { patientApi } from '@/services/apiClient';
 
 export interface Tab6DiagnosisRecallProps {
   activeSession: ConsultationSession | null;
@@ -22,7 +23,7 @@ export interface Tab6DiagnosisRecallProps {
   handleRemoveInvestigation: any;
   handleSaveDiagnosisToClinicalRecord: () => void;
   handleSelectFollowUpPreset: (days: number) => void;
-  handleSendReviewLink: () => void;
+  handleSendReviewLink: (customMobile?: string) => void;
   handleUpdatePatientCategory: (cat: string) => void;
   isCustomIntervalActive: boolean;
   newDiffText: string;
@@ -53,7 +54,9 @@ export default function Tab6DiagnosisRecall({
   diagnosisSearch,
   handleSaveDiagnosisToClinicalRecord,
   handleSelectFollowUpPreset,
+  handleSendReviewLink,
   isCustomIntervalActive,
+  patient,
   setActiveTab,
   setCustomIntervalDays,
   setDiagnosisSearch,
@@ -65,6 +68,41 @@ export default function Tab6DiagnosisRecall({
   updateDiagnosis,
 }: Tab6DiagnosisRecallProps) {
   const holidayWarning = checkFollowUpHolidayOrSunday(activeSession?.diagnosis.followUpDate);
+  const [reviewMobile, setReviewMobile] = useState<string>(patient?.mobile || '');
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Sync registered mobile number from patient record or backend API if not yet in local state
+  useEffect(() => {
+    if (patient?.mobile) {
+      setReviewMobile(patient.mobile);
+      return;
+    }
+    const targetId = patient?.id || activeSession?.patientId;
+    if (!targetId) return;
+    let cancelled = false;
+    patientApi.getById(targetId)
+      .then((res: any) => {
+        if (cancelled) return;
+        const phone = res?.data?.phone || res?.data?.mobile || res?.phone || '';
+        if (phone) setReviewMobile(String(phone));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [patient?.id, patient?.mobile, activeSession?.patientId]);
+
+  const cleanDigits = (reviewMobile || '').replace(/\D/g, '');
+  const formattedIntlPhone = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
+  const patientFullName = `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() || activeSession?.patientName || 'Patient';
+  const caseRef = activeSession?.caseId || '';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+  const generatedReviewUrl = `${origin}/review?case=${encodeURIComponent(caseRef)}&patient=${encodeURIComponent(patientFullName)}&phone=${encodeURIComponent(cleanDigits)}`;
+  const shareMessage = `Hello ${patientFullName}, thank you for visiting MedFlow Clinic (${activeSession?.doctorName || 'Dr. Raj Valaki'}). Please share your feedback here: ${generatedReviewUrl}`;
+  const whatsappShareUrl = formattedIntlPhone.length >= 10
+    ? `https://wa.me/${formattedIntlPhone}?text=${encodeURIComponent(shareMessage)}`
+    : '';
+  const smsShareUrl = formattedIntlPhone.length >= 10
+    ? `sms:+${formattedIntlPhone}?body=${encodeURIComponent(shareMessage)}`
+    : '';
 
   return (
     <div
@@ -459,6 +497,180 @@ export default function Tab6DiagnosisRecall({
               />
             </div>
           </div>
+        </div>
+
+        {/* CARD 3: Patient Review Link (Auto-Fetched Registered Mobile) */}
+        <div style={{
+          background: '#FFFFFF',
+          borderRadius: 10,
+          border: '1px solid #E2E8F0',
+          padding: 18,
+          boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+        }}>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 14,
+            borderBottom: '1.5px solid #F1F5F9',
+            paddingBottom: 10
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ width: 28, height: 28, borderRadius: 6, background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Star size={16} color="#D97706" />
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>
+                Send Patient Review Link
+              </div>
+            </div>
+            {activeSession?.diagnosis.reviewLinkSent && (
+              <span style={{
+                background: '#ECFDF5',
+                color: '#047857',
+                border: '1px solid #A7F3D0',
+                padding: '3px 10px',
+                borderRadius: 999,
+                fontSize: 11,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5
+              }}>
+                <CheckCircle2 size={13} /> Sent to {cleanDigits ? `+${formattedIntlPhone}` : 'Registered Number'}
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 260px' }}>
+              <label style={{ fontSize: 11.5, fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'block', marginBottom: 4 }}>
+                Registered Mobile Number
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Phone size={14} color="#036d92" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input
+                  type="tel"
+                  className="form-input"
+                  value={reviewMobile}
+                  onChange={e => setReviewMobile(e.target.value)}
+                  placeholder="Enter 10-digit patient mobile number"
+                  style={{ paddingLeft: 32, fontWeight: 800, fontSize: 13, fontFamily: 'monospace', color: '#0F172A' }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleSendReviewLink(reviewMobile)}
+              className="btn btn-primary"
+              style={{
+                background: '#059669',
+                borderColor: '#059669',
+                fontWeight: 800,
+                fontSize: 12.5,
+                height: 38,
+                padding: '0 18px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              <Send size={14} /> Send Review Link
+            </button>
+          </div>
+
+          {/* Generated Review Link Preview for That Number */}
+          {cleanDigits.length >= 10 && (
+            <div style={{
+              marginTop: 12,
+              padding: '10px 14px',
+              borderRadius: 8,
+              background: '#F0F9FF',
+              border: '1px solid #BAE6FD',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10
+            }}>
+              <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#0369A1', marginBottom: 2 }}>
+                  Review Link for +{formattedIntlPhone} ({patientFullName}):
+                </div>
+                <a
+                  href={generatedReviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontSize: 11.5,
+                    fontFamily: 'monospace',
+                    color: '#0369A1',
+                    textDecoration: 'underline',
+                    wordBreak: 'break-all'
+                  }}
+                >
+                  {generatedReviewUrl}
+                </a>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                      navigator.clipboard.writeText(generatedReviewUrl).catch(() => {});
+                    }
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                    addNotification({ type: 'success', message: 'Review link copied to clipboard.' });
+                  }}
+                  className="btn btn-outline btn-sm"
+                  style={{ fontSize: 11.5, fontWeight: 700, background: '#FFFFFF' }}
+                >
+                  <Copy size={12} /> {copiedLink ? 'Copied ✓' : 'Copy Link'}
+                </button>
+                {whatsappShareUrl && (
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-sm"
+                    style={{
+                      background: '#16A34A',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5
+                    }}
+                  >
+                    <ExternalLink size={12} /> WhatsApp
+                  </a>
+                )}
+                {smsShareUrl && (
+                  <a
+                    href={smsShareUrl}
+                    className="btn btn-outline btn-sm"
+                    style={{
+                      background: '#FFFFFF',
+                      borderColor: '#0284C7',
+                      color: '#0369A1',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      textDecoration: 'none'
+                    }}
+                  >
+                    SMS
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer Actions */}

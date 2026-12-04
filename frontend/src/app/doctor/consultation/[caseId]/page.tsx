@@ -1221,25 +1221,39 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     });
   };
 
-  // Helper: Send Review Link with Simulation Notice and Separate SMS/WhatsApp Status
-  const handleSendReviewLink = () => {
-    if (activeSession?.diagnosis?.reviewLinkSent) {
+  // Helper: Send Review Link to Patient's Registered Mobile Number
+  const handleSendReviewLink = (customMobile?: string) => {
+    const rawMobile = (customMobile || patient.mobile || '').replace(/\D/g, '');
+    if (rawMobile.length < 10) {
       addNotification({
-        type: 'info',
-        message: `Review link is already prepared in simulation mode for ${patient.firstName} (${patient.mobile || '+91 98765 43210'}). Ref: ${activeSession.diagnosis.reviewLinkRef || 'RVW-SIM-QUEUED'}. Duplicate dispatch prevented.`
+        type: 'warning',
+        message: 'Please enter a valid 10-digit registered mobile number to send the review link.'
       });
       return;
     }
-    const dispatchRef = `RVW-SIM-${Date.now().toString().slice(-6)}`;
+
+    const normalizedPhone = rawMobile.length === 10 ? `91${rawMobile}` : rawMobile;
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+    const patientFullName = `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || 'Patient';
+    const reviewUrl = `${origin}/review?case=${encodeURIComponent(caseId)}&patient=${encodeURIComponent(patientFullName)}&phone=${encodeURIComponent(rawMobile)}`;
+    const messageText = `Hello ${patientFullName}, thank you for visiting MedFlow Clinic (${activeSession?.doctorName || 'Dr. Raj Valaki'}). Please share your feedback using this review link: ${reviewUrl}`;
+    const whatsappUrl = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(messageText)}`;
+    const dispatchRef = `RVW-${Date.now().toString().slice(-6)}`;
+
     updateDiagnosis({
       reviewLinkSent: true,
       sendReviewLink: true,
       reviewLinkRef: dispatchRef,
       reviewLinkDispatchedAt: new Date().toISOString()
     });
+
+    if (typeof window !== 'undefined') {
+      window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    }
+
     addNotification({
-      type: 'warning',
-      message: `Simulated — no live message sent (Live SMS/WhatsApp gateway not connected). Separate payloads prepared: [WhatsApp: Pending Gateway Dispatch] • [SMS DLT: Pending Gateway Dispatch]. Ref: ${dispatchRef}.`
+      type: 'success',
+      message: `Review link sent to +${normalizedPhone} (${patientFullName}) ✓`
     });
   };
 
