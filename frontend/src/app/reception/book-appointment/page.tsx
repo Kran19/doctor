@@ -110,11 +110,11 @@ function BookAppointmentContent() {
 
   const selectedDoctor = doctorsList.find(d => d.id === selectedDoctorId) || doctorsList[0];
 
-  // Filter patients for quick search
+  // Filter patients ONLY when user types a search query (no unsolicited suggestions)
   const filteredPatients = useMemo(() => {
     const q = patientSearch.trim().toLowerCase();
+    if (!q) return [];
     const list = [...patients].reverse();
-    if (!q) return list.slice(0, 8);
     const digits = q.replace(/\D/g, '');
     return list.filter(p => {
       const full = `${p.firstName} ${p.middleName || ''} ${p.lastName}`.toLowerCase();
@@ -407,58 +407,64 @@ function BookAppointmentContent() {
                   </div>
                 ) : (
                   <div>
-                    <div style={{ position: 'relative', marginBottom: 8 }}>
+                    <div style={{ position: 'relative' }}>
                       <Search size={15} color="#94A3B8" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }} />
                       <input
                         type="text"
                         value={patientSearch}
                         onChange={e => setPatientSearch(e.target.value)}
-                        placeholder="Search by patient name, mobile number, or MRD..."
+                        placeholder="Type patient name, mobile number, or MRD to search..."
                         className="form-input"
                         style={{ paddingLeft: 36, height: 40, fontSize: 13 }}
                       />
                     </div>
-                    <div style={{
-                      maxHeight: 165, overflowY: 'auto', border: '1px solid #E2E8F0',
-                      borderRadius: 10, background: '#F8FAFC'
-                    }}>
-                      {filteredPatients.length === 0 ? (
-                        <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#64748B' }}>
-                          No patients matched.{' '}
-                          <button
-                            type="button"
-                            onClick={() => setPatientMode('new')}
-                            style={{ background: 'none', border: 'none', color: '#EA580C', fontWeight: 800, cursor: 'pointer', textDecoration: 'underline' }}
-                          >
-                            Register New Patient
-                          </button>
-                        </div>
-                      ) : (
-                        filteredPatients.map(p => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setSelectedPatient(p)}
-                            style={{
-                              width: '100%', textAlign: 'left', padding: '9px 12px',
-                              border: 'none', borderBottom: '1px solid #E2E8F0',
-                              background: '#FFFFFF', cursor: 'pointer',
-                              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontWeight: 700, fontSize: 13, color: '#0F172A' }}>
-                                {p.firstName} {p.lastName}
+                    {patientSearch.trim().length > 0 && (
+                      <div style={{
+                        marginTop: 8,
+                        maxHeight: 190, overflowY: 'auto', border: '1px solid #E2E8F0',
+                        borderRadius: 10, background: '#F8FAFC'
+                      }}>
+                        {filteredPatients.length === 0 ? (
+                          <div style={{ padding: 14, textAlign: 'center', fontSize: 12.5, color: '#64748B' }}>
+                            No patient found for &ldquo;{patientSearch.trim()}&rdquo;.{' '}
+                            <button
+                              type="button"
+                              onClick={() => setPatientMode('new')}
+                              style={{ background: 'none', border: 'none', color: '#EA580C', fontWeight: 800, cursor: 'pointer', textDecoration: 'underline' }}
+                            >
+                              Register New Patient
+                            </button>
+                          </div>
+                        ) : (
+                          filteredPatients.map(p => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedPatient(p);
+                                setPatientSearch('');
+                              }}
+                              style={{
+                                width: '100%', textAlign: 'left', padding: '9px 12px',
+                                border: 'none', borderBottom: '1px solid #E2E8F0',
+                                background: '#FFFFFF', cursor: 'pointer',
+                                display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontWeight: 700, fontSize: 13, color: '#0F172A' }}>
+                                  {p.firstName} {p.lastName}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                                  {p.mrdNumber} • {p.mobile}
+                                </div>
                               </div>
-                              <div style={{ fontSize: 11.5, color: '#64748B' }}>
-                                {p.mrdNumber} • {p.mobile}
-                              </div>
-                            </div>
-                            <span style={{ fontSize: 11, fontWeight: 700, color: '#EA580C' }}>Select →</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: '#EA580C' }}>Select →</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
