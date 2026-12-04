@@ -14,11 +14,11 @@ import { usePharmacyStore, useInventoryStore, useConsultationStore, useUIStore }
 
 const MEDICAL_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/medical/dashboard', icon: LayoutGrid },
-  { label: 'MEDICINES REQUESTS', href: '/medical/medicines-requests', icon: Pill, showMedicinesBadge: true },
+  { label: 'MEDICINES', href: '/medical/medicines-requests', icon: Pill, showMedicinesBadge: true },
   { label: 'PROCEDURE SUPPLIES', href: '/medical/procedure-supplies', icon: Scissors, showSuppliesBadge: true },
-  { label: 'STOCK MANAGEMENT', href: '/medical/stock', icon: Package, showLowStockBadge: true },
-  { label: 'INVENTORY ALERTS', href: '/medical/alerts', icon: AlertTriangle, showAlertBadge: true },
-  { label: 'STAFF PROFILE', href: '/medical/profile', icon: UserCircle },
+  { label: 'STOCK', href: '/medical/stock', icon: Package, showLowStockBadge: true },
+  { label: 'ALERTS', href: '/medical/alerts', icon: AlertTriangle, showAlertBadge: true },
+  { label: 'PROFILE', href: '/medical/profile', icon: UserCircle },
 ];
 
 export default function MedicalLayout({ children }: { children: React.ReactNode }) {
@@ -285,7 +285,7 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
         </nav>
 
         {/* Right: Fullscreen, Divider & User Profile */}
-        <div className="medical-header-right" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="medical-header-right" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
 
           {/* Fullscreen Button */}
           <button

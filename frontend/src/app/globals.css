@@ -1720,7 +1720,8 @@ tbody tr.row-completed { opacity: 0.7; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px 0 16px;
+  gap: 12px;
+  padding: 0 16px;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
@@ -1728,7 +1729,7 @@ tbody tr.row-completed { opacity: 0.7; }
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 175px;
+  min-width: auto;
   text-decoration: none;
   flex-shrink: 0;
 }
@@ -1772,13 +1773,23 @@ tbody tr.row-completed { opacity: 0.7; }
 .nursing-nav {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   height: 100%;
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   white-space: nowrap;
   scrollbar-width: none;
-  gap: 4px;
+  gap: 2px;
+}
+
+.nursing-nav > :first-child {
+  margin-left: auto;
+}
+
+.nursing-nav > :last-child {
+  margin-right: auto;
 }
 
 .nursing-nav::-webkit-scrollbar {
@@ -1788,12 +1799,12 @@ tbody tr.row-completed { opacity: 0.7; }
 .nursing-nav-item {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   height: 100%;
-  padding: 0 12px;
-  font-size: 11.5px;
+  padding: 0 11px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #475569;
   text-decoration: none;
@@ -1801,6 +1812,7 @@ tbody tr.row-completed { opacity: 0.7; }
   transition: all 0.15s ease;
   position: relative;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .nursing-nav-item:hover {
@@ -1874,7 +1886,8 @@ tbody tr.row-completed { opacity: 0.7; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px 0 16px;
+  gap: 12px;
+  padding: 0 16px;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
@@ -1882,7 +1895,7 @@ tbody tr.row-completed { opacity: 0.7; }
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 220px;
+  min-width: auto;
   text-decoration: none;
   flex-shrink: 0;
 }
@@ -1926,13 +1939,23 @@ tbody tr.row-completed { opacity: 0.7; }
 .medical-nav {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   height: 100%;
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   white-space: nowrap;
   scrollbar-width: none;
-  gap: 4px;
+  gap: 2px;
+}
+
+.medical-nav > :first-child {
+  margin-left: auto;
+}
+
+.medical-nav > :last-child {
+  margin-right: auto;
 }
 
 .medical-nav::-webkit-scrollbar {
@@ -1942,18 +1965,20 @@ tbody tr.row-completed { opacity: 0.7; }
 .medical-nav-item {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   height: 100%;
-  padding: 0 16px;
-  font-size: 11.5px;
+  padding: 0 11px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #475569;
   text-decoration: none;
   border-bottom: 3px solid transparent;
   transition: all 0.15s ease;
   position: relative;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .medical-nav-item:hover {
@@ -2248,9 +2273,20 @@ tbody tr.row-completed { opacity: 0.7; }
   .doctor-nav-item,
   .nursing-nav-item,
   .medical-nav-item {
-    padding: 5px 8px;
-    font-size: 11.5px;
-    gap: 5px;
+    padding: 0 8px;
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+    gap: 4px;
+  }
+
+  .medical-logo-text .tagline,
+  .nursing-logo-text .tagline {
+    display: none !important;
+  }
+
+  .medical-header-right .user-info,
+  .nursing-header-right .user-info {
+    display: none !important;
   }
 
   .reception-audio-callout-btn {
