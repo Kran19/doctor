@@ -547,7 +547,7 @@ export default function BillingPage() {
       },
       caseNumber: bill.encounterId || qEntry?.caseNumber || '—',
       visitType: qEntry?.visitType || 'OPD Consultation',
-      complaint: session?.complaints?.presentComplaint || '',
+      complaint: session?.complaints?.presentComplaint || qEntry?.complaints?.filter(Boolean).join(', ') || qEntry?.complaintNotes || '',
       vitals: session?.vitals?.bpSystolic
         ? {
             bp: `${session.vitals.bpSystolic}/${session.vitals.bpDiastolic || '80'} mmHg`,
@@ -556,7 +556,15 @@ export default function BillingPage() {
             spo2: session.vitals.spo2 ? `${session.vitals.spo2}%` : '—',
             weight: session.vitals.weight ? `${session.vitals.weight} kg` : '—',
           }
-        : null,
+        : qEntry?.vitals && (qEntry.vitals.bloodPressure || qEntry.vitals.pulse || qEntry.vitals.temperature || qEntry.vitals.spo2)
+          ? {
+              bp: qEntry.vitals.bloodPressure ? `${qEntry.vitals.bloodPressure} mmHg` : '—',
+              pulse: qEntry.vitals.pulse ? `${qEntry.vitals.pulse} bpm` : '—',
+              temp: qEntry.vitals.temperature ? `${qEntry.vitals.temperature} °F` : '—',
+              spo2: qEntry.vitals.spo2 ? `${qEntry.vitals.spo2}%` : '—',
+              weight: qEntry.vitals.weight ? `${qEntry.vitals.weight} kg` : '—',
+            }
+          : null,
       diagnosis: session?.diagnosis?.finalDiagnosis || session?.diagnosis?.provisional || '',
       icd10: session?.diagnosis?.icd10Code || '',
       advice: session?.diagnosis?.patientAdvice || session?.diagnosis?.diagnosisNote || '',

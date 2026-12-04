@@ -10,6 +10,7 @@ import {
   ShieldAlert, ChevronRight, Lock, Search, ChevronDown, Check, X
 } from 'lucide-react';
 import { useQueueStore, usePatientStore, useConsultationStore, useUIStore, Patient, QueueEntry } from '@/store';
+import { vitalsApi } from '@/services/apiClient';
 
 function VitalsContent() {
   const router = useRouter();
@@ -325,6 +326,22 @@ function VitalsContent() {
           }
         }
       );
+      // Persist vitals to PostgreSQL backend so Doctor & Billing on other devices see them immediately
+      vitalsApi.record({
+        patient_id: selectedPatient.id,
+        queue_id: activeQueueEntry.id,
+        case_id: activeQueueEntry.caseNumber,
+        bp_systolic: parseInt(bpSystolic, 10) || undefined,
+        bp_diastolic: parseInt(bpDiastolic, 10) || undefined,
+        pulse: pulseVal || undefined,
+        temperature: tempVal || undefined,
+        spo2: spo2Val || undefined,
+        weight: parseFloat(weight) || undefined,
+        height: parseFloat(height) || undefined,
+        bmi: bmiCalculation.bmi || undefined,
+        recorded_by: 'Nurse Bhavna',
+        notes: nursingNotes || presentComplaint || '',
+      }).catch(() => {});
     }
 
     addNotification({
