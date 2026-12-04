@@ -38,17 +38,36 @@ function ensureDir() {
   }
 }
 
+function extractFilenameFromUrl(url: string): string | null {
+  if (!url) return null;
+  if (url.startsWith('/api/waiting-screen-media?file=')) {
+    const raw = decodeURIComponent(url.split('file=')[1] || '');
+    return raw ? path.basename(raw) : null;
+  }
+  if (url.startsWith('/uploads/waiting-screen/')) {
+    return path.basename(url);
+  }
+  return null;
+}
+
 function readManifest(): WaitingScreenManifest {
   ensureDir();
   if (fs.existsSync(MANIFEST_PATH)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
       const validImages = Array.isArray(parsed.images)
-        ? parsed.images.filter((img: WaitingScreenImage) => {
-            if (!img?.url?.startsWith('/uploads/waiting-screen/')) return false;
-            const fileName = path.basename(img.url);
-            return fs.existsSync(path.resolve(UPLOAD_DIR, fileName));
-          })
+        ? parsed.images
+            .map((img: WaitingScreenImage) => {
+              const fileName = extractFilenameFromUrl(img?.url || '');
+              if (!fileName) return null;
+              const fullPath = path.resolve(UPLOAD_DIR, fileName);
+              if (!fullPath.startsWith(UPLOAD_DIR + path.sep) || !fs.existsSync(fullPath)) return null;
+              return {
+                ...img,
+                url: `/api/waiting-screen-media?file=${encodeURIComponent(fileName)}`,
+              };
+            })
+            .filter(Boolean) as WaitingScreenImage[]
         : [];
       return {
         images: validImages,
@@ -96,8 +115,31 @@ function verifyMagicBytes(buffer: Buffer, ext: string): boolean {
   return false;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const { searchParams } = new URL(request.url);
+    const requestedFile = searchParams.get('file');
+    if (requestedFile) {
+      ensureDir();
+      const safeName = path.basename(requestedFile);
+      const filePath = path.resolve(UPLOAD_DIR, safeName);
+      if (!filePath.startsWith(UPLOAD_DIR + path.sep) || !fs.existsSync(filePath)) {
+        return NextResponse.json({ success: false, error: 'Image not found' }, { status: 404 });
+      }
+      const ext = path.extname(safeName).toLowerCase();
+      const contentType =
+        ext === '.png' ? 'image/png' :
+        ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      const fileBuffer = fs.readFileSync(filePath);
+      return new NextResponse(fileBuffer, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        },
+      });
+    }
+
     const manifest = readManifest();
     return NextResponse.json(
       { success: true, data: manifest },
@@ -170,7 +212,7 @@ export async function POST(request: NextRequest) {
 
       added.push({
         id: `ws-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        url: `/uploads/waiting-screen/${safeFilename}`,
+        url: `/api/waiting-screen-media?file=${encodeURIComponent(safeFilename)}`,
         fileName: file.name,
         uploadedAt: new Date().toISOString(),
       });
@@ -242,8 +284,9 @@ export async function DELETE(request: NextRequest) {
 
     const manifest = readManifest();
     const target = manifest.images.find(img => img.id === id);
-    if (target?.url?.startsWith('/uploads/waiting-screen/')) {
-      const filePath = path.resolve(UPLOAD_DIR, path.basename(target.url));
+    const targetFileName = target ? extractFilenameFromUrl(target.url) : null;
+    if (targetFileName) {
+      const filePath = path.resolve(UPLOAD_DIR, targetFileName);
       if (filePath.startsWith(UPLOAD_DIR + path.sep) && fs.existsSync(filePath)) {
         try {
           fs.unlinkSync(filePath);
