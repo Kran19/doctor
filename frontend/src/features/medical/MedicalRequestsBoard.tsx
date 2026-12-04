@@ -118,6 +118,7 @@ export default function MedicalRequestsBoard({ mode }: MedicalRequestsBoardProps
   }, []);
 
   const setRequestStatus = (req: MedicalRequestCard, nextStatus: RequestStatus) => {
+    if (req.status === 'COMPLETED') return;
     const updated = { ...localStatuses, [req.id]: nextStatus };
     setLocalStatuses(updated);
     saveStatuses(updated);
@@ -581,14 +582,22 @@ export default function MedicalRequestsBoard({ mode }: MedicalRequestsBoardProps
                           {isMedicines ? 'Mark Dispensed ✓' : 'Mark Supplies Issued ✓'}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => setRequestStatus(req, 'PENDING')}
-                          className="btn btn-ghost btn-sm"
-                          style={{ color: '#64748B', fontWeight: 700 }}
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontSize: 12,
+                            fontWeight: 800,
+                            color: '#15803D',
+                            background: '#DCFCE7',
+                            border: '1px solid #86EFAC',
+                            padding: '5px 12px',
+                            borderRadius: 8
+                          }}
                         >
-                          Reopen as Pending
-                        </button>
+                          <CheckCircle2 size={14} /> {isMedicines ? 'Dispensed (Completed)' : 'Supplies Issued (Completed)'}
+                        </span>
                       )}
                     </div>
                   </div>
