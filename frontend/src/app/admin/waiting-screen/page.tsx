@@ -181,7 +181,7 @@ export default function AdminWaitingScreenPage() {
             Waiting Screen TV Display
           </h1>
           <p style={{ margin: 0, fontSize: 13, color: '#64748B' }}>
-            Upload clinic banners, offers, or awareness posters to show on the top 75% of the Waiting Screen TV. All uploaded images rotate automatically.
+            Upload clinic banners, offers, or awareness posters to show on the top 65% of the Waiting Screen TV. All uploaded images rotate automatically.
           </p>
         </div>
 
