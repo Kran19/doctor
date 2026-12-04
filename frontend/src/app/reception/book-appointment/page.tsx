@@ -641,8 +641,6 @@ function BookAppointmentContent() {
                 {[
                   { label: 'Today', offset: 0 },
                   { label: 'Tomorrow', offset: 1 },
-                  { label: '+3 Days', offset: 3 },
-                  { label: '+7 Days', offset: 7 },
                 ].map(opt => {
                   const val = getLocalIsoDate(opt.offset);
                   const active = selectedDate === val;
