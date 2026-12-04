@@ -5,6 +5,11 @@ import { requireRoles } from '../middleware/auth';
 
 const router = Router();
 
+router.get('/', asyncHandler(async (_req: Request, res: Response) => {
+  const procedures = await ProcedureService.getAll();
+  res.json({ success: true, count: procedures.length, data: procedures });
+}));
+
 router.get('/case/:caseId', asyncHandler(async (req: Request, res: Response) => {
   const procedures = await ProcedureService.getByCaseId(req.params.caseId);
   res.json({ success: true, count: procedures.length, data: procedures });

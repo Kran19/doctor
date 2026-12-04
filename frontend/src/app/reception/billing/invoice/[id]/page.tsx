@@ -14,12 +14,20 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let unsub: (() => void) | undefined;
     try {
-      (useBillingStore as any).persist?.rehydrate?.();
+      const persistApi = (useBillingStore as any).persist;
+      if (persistApi?.onFinishHydration) {
+        unsub = persistApi.onFinishHydration(() => setHydrated(true));
+      }
+      persistApi?.rehydrate?.();
       (useAdminStore as any).persist?.rehydrate?.();
       (usePatientStore as any).persist?.rehydrate?.();
     } catch {}
     setHydrated(true);
+    return () => {
+      if (unsub) unsub();
+    };
   }, []);
 
   const decodedId = decodeURIComponent(id || '');
@@ -27,7 +35,8 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
     b =>
       b.id === decodedId ||
       b.invoiceNumber === decodedId ||
-      b.encounterId === decodedId
+      b.encounterId === decodedId ||
+      (b as any).caseNumber === decodedId
   );
 
   if (!hydrated) {

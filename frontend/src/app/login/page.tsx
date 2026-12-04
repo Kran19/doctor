@@ -49,7 +49,7 @@ const QUICK_ROLES: QuickRole[] = [
     name: 'Pooja Patel',
     qualification: 'Senior Front Desk Officer • Counter 01',
     email: 'pooja.patel@medflow.health',
-    badge: 'Front Desk Desk',
+    badge: 'Front Desk',
     badgeColor: '#EA580C',
     route: '/reception/dashboard',
     icon: Users,

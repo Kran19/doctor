@@ -17,8 +17,7 @@ router.get('/patient/:patientId', asyncHandler(async (req: Request, res: Respons
 
 router.get('/case/:caseId', asyncHandler(async (req: Request, res: Response) => {
   const record = await VitalsService.getByCaseId(req.params.caseId);
-  if (!record) return res.status(404).json({ success: false, error: 'Vitals not found for this case' });
-  res.json({ success: true, data: record });
+  res.json({ success: true, data: record || null });
 }));
 
 export default router;

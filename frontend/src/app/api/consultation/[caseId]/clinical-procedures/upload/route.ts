@@ -90,7 +90,7 @@ export async function POST(
     }
     fs.writeFileSync(destinationPath, buffer);
 
-    const publicUrl = `/uploads/consultation/${safeFilename}`;
+    const publicUrl = `/api/consultation-media?file=${encodeURIComponent(safeFilename)}`;
 
     const now = new Date();
     const d = String(now.getDate()).padStart(2, '0');

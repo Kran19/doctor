@@ -802,6 +802,7 @@ function VitalsContent() {
                     step="0.1"
                     className="form-input"
                     style={{ borderColor: isHighFever ? '#EF4444' : isFever ? '#F59E0B' : undefined }}
+                    placeholder="98.6"
                     value={temperature}
                     onChange={e => setTemperature(e.target.value)}
                     disabled={isChartLocked}
@@ -825,6 +826,7 @@ function VitalsContent() {
                     type="number"
                     className="form-input"
                     style={{ borderColor: isPulseAbnormal ? '#EF4444' : undefined }}
+                    placeholder="72"
                     value={pulse}
                     onChange={e => setPulse(e.target.value)}
                     disabled={isChartLocked}
@@ -881,6 +883,7 @@ function VitalsContent() {
                     type="number"
                     className="form-input"
                     style={{ borderColor: isCriticalHypoxia ? '#EF4444' : isHypoxia ? '#F59E0B' : undefined }}
+                    placeholder="98"
                     value={spo2}
                     onChange={e => setSpo2(e.target.value)}
                     disabled={isChartLocked}

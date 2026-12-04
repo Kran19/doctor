@@ -721,7 +721,7 @@ export const useBillingStore = create<BillingState>()(
       storage: safeStorage,
       onRehydrateStorage: () => (state) => {
         if (state) {
-          if (!state.bills || state.bills.length < 5) {
+          if (!Array.isArray(state.bills)) {
             state.bills = BILLS;
           }
         }

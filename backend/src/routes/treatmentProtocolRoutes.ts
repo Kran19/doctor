@@ -18,7 +18,12 @@ router.get('/patient/:patientId', asyncHandler(async (req: Request, res: Respons
 router.get('/:caseId', asyncHandler(async (req: Request, res: Response) => {
   const record = await TreatmentProtocolService.getByCaseId(req.params.caseId);
   if (!record) {
-    return res.status(404).json({ success: false, error: 'Treatment protocol not found for this case' });
+    return res.json({
+      success: true,
+      caseId: req.params.caseId,
+      protocol: null,
+      sessions: [],
+    });
   }
   res.json({
     success: true,

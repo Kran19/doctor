@@ -28,7 +28,7 @@ export default function OPDQueuePage() {
 
   // Top Bar Search & Dropdown Filters (matching screenshot)
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDate, setSelectedDate] = useState('2026-09-27');
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [purposeFilter, setPurposeFilter] = useState('All');
   const [statusDropdown, setStatusDropdown] = useState('All');
   const [ageFilter, setAgeFilter] = useState('All');
@@ -47,7 +47,7 @@ export default function OPDQueuePage() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(25);
 
   // Modals
   const [payingEntry, setPayingEntry] = useState<QueueEntry | null>(null);
@@ -69,7 +69,7 @@ export default function OPDQueuePage() {
   // Reset all filters
   const handleResetFilters = () => {
     setSearchQuery('');
-    setSelectedDate('2026-09-27');
+    setSelectedDate(new Date().toISOString().slice(0, 10));
     setPurposeFilter('All');
     setStatusDropdown('All');
     setAgeFilter('All');

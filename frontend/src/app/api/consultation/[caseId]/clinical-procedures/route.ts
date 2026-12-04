@@ -89,11 +89,22 @@ function saveBase64Image(dataUri: string, id: string): string {
     const filename = `${safeId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`;
     const targetPath = path.join(PHOTOS_DIR, filename);
     fs.writeFileSync(targetPath, Buffer.from(match[2], 'base64'));
-    return `/uploads/consultation/photos/${filename}`;
+    return `/api/consultation-media?file=${encodeURIComponent(`photos/${filename}`)}`;
   } catch (err) {
     console.error('Failed to convert base64 image to file:', err);
     return dataUri;
   }
+}
+
+function normalizeConsultationMediaUrl(url: string): string {
+  if (!url || typeof url !== 'string') return url;
+  if (url.startsWith('/uploads/consultation/')) {
+    const rel = url.slice('/uploads/consultation/'.length);
+    if (rel && !rel.includes('..')) {
+      return `/api/consultation-media?file=${encodeURIComponent(rel)}`;
+    }
+  }
+  return url;
 }
 
 function sanitizeProceduresImages(procs: ClinicalProcedure[]): { procedures: ClinicalProcedure[]; changed: boolean } {
@@ -103,9 +114,15 @@ function sanitizeProceduresImages(procs: ClinicalProcedure[]): { procedures: Cli
     if (img.url && typeof img.url === 'string' && img.url.startsWith('data:image/')) {
       img.url = saveBase64Image(img.url, img.id);
       changed = true;
+    } else if (img.url && typeof img.url === 'string' && img.url.startsWith('/uploads/consultation/')) {
+      img.url = normalizeConsultationMediaUrl(img.url);
+      changed = true;
     }
     if (img.originalUrl && typeof img.originalUrl === 'string' && img.originalUrl.startsWith('data:image/')) {
       img.originalUrl = img.url && !img.url.startsWith('data:') ? img.url : saveBase64Image(img.originalUrl, `${img.id}_orig`);
+      changed = true;
+    } else if (img.originalUrl && typeof img.originalUrl === 'string' && img.originalUrl.startsWith('/uploads/consultation/')) {
+      img.originalUrl = normalizeConsultationMediaUrl(img.originalUrl);
       changed = true;
     }
   };

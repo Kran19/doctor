@@ -1,6 +1,18 @@
 import { query, isPostgresAvailable, getFallbackStore, saveFallbackStore } from '../config/database';
 
 export class ProcedureService {
+  static async getAll(): Promise<any[]> {
+    if (isPostgresAvailable()) {
+      try {
+        const res = await query('SELECT * FROM clinical_procedures ORDER BY created_at DESC LIMIT 200');
+        return res.rows;
+      } catch (e) {}
+    }
+
+    const store = getFallbackStore();
+    return store.clinical_procedures || [];
+  }
+
   static async getByCaseId(caseId: string): Promise<any[]> {
     if (isPostgresAvailable()) {
       try {

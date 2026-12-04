@@ -20,10 +20,7 @@ router.get('/patient/:patientId', asyncHandler(async (req: Request, res: Respons
 
 router.get('/:caseId', asyncHandler(async (req: Request, res: Response) => {
   const consultation = await ConsultationService.getByCaseId(req.params.caseId);
-  if (!consultation) {
-    return res.status(404).json({ success: false, error: 'Consultation session not found' });
-  }
-  res.json({ success: true, data: consultation });
+  res.json({ success: true, data: consultation || null });
 }));
 
 router.post(
