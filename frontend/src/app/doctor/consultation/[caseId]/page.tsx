@@ -266,7 +266,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
 
     addNotification({
       type: 'success',
-      message: `Placed Lab Order #${createdOrder.orderNumber} with ${createdOrder.items.length} diagnostic tests!`
+      message: `Placed Lab Order #${createdOrder.orderNumber} (${createdOrder.items.length} test${createdOrder.items.length > 1 ? 's' : ''}) — sent to Nursing Requests!`
     });
 
     setSelectedRequisitionTests([]);
@@ -3188,8 +3188,25 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           }}>
             {[
               { id: 'complaints', label: '1. Complaints & Vitals', icon: Heart },
-              { id: 'investigations', label: `2. Lab Orders${activeSession?.investigations.length ? ` (${activeSession.investigations.length})` : ''}`, icon: FileText },
-              { id: 'drugs', label: `3. Prescriptions${activeSession?.prescriptions.length ? ` (${activeSession.prescriptions.length})` : ''}`, icon: Pill },
+              {
+                id: 'investigations',
+                label: (() => {
+                  const labCount = Math.max(
+                    activeSession?.investigations?.length || 0,
+                    caseLabOrders.reduce((sum, o) => sum + (o.items?.length || 0), 0)
+                  );
+                  return `2. Lab Orders${labCount ? ` (${labCount})` : ''}`;
+                })(),
+                icon: FileText
+              },
+              {
+                id: 'drugs',
+                label: (() => {
+                  const rxTotalCount = uniquePrescriptions.length + uniqueProcedurePrescriptions.length;
+                  return `3. Prescriptions${rxTotalCount ? ` (${rxTotalCount})` : ''}`;
+                })(),
+                icon: Pill
+              },
               { id: 'procedures', label: `4. Procedures${activeSession?.procedures.length ? ` (${activeSession.procedures.length})` : ''}`, icon: Scissors },
               { id: 'images', label: '5. Images', icon: Camera },
               { id: 'diagnosis', label: '6. Diagnosis & Follow-Up', icon: Stethoscope },

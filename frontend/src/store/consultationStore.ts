@@ -379,70 +379,88 @@ export const useConsultationStore = create<ConsultationState>()(
         };
       }),
 
-      addInvestigation: (item) => set(s => {
-        if (!s.activeSession) return s;
-        const currentInvs = s.activeSession.investigations || [];
-        const updated = { ...s.activeSession, investigations: [...currentInvs, item] };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      addInvestigation: (item) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const currentInvs = s.activeSession.investigations || [];
+          const updated = { ...s.activeSession, investigations: [...currentInvs, item] };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      removeInvestigation: (testId) => set(s => {
-        if (!s.activeSession) return s;
-        const currentInvs = s.activeSession.investigations || [];
-        const updated = { ...s.activeSession, investigations: currentInvs.filter(i => i.testId !== testId) };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      removeInvestigation: (testId) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const currentInvs = s.activeSession.investigations || [];
+          const updated = { ...s.activeSession, investigations: currentInvs.filter(i => i.testId !== testId) };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      updateInvestigationNote: (testId, notes) => set(s => {
-        if (!s.activeSession) return s;
-        const currentInvs = s.activeSession.investigations || [];
-        const updated = {
-          ...s.activeSession,
-          investigations: currentInvs.map(i => i.testId === testId ? { ...i, notes } : i)
-        };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      updateInvestigationNote: (testId, notes) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const currentInvs = s.activeSession.investigations || [];
+          const updated = {
+            ...s.activeSession,
+            investigations: currentInvs.map(i => i.testId === testId ? { ...i, notes } : i)
+          };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      addPrescription: (item) => set(s => {
-        if (!s.activeSession) return s;
-        const current = s.activeSession.prescriptions || [];
-        if (current.some(p => p.id === item.id)) return s;
-        const updated = { ...s.activeSession, prescriptions: [...current, item] };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      addPrescription: (item) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const current = s.activeSession.prescriptions || [];
+          if (current.some(p => p.id === item.id)) return s;
+          const updated = { ...s.activeSession, prescriptions: [...current, item] };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      removePrescription: (id) => set(s => {
-        if (!s.activeSession) return s;
-        const updated = { ...s.activeSession, prescriptions: s.activeSession.prescriptions.filter(p => p.id !== id) };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      removePrescription: (id) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const updated = { ...s.activeSession, prescriptions: s.activeSession.prescriptions.filter(p => p.id !== id) };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      updatePrescription: (id, updates) => set(s => {
-        if (!s.activeSession) return s;
-        const updated = {
-          ...s.activeSession,
-          prescriptions: s.activeSession.prescriptions.map(p => p.id === id ? { ...p, ...updates } : p)
-        };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      updatePrescription: (id, updates) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const updated = {
+            ...s.activeSession,
+            prescriptions: s.activeSession.prescriptions.map(p => p.id === id ? { ...p, ...updates } : p)
+          };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
       togglePrescriptionVisibility: (id, field) => set(s => {
         if (!s.activeSession) return s;
@@ -470,39 +488,48 @@ export const useConsultationStore = create<ConsultationState>()(
         };
       }),
 
-      addProcedurePrescription: (item) => set(s => {
-        if (!s.activeSession) return s;
-        const current = s.activeSession.procedurePrescriptions || [];
-        if (current.some(p => p.id === item.id)) return s;
-        const updated = { ...s.activeSession, procedurePrescriptions: [...current, item] };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      addProcedurePrescription: (item) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const current = s.activeSession.procedurePrescriptions || [];
+          if (current.some(p => p.id === item.id)) return s;
+          const updated = { ...s.activeSession, procedurePrescriptions: [...current, item] };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      removeProcedurePrescription: (id) => set(s => {
-        if (!s.activeSession) return s;
-        const current = s.activeSession.procedurePrescriptions || [];
-        const updated = { ...s.activeSession, procedurePrescriptions: current.filter(p => p.id !== id) };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      removeProcedurePrescription: (id) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const current = s.activeSession.procedurePrescriptions || [];
+          const updated = { ...s.activeSession, procedurePrescriptions: current.filter(p => p.id !== id) };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
-      updateProcedurePrescription: (id, updates) => set(s => {
-        if (!s.activeSession) return s;
-        const current = s.activeSession.procedurePrescriptions || [];
-        const updated = {
-          ...s.activeSession,
-          procedurePrescriptions: current.map(p => p.id === id ? { ...p, ...updates } : p)
-        };
-        return {
-          activeSession: updated,
-          sessions: { ...s.sessions, [updated.caseId]: updated }
-        };
-      }),
+      updateProcedurePrescription: (id, updates) => {
+        set(s => {
+          if (!s.activeSession) return s;
+          const current = s.activeSession.procedurePrescriptions || [];
+          const updated = {
+            ...s.activeSession,
+            procedurePrescriptions: current.map(p => p.id === id ? { ...p, ...updates } : p)
+          };
+          return {
+            activeSession: updated,
+            sessions: { ...s.sessions, [updated.caseId]: updated }
+          };
+        });
+        notifyTabSync('doctor-consultation');
+      },
 
       addProcedure: (item) => set(s => {
         if (!s.activeSession) return s;

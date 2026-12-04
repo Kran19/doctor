@@ -1,18 +1,19 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Activity, LayoutGrid, Users, User, Clock, Wallet,
   Calendar, Settings, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles,
-  FileText, HeartPulse, UserCircle, Menu
+  FileText, HeartPulse, UserCircle, Menu, ClipboardList
 } from 'lucide-react';
-import { useQueueStore } from '@/store';
+import { useQueueStore, useLabOrderStore, useConsultationStore, useUIStore } from '@/store';
 
 const NURSING_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/nursing/dashboard', icon: LayoutGrid },
+  { label: 'REQUESTS', href: '/nursing/requests', icon: ClipboardList, showRequestsBadge: true },
   { label: 'VITALS ENTRY', href: '/nursing/vitals', icon: Activity, showBadge: true },
   { label: 'LAB REPORTS', href: '/nursing/lab-reports', icon: FileText, showPendingBadge: true },
   { label: 'STAFF PROFILE', href: '/nursing/profile', icon: UserCircle },
@@ -22,15 +23,40 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const router = useRouter();
   const { queue } = useQueueStore();
+  const { orders: labOrders } = useLabOrderStore();
+  const { sessions: consultationSessions } = useConsultationStore();
+  const { notifications } = useUIStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [actionToast, setActionToast] = useState<{ id: string; type: string; message: string } | null>(null);
+  const lastSeenNotifId = useRef<string | null>(notifications[0]?.id ?? null);
+
+  useEffect(() => {
+    const latest = notifications[0];
+    if (!latest || latest.id === lastSeenNotifId.current) return;
+    lastSeenNotifId.current = latest.id;
+    setActionToast({ id: latest.id, type: latest.type || 'info', message: latest.message });
+    const timer = setTimeout(() => {
+      setActionToast(prev => (prev?.id === latest.id ? null : prev));
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [notifications]);
 
   // Triage backlog count: waiting patients who need vitals
   const vitalsPendingCount = queue.filter(q => q.status === 'WAITING' && !q.vitalsRecorded).length;
   // Lab reports to upload / pending
   const pendingReportsCount = queue.filter(q => q.status === 'ON_HOLD' || (q.vitalsRecorded && !q.labReady)).length;
+  // Incoming Doctor Requests count (Lab Orders + Medicines + Procedure Supplies)
+  const pendingRequestsCount =
+    (labOrders || []).filter(o => o.status !== 'COMPLETED').length +
+    Object.values(consultationSessions || {}).reduce((acc, s: any) => {
+      if (!s) return acc;
+      const hasMed = (s.prescriptions?.length || 0) > 0 ? 1 : 0;
+      const hasSupply = (s.procedurePrescriptions?.length || 0) > 0 ? 1 : 0;
+      return acc + hasMed + hasSupply;
+    }, 0);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -114,6 +140,14 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
                   <Icon size={17} color={active ? '#059669' : '#64748B'} />
                   <span>{item.label}</span>
                 </div>
+                {(item as any).showRequestsBadge && pendingRequestsCount > 0 && (
+                  <span style={{
+                    background: '#EA580C', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
+                    padding: '2px 7px', borderRadius: 10
+                  }}>
+                    {pendingRequestsCount}
+                  </span>
+                )}
                 {item.showBadge && vitalsPendingCount > 0 && (
                   <span style={{
                     background: '#059669', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
@@ -205,6 +239,9 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
               >
                 <Icon size={15} strokeWidth={active ? 2.5 : 2} />
                 <span>{item.label}</span>
+                {(item as any).showRequestsBadge && pendingRequestsCount > 0 && (
+                  <span className="nursing-nav-badge" style={{ background: '#EA580C' }}>{pendingRequestsCount}</span>
+                )}
                 {item.showBadge && vitalsPendingCount > 0 && (
                   <span className="nursing-nav-badge">{vitalsPendingCount}</span>
                 )}
@@ -325,6 +362,52 @@ export default function NursingLayout({ children }: { children: React.ReactNode 
           {children}
         </main>
       </div>
+
+      {/* Floating Toast for Nursing Notifications */}
+      {actionToast && (
+        <div
+          className="no-print"
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: 24,
+            right: 24,
+            zIndex: 10000,
+            background: actionToast.type === 'danger' ? '#FEF2F2' : actionToast.type === 'warning' ? '#FFFBEB' : actionToast.type === 'success' ? '#ECFDF5' : '#EFF6FF',
+            border: `2px solid ${actionToast.type === 'danger' ? '#EF4444' : actionToast.type === 'warning' ? '#F59E0B' : actionToast.type === 'success' ? '#10B981' : '#3B82F6'}`,
+            borderRadius: 12,
+            padding: '12px 16px',
+            maxWidth: 420,
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10
+          }}
+        >
+          <ShieldCheck
+            size={18}
+            color={actionToast.type === 'danger' ? '#DC2626' : actionToast.type === 'warning' ? '#D97706' : actionToast.type === 'success' ? '#059669' : '#2563EB'}
+            style={{ flexShrink: 0 }}
+          />
+          <div style={{
+            flex: 1,
+            fontSize: 13,
+            fontWeight: 700,
+            color: actionToast.type === 'danger' ? '#991B1B' : actionToast.type === 'warning' ? '#92400E' : actionToast.type === 'success' ? '#065F46' : '#1E40AF'
+          }}>
+            {actionToast.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 2 }}
+            aria-label="Dismiss notification"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
