@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Tv, Upload, Trash2, ArrowUp, ArrowDown, ExternalLink,
-  CheckCircle2, Clock, Megaphone, Image as ImageIcon, RefreshCw, Save
+  CheckCircle2, Clock, Megaphone, Image as ImageIcon, RefreshCw, Save, Loader2, X
 } from 'lucide-react';
 import { CURRENT_TAB_ID } from '@/store';
 
@@ -48,6 +48,8 @@ export default function AdminWaitingScreenPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string>('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [slideIntervalSeconds, setSlideIntervalSeconds] = useState<number>(6);
   const [announcement, setAnnouncement] = useState<string>('');
@@ -55,28 +57,35 @@ export default function AdminWaitingScreenPage() {
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
-    setTimeout(() => setToast(prev => (prev?.text === text ? null : prev)), 4000);
+    setTimeout(() => setToast(prev => (prev?.text === text ? null : prev)), 4500);
   };
 
-  const loadManifest = async () => {
-    setLoading(true);
+  const loadManifest = async (showSpinner: boolean = true) => {
+    if (showSpinner) setLoading(true);
     try {
-      const res = await fetch('/api/waiting-screen-media', { cache: 'no-store' });
+      const res = await fetch(`/api/waiting-screen-media?t=${Date.now()}`, { cache: 'no-store' });
       const json = await res.json();
       if (json?.success && json.data) {
         setManifest(json.data);
         setSlideIntervalSeconds(json.data.slideIntervalSeconds || 6);
         setAnnouncement(json.data.announcement || '');
+        if (json.data.updatedAt) {
+          setLastSavedAt(
+            new Date(json.data.updatedAt).toLocaleTimeString('en-IN', {
+              hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+            })
+          );
+        }
       }
     } catch {
       showToast('error', 'Failed to load waiting screen media.');
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadManifest();
+    loadManifest(true);
   }, []);
 
   const handleUploadFiles = async (files: FileList | null) => {
@@ -94,9 +103,9 @@ export default function AdminWaitingScreenPage() {
         showToast('error', json?.error || 'Image upload failed.');
         return;
       }
-      setManifest(json.data);
+      await loadManifest(false);
       broadcastWaitingScreenUpdate();
-      showToast('success', `${files.length} image${files.length > 1 ? 's' : ''} uploaded and synced live to Waiting Screen TV!`);
+      showToast('success', `${files.length} image${files.length > 1 ? 's' : ''} uploaded & saved to Waiting Screen TV!`);
     } catch {
       showToast('error', 'Network error while uploading image.');
     } finally {
@@ -145,23 +154,28 @@ export default function AdminWaitingScreenPage() {
 
   const handleSaveSettings = async () => {
     setSavingSettings(true);
+    setJustSaved(false);
     try {
       const res = await fetch('/api/waiting-screen-media', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          imageIds: manifest.images.map(i => i.id),
           slideIntervalSeconds,
           announcement,
         }),
       });
       const json = await res.json();
-      if (json?.success && json.data) {
-        setManifest(json.data);
-        broadcastWaitingScreenUpdate();
-        showToast('success', 'Waiting Screen TV settings saved and pushed live!');
-      } else {
+      if (!res.ok || !json?.success) {
         showToast('error', json?.error || 'Failed to save settings.');
+        return;
       }
+      // Reload fresh verified manifest from server so UI reflects exact saved state
+      await loadManifest(false);
+      broadcastWaitingScreenUpdate();
+      setJustSaved(true);
+      showToast('success', 'Saved & pushed live to Waiting Screen TV!');
+      setTimeout(() => setJustSaved(false), 3500);
     } catch {
       showToast('error', 'Failed to save settings.');
     } finally {
@@ -188,7 +202,7 @@ export default function AdminWaitingScreenPage() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
-            onClick={loadManifest}
+            onClick={() => loadManifest(true)}
             className="btn btn-outline btn-sm"
             style={{ fontWeight: 700 }}
           >
@@ -412,18 +426,86 @@ export default function AdminWaitingScreenPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: justSaved ? '#047857' : '#64748B', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {lastSavedAt ? (
+              <>
+                <CheckCircle2 size={14} color="#059669" />
+                <span>Saved &amp; synced to TV (Last saved: {lastSavedAt})</span>
+              </>
+            ) : (
+              <span>Ready to save settings to Waiting Screen TV.</span>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={handleSaveSettings}
             disabled={savingSettings}
             className="btn btn-primary"
-            style={{ background: '#059669', borderColor: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{
+              background: justSaved ? '#047857' : '#059669',
+              borderColor: justSaved ? '#047857' : '#059669',
+              fontWeight: 800,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              minWidth: 230,
+              justifyContent: 'center'
+            }}
           >
-            <Save size={15} /> {savingSettings ? 'Saving...' : 'Save & Push to Waiting Screen TV'}
+            {savingSettings ? (
+              <>
+                <Loader2 size={15} style={{ animation: 'spin 0.8s linear infinite' }} /> Saving &amp; Loading...
+              </>
+            ) : justSaved ? (
+              <>
+                <CheckCircle2 size={15} /> Saved &amp; Pushed to TV ✓
+              </>
+            ) : (
+              <>
+                <Save size={15} /> Save &amp; Push to Waiting Screen TV
+              </>
+            )}
           </button>
         </div>
       </div>
+
+      {/* Floating Bottom-Right Toast (Always visible even when scrolled down) */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: 24,
+            right: 24,
+            zIndex: 10000,
+            padding: '12px 16px',
+            borderRadius: 12,
+            background: toast.type === 'success' ? '#ECFDF5' : '#FEF2F2',
+            border: `2px solid ${toast.type === 'success' ? '#10B981' : '#EF4444'}`,
+            color: toast.type === 'success' ? '#065F46' : '#991B1B',
+            fontWeight: 800,
+            fontSize: 13,
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            maxWidth: 420
+          }}
+        >
+          <CheckCircle2 size={17} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>{toast.text}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 2 }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

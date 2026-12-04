@@ -39,7 +39,7 @@ export default function WaitingRoomScreen() {
   // Fetch Admin-uploaded images & settings from /api/waiting-screen-media
   const fetchWaitingMedia = useCallback(async () => {
     try {
-      const res = await fetch('/api/waiting-screen-media', { cache: 'no-store' });
+      const res = await fetch(`/api/waiting-screen-media?t=${Date.now()}`, { cache: 'no-store' });
       const json = await res.json();
       if (json?.success && json.data) {
         const urls: string[] = Array.isArray(json.data.images)
