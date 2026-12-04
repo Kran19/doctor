@@ -1,0 +1,29 @@
+[
+  {
+    "id": "proc-1796303250951-wswd",
+    "patientId": "pat-1796211304922",
+    "name": "eded",
+    "category": "Clinical Procedure",
+    "createdAt": "03/12/2026",
+    "therapist": "Dr. Raj Valaki",
+    "bodyPart": "rere",
+    "doctorObservation": "",
+    "sessions": [
+      {
+        "id": "sess-proc-1796303250951-wswd-1",
+        "procedureId": "proc-1796303250951-wswd",
+        "sessionNumber": 1,
+        "date": "03/12/2026",
+        "therapist": "Dr. Raj Valaki",
+        "bodyPart": "rere",
+        "doctorObservation": "Clinical protocol initiated.",
+        "efficacy": "",
+        "status": "Done",
+        "beforeImages": [],
+        "afterImages": [],
+        "subSections": [],
+        "sections": []
+      }
+    ]
+  }
+]

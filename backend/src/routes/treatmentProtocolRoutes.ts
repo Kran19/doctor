@@ -5,15 +5,6 @@ import { requireRoles } from '../middleware/auth';
 
 const router = Router();
 
-router.get('/', asyncHandler(async (_req: Request, res: Response) => {
-  const records = await TreatmentProtocolService.getAll();
-  res.json({
-    success: true,
-    count: records.length,
-    data: records,
-  });
-}));
-
 router.get('/patient/:patientId', asyncHandler(async (req: Request, res: Response) => {
   const records = await TreatmentProtocolService.getByPatientId(req.params.patientId);
   res.json({

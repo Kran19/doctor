@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import {
-  Activity, LayoutGrid, Users, User, Clock, Wallet, Layers,
+  Activity, LayoutGrid, Users, User, Clock, Wallet,
   Settings, Calendar, Maximize2, Minimize2, ChevronDown,
   LogOut, Tv, X, ArrowUpRight,
   ShieldCheck, AlertTriangle, Stethoscope, Sparkles, Menu
@@ -22,7 +22,6 @@ const PRIMARY_NAV_ITEMS: DoctorNavItem[] = [
   { label: 'DASHBOARD', href: '/doctor/dashboard', icon: LayoutGrid },
   { label: 'PATIENTS', href: '/doctor/patients/list', icon: User },
   { label: 'OPD QUEUE', href: '/doctor/queue', icon: Users, showBadge: true },
-  { label: 'PROTOCOLS', href: '/doctor/protocols', icon: Layers },
   { label: 'BILLING', href: '/doctor/billing-view', icon: Wallet },
 ];
 

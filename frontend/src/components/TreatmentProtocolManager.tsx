@@ -209,29 +209,7 @@ export default function TreatmentProtocolManager({
         }
       }
 
-      // Deduplicate mirrored copies of the same protocol across multiple visits (by protocol.id)
-      const dedupedByProtoId = new Map<string, SavedTreatmentProtocolEntry>();
-      const rawSorted = Array.from(mergedMap.values()).sort(
-        (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-      );
-      for (const entry of rawSorted) {
-        const pid = entry.protocol?.id && entry.protocol.id !== 'proto-default'
-          ? entry.protocol.id
-          : entry.recordKey;
-        const existing = dedupedByProtoId.get(pid);
-        if (!existing) {
-          dedupedByProtoId.set(pid, entry);
-        } else {
-          // Prefer the entry that has more sessions or a more recent update
-          const entryDone = entry.sessions.filter(s => s.status === 'Done').length;
-          const existDone = existing.sessions.filter(s => s.status === 'Done').length;
-          if (entryDone > existDone || (entryDone === existDone && entry.sessions.length > existing.sessions.length)) {
-            dedupedByProtoId.set(pid, entry);
-          }
-        }
-      }
-
-      const sortedList = Array.from(dedupedByProtoId.values()).sort(
+      const sortedList = Array.from(mergedMap.values()).sort(
         (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
       );
       setPatientProtocols(sortedList);
@@ -1311,122 +1289,61 @@ export default function TreatmentProtocolManager({
               Interval: {protocolForm.intervalDays} Days
             </span>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-              {liveCalculatedFutureDates.map((dateStr, i) => {
-                const existingSess = activeSessions[i];
-                const isDoneSess = existingSess?.status === 'Done';
-                const firstPendingIdx = activeSessions.findIndex(s => s.status !== 'Done' && s.status !== 'Cancelled');
-                const isNextSess = activeSessions.length > 0 ? i === firstPendingIdx : i === 0;
-                return (
-                  <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    {i > 0 && <span style={{ color: '#0284C7', fontWeight: 900 }}>→</span>}
-                    <span style={{
-                      background: isDoneSess ? '#DCFCE7' : isNextSess ? '#DBEAFE' : '#FFFFFF',
-                      color: isDoneSess ? '#15803D' : isNextSess ? '#0369A1' : '#0F172A',
-                      fontWeight: 800,
-                      fontFamily: 'monospace',
-                      padding: '3px 9px',
-                      borderRadius: 5,
-                      border: isDoneSess ? '1.5px solid #86EFAC' : isNextSess ? '1.5px solid #38BDF8' : '1px solid #CBD5E1',
-                      fontSize: 11.5
-                    }}>
-                      {isDoneSess ? '✓ ' : isNextSess ? '→ ' : ''}Session {i + 1}: {dateStr}
-                    </span>
+              {liveCalculatedFutureDates.map((dateStr, i) => (
+                <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  {i > 0 && <span style={{ color: '#0284C7', fontWeight: 900 }}>→</span>}
+                  <span style={{
+                    background: i === 0 ? '#DCFCE7' : '#FFFFFF',
+                    color: i === 0 ? '#15803D' : '#0F172A',
+                    fontWeight: 800,
+                    fontFamily: 'monospace',
+                    padding: '3px 9px',
+                    borderRadius: 5,
+                    border: i === 0 ? '1px solid #86EFAC' : '1px solid #CBD5E1',
+                    fontSize: 11.5
+                  }}>
+                    Session {i + 1}: {dateStr}
                   </span>
-                );
-              })}
+                </span>
+              ))}
             </div>
           </div>
 
-          <span className="badge" style={{
-            background: (protocolForm.billingMode ?? 'session_wise') === 'session_wise' ? '#0284C7' : '#059669',
-            color: '#FFFFFF',
-            fontSize: 11,
-            fontWeight: 800,
-            padding: '5px 10px'
-          }}>
-            {(protocolForm.billingMode ?? 'session_wise') === 'session_wise'
-              ? `⚡ Session-Wise: ₹${(protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 0) / Math.max(1, protocolForm.totalSessions))).toLocaleString('en-IN')} / session`
-              : `📦 Full Package: ₹${(protocolForm.total || 0).toLocaleString('en-IN')} Upfront (All ${protocolForm.totalSessions} Sessions)`}
-          </span>
-        </div>
-
-        {/* Highlighted Primary Action Spotlight: ✓ Done — Auto Upgrade Schedule */}
-        {(() => {
-          const doneCount = activeSessions.filter(s => s.status === 'Done').length;
-          const needsInitialBuild = activeSessions.length === 0;
-          return (
-            <div style={{
-              marginTop: 12,
-              padding: '12px 16px',
-              borderRadius: 10,
-              background: 'linear-gradient(135deg, #ECFDF5 0%, #F0FDFA 50%, #EFF6FF 100%)',
-              border: '2px solid #10B981',
-              boxShadow: '0 4px 16px rgba(16, 185, 129, 0.14)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="badge" style={{
+              background: (protocolForm.billingMode ?? 'session_wise') === 'session_wise' ? '#0284C7' : '#059669',
+              color: '#FFFFFF',
+              fontSize: 11,
+              fontWeight: 800,
+              padding: '5px 10px'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: '50%',
-                  background: '#10B981',
-                  boxShadow: '0 0 0 4px rgba(16, 185, 129, 0.25)',
-                  flexShrink: 0,
-                  animation: needsInitialBuild ? 'pulse 1.5s infinite' : undefined
-                }} />
-                <div>
-                  <div style={{ fontSize: 12.5, fontWeight: 900, color: '#065F46' }}>
-                    {needsInitialBuild
-                      ? `Confirm & Create ${protocolForm.totalSessions} Scheduled Session${protocolForm.totalSessions > 1 ? 's' : ''}`
-                      : `Schedule Upgrade Ready (${doneCount}/${activeSessions.length} Completed Preserved)`}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#047857', marginTop: 1 }}>
-                    {needsInitialBuild
-                      ? 'Saves protocol to patient history and unlocks session cards below.'
-                      : 'Updates pending dates & pricing automatically while keeping all completed visits locked.'}
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleApplyAutoGeneratedSchedule}
-                style={{
-                  background: 'linear-gradient(135deg, #059669 0%, #0D9488 55%, #0284C7 100%)',
-                  color: '#FFFFFF',
-                  border: '1.5px solid rgba(255, 255, 255, 0.35)',
-                  fontWeight: 900,
-                  fontSize: 13.5,
-                  letterSpacing: '0.01em',
-                  padding: '10px 22px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  borderRadius: 10,
-                  boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.22), 0 8px 20px rgba(5, 150, 105, 0.35)',
-                  cursor: 'pointer',
-                  transition: 'transform 0.15s ease, box-shadow 0.15s ease'
-                }}
-              >
-                <Sparkles size={16} />
-                <span>✓ Done — Auto Upgrade Schedule</span>
-                <span style={{
-                  background: 'rgba(255, 255, 255, 0.22)',
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 900
-                }}>
-                  {protocolForm.totalSessions} Sessions
-                </span>
-              </button>
-            </div>
-          );
-        })()}
+              {(protocolForm.billingMode ?? 'session_wise') === 'session_wise'
+                ? `⚡ Session-Wise: ₹${(protocolForm.ratePerSession || Math.round((protocolForm.afterDiscountPrice || 0) / Math.max(1, protocolForm.totalSessions))).toLocaleString('en-IN')} / session`
+                : `📦 Full Package: ₹${(protocolForm.total || 0).toLocaleString('en-IN')} Upfront (All ${protocolForm.totalSessions} Sessions)`}
+            </span>
+            <button
+              type="button"
+              onClick={handleApplyAutoGeneratedSchedule}
+              className="btn btn-sm"
+              style={{
+                background: '#10B981',
+                color: '#FFFFFF',
+                border: 'none',
+                fontWeight: 900,
+                fontSize: 12,
+                padding: '6px 14px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                borderRadius: 6,
+                boxShadow: '0 2px 6px rgba(16, 185, 129, 0.3)',
+                cursor: 'pointer'
+              }}
+            >
+              <CheckCircle2 size={14} /> ✓ Done — Auto Upgrade Schedule
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ============================================================ */}

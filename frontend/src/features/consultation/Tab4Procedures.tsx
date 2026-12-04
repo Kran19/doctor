@@ -1,8 +1,8 @@
 'use client';
 import React from 'react';
-import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ExternalLink, FileText, Layers } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, FileText, Layers, Printer, Save } from 'lucide-react';
 import ProcedureConsentForm, { type ConsentPatientInfo } from '@/components/ProcedureConsentForm';
+import TreatmentProtocolManager from '@/components/TreatmentProtocolManager';
 import type { Patient, ProcedureExecutionItem } from '@/store';
 
 export interface Tab4ProceduresProps {
@@ -79,67 +79,18 @@ export default function Tab4Procedures({
                   </div>
                 </div>
 
-                {/* Sub-Tab 1 Content: Separate Patient-Level Treatment Protocol Launcher */}
+                {/* Sub-Tab 1 Content: Level 1 & 2 Treatment Protocol & Session Execution */}
                 {procedureSubTab === 'protocol' && (
-                  <div style={{
-                    background: '#FFFFFF',
-                    borderRadius: 12,
-                    border: '1.5px solid #BAE6FD',
-                    padding: '24px 26px',
-                    marginBottom: 20,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 16,
-                    boxShadow: '0 2px 10px rgba(2, 132, 199, 0.06)'
-                  }}>
-                    <div style={{ maxWidth: 680 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                        <span style={{
-                          background: '#E0F2FE',
-                          color: '#0369A1',
-                          fontSize: 11,
-                          fontWeight: 800,
-                          padding: '3px 10px',
-                          borderRadius: 999
-                        }}>
-                          Separate Section • Independent of Visits
-                        </span>
-                      </div>
-                      <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#0F172A' }}>
-                        Treatment Protocol &amp; Multi-Session Tracker
-                      </h3>
-                      <p style={{ margin: '6px 0 0', fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
-                        Treatment protocols for <strong>{patient.firstName} {patient.lastName}</strong> are managed in their own dedicated patient-level section separate from individual OPD visits — so multi-session packages, completed sessions, and schedules persist across all visits.
-                      </p>
-                      {uniqueProcedures.length > 0 && (
-                        <div style={{ marginTop: 10, fontSize: 12, fontWeight: 700, color: '#0369A1' }}>
-                          Active Sessions Recorded: {uniqueProcedures.filter(p => p.status === 'Done').length} / {uniqueProcedures.length} Done
-                        </div>
-                      )}
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                      <Link href={patient.id ? `/doctor/patients/${patient.id}/protocols` : '/doctor/protocols'}>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          style={{
-                            background: '#0369A1',
-                            borderColor: '#0369A1',
-                            fontWeight: 800,
-                            padding: '10px 18px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 7
-                          }}
-                        >
-                          <Layers size={15} /> Open Treatment Protocols <ExternalLink size={14} />
-                        </button>
-                      </Link>
-                    </div>
-                  </div>
+                  <TreatmentProtocolManager
+                    caseId={caseId}
+                    patientId={patient.id}
+                    mode="doctor"
+                    patientName={`${patient.firstName} ${patient.lastName}`}
+                    onChanged={() => {
+                      const s = getSession(caseId);
+                      if (s) loadSession(caseId);
+                    }}
+                  />
                 )}
 
                 {/* Sub-Tab 2 Content: Procedural Informed Consent Module */}
