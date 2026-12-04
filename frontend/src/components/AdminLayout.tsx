@@ -99,22 +99,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { label: 'Lab Tests', href: '/admin/lab', icon: Sparkles },
         { label: 'Consent Forms', href: '/admin/consent-forms', icon: FileText, badge: '12 Forms', badgeColor: '#059669' },
       ]
-    },
-    {
-      title: 'SETTINGS & SECURITY',
-      items: [
-        {
-          label: 'Security',
-          href: '/admin/security-command-center',
-          icon: ShieldCheck,
-          badge: threatCount > 0 ? `${threatCount} Alert` : undefined,
-          badgeColor: '#dc2626'
-        },
-        { label: 'Clinic Settings', href: '/admin/settings', icon: Settings },
-        { label: 'Help & Support', href: '/admin/support', icon: LifeBuoy },
-      ]
     }
-  ], [threatCount, lowStockCount, activeQueueCount]);
+  ], [lowStockCount, activeQueueCount]);
 
   // Filtered navigation when searching in the sidebar
   const filteredSections = useMemo(() => {
@@ -458,14 +444,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   </div>
                 </div>
               </div>
-
-              <Link
-                href="/admin/settings"
-                title="Admin Settings"
-                style={{ color: '#94A3B8', display: 'flex', alignItems: 'center', padding: 4 }}
-              >
-                <Settings size={15} />
-              </Link>
             </div>
           ) : (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -517,12 +495,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           }}>
             <ShieldAlert size={18} />
             <span>GLOBAL EMERGENCY LOCKDOWN ACTIVE — All clinical terminals locked in read-only mode. Superadmin access maintained.</span>
-            <Link
-              href="/admin/security-command-center"
-              style={{ color: '#FFFFFF', textDecoration: 'underline', fontWeight: 900, marginLeft: 8 }}
-            >
-              Manage SOC Controls ➔
-            </Link>
           </div>
         )}
 
@@ -622,47 +594,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     <div style={{ fontSize: 10.5, color: '#64748B' }}>Practice Owner & Medical Director</div>
                     <div style={{ fontSize: 9.5, color: '#4338CA', fontWeight: 700, marginTop: 2 }}>Role: ADMIN (Priority 1)</div>
                   </div>
-
-                  <Link
-                    href="/admin/settings"
-                    onClick={() => setShowUserDropdown(false)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
-                      borderRadius: 6, fontSize: 12, color: '#334155', textDecoration: 'none'
-                    }}
-                    className="hover:bg-slate-50"
-                  >
-                    <Settings size={14} color="#64748B" />
-                    <span>Clinic Configuration</span>
-                  </Link>
-
-                  <Link
-                    href="/admin/security-command-center"
-                    onClick={() => setShowUserDropdown(false)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
-                      borderRadius: 6, fontSize: 12, color: '#334155', textDecoration: 'none'
-                    }}
-                    className="hover:bg-slate-50"
-                  >
-                    <ShieldCheck size={14} color="#DC2626" />
-                    <span>Security & Access Control</span>
-                  </Link>
-
-                  <Link
-                    href="/admin/support"
-                    onClick={() => setShowUserDropdown(false)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
-                      borderRadius: 6, fontSize: 12, color: '#334155', textDecoration: 'none'
-                    }}
-                    className="hover:bg-slate-50"
-                  >
-                    <HelpCircle size={14} color="#059669" />
-                    <span>Technical Support</span>
-                  </Link>
-
-                  <div style={{ height: 1, background: '#F1F5F9', margin: '3px 0' }} />
 
                   <Link
                     href="/login"

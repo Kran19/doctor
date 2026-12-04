@@ -591,11 +591,8 @@ export default function AdminDashboardPage() {
               <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <ShieldCheck size={18} color="#4338ca" /> Recent Security & Clinical Audit Events
               </h3>
-              <div style={{ fontSize: '0.8rem', color: '#64748b' }}>SOC SIEM audit stream with live severity tags.</div>
+              <div style={{ fontSize: '0.8rem', color: '#64748b' }}>Recent audit stream with live severity tags.</div>
             </div>
-            <Link href="/admin/security-command-center" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#4338ca', textDecoration: 'none' }}>
-              Full SOC Center ➔
-            </Link>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -718,25 +715,8 @@ export default function AdminDashboardPage() {
                 <Clock size={18} />
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#0F172A' }}>HRMS & Overtime</div>
+                <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#0F172A' }}>Attendance &amp; Leave</div>
                 <div style={{ fontSize: '0.75rem', color: '#64748B' }}>Daily Attendance Log</div>
-              </div>
-            </Link>
-
-            <Link
-              href="/admin/settings"
-              style={{
-                padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC',
-                textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, transition: 'all 0.15s'
-              }}
-              className="hover:border-indigo-400"
-            >
-              <div style={{ width: 34, height: 34, borderRadius: 6, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569' }}>
-                <Settings size={18} />
-              </div>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#0F172A' }}>Prescription Layout</div>
-                <div style={{ fontSize: '0.75rem', color: '#64748B' }}>Designer & Margins</div>
               </div>
             </Link>
           </div>
