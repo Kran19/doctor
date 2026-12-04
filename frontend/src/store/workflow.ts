@@ -5,6 +5,7 @@ import {
   type BillItem, type BillRecord, type PaymentMode, type QueueEntry
 } from './index';
 import { atomic } from './persistence';
+import { billingApi, queueApi } from '@/services/apiClient';
 
 export const generateClientId = (): string => Date.now().toString() + Math.random().toString(36).substring(2);
 
@@ -265,7 +266,29 @@ export function settleAndFinalize(billId: string, tenders: Tender[], requestId: 
         billingStatus: 'PAID',
         ...(matchingQueue.status === 'BILLING_PENDING' ? { status: 'COMPLETED', stage: 'COMPLETED' } : {}),
       });
+      if (matchingQueue.status === 'BILLING_PENDING') {
+        queueApi.updateStatus(matchingQueue.id, 'COMPLETED').catch(() => {});
+      }
     }
+
+    // Persist finalized PAID invoice to PostgreSQL so all Reception/Doctor devices stay in sync
+    billingApi.create({
+      id: finalBill.id,
+      invoice_number: finalBill.invoiceNumber,
+      case_id: finalBill.encounterId || '',
+      patient_id: finalBill.patientId,
+      patient_name: finalBill.patientName,
+      doctor_name: finalBill.doctorName,
+      gross_amount: finalBill.netAmount + (finalBill.discountAmount || 0),
+      discount_amount: finalBill.discountAmount || 0,
+      tax_amount: 0,
+      net_amount: finalBill.netAmount,
+      paid_amount: finalBill.collectedAmount || finalBill.netAmount,
+      balance_amount: 0,
+      payment_status: 'PAID',
+      payment_mode: finalBill.paymentMode || 'CASH',
+      items: finalBill.items || [],
+    }).catch(() => {});
 
     return finalBill;
   });
@@ -319,6 +342,7 @@ export function discharge(encounterId: string) {
       closedAt: nowIso,
       billingStatus: 'PAID',
     });
+    queueApi.updateStatus(entry.id, 'COMPLETED').catch(() => {});
   }
 
   useBillingStore.setState({

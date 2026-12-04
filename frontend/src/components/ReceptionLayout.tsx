@@ -6,9 +6,10 @@ import {
   LayoutGrid, UserPlus, Search, SquareCheckBig, Users,
   Wallet, Maximize2, Minimize2, ChevronDown,
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
-  X, Bell, Menu, RefreshCw
+  X, Bell, Menu, RefreshCw, Printer, CreditCard, Banknote, Smartphone
 } from 'lucide-react';
-import { useUIStore, useQueueStore, useBillingStore, playChimeTone, resetAllStoresToDefault } from '@/store';
+import { useUIStore, useQueueStore, useBillingStore, playChimeTone, resetAllStoresToDefault, type PaymentMode } from '@/store';
+import { generateBill, settleAndFinalize, generateClientId, totals } from '@/store/workflow';
 
 interface NavItem {
   label: string;
@@ -46,13 +47,19 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const [liveToast, setLiveToast] = useState<{ message: string; caseId?: string; token?: string } | null>(null);
   const [handoverModal, setHandoverModal] = useState<{
     caseId: string;
+    billId?: string;
     patientName: string;
     token: string;
     doctorName: string;
     netAmount: number;
     balanceDue: number;
     itemCount: number;
+    items: Array<{ name: string; total: number; quantity: number }>;
   } | null>(null);
+  const [quickPayMode, setQuickPayMode] = useState<PaymentMode>('UPI');
+  const [quickPayRef, setQuickPayRef] = useState('');
+  const [quickPayError, setQuickPayError] = useState('');
+  const [quickPayReceipt, setQuickPayReceipt] = useState<{ billId: string; invoiceNumber: string; amount: number; mode: PaymentMode } | null>(null);
   const [actionToast, setActionToast] = useState<{ id: string; type: string; message: string } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
 
@@ -78,28 +85,57 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const buildHandoverPayload = (cId: string, fallbackName?: string, fallbackToken?: string, fallbackDoctor?: string) => {
     const qEntry = queue.find(q => q.caseNumber === cId);
     const matchedBill = bills.find(b => b.encounterId === cId || (qEntry?.patientId && b.patientId === qEntry.patientId && b.balance > 0));
-    const netAmount = matchedBill?.netAmount ?? qEntry?.consultationFee ?? 0;
-    const balanceDue = matchedBill ? matchedBill.balance : netAmount;
+    const billTotals = matchedBill ? totals(matchedBill) : null;
+    const netAmount = billTotals ? billTotals.net : (matchedBill?.netAmount ?? qEntry?.consultationFee ?? 500);
+    const balanceDue = billTotals ? billTotals.outstanding : (matchedBill ? matchedBill.balance : netAmount);
+    const items = (matchedBill?.items || []).map(it => ({
+      name: it.name,
+      total: Number(it.total) || 0,
+      quantity: Number(it.quantity) || 1,
+    }));
     return {
       caseId: cId,
+      billId: matchedBill?.id,
       patientName: qEntry?.patientName || matchedBill?.patientName || fallbackName || 'Patient',
       token: qEntry?.tokenDisplay || fallbackToken || 'OPD',
       doctorName: qEntry?.doctorName || matchedBill?.doctorName || fallbackDoctor || 'Consulting Doctor',
       netAmount,
       balanceDue,
-      itemCount: matchedBill?.items?.length || 1,
+      itemCount: items.length || 1,
+      items: items.length > 0 ? items : [{ name: 'Consultation Fee', total: netAmount, quantity: 1 }],
     };
   };
 
   // Automatically surface the Billing Handover Pop-Up if a doctor finalized a patient into BILLING_PENDING
   useEffect(() => {
-    if (handoverModal) return;
+    if (handoverModal) {
+      // Keep open modal amounts synced live if billing/queue finishes updating from backend
+      if (!quickPayReceipt) {
+        const refreshed = buildHandoverPayload(
+          handoverModal.caseId,
+          handoverModal.patientName,
+          handoverModal.token,
+          handoverModal.doctorName
+        );
+        if (
+          refreshed.balanceDue !== handoverModal.balanceDue ||
+          refreshed.itemCount !== handoverModal.itemCount ||
+          refreshed.billId !== handoverModal.billId
+        ) {
+          setHandoverModal(refreshed);
+        }
+      }
+      return;
+    }
     const acked = getAckHandovers();
     const pendingHandover = [...queue].reverse().find(
       q => q.status === 'BILLING_PENDING' && q.caseNumber && !acked.has(q.caseNumber)
     );
     if (pendingHandover) {
       playChimeTone('session_ended');
+      setQuickPayReceipt(null);
+      setQuickPayError('');
+      setQuickPayRef('');
       setHandoverModal(buildHandoverPayload(
         pendingHandover.caseNumber,
         pendingHandover.patientName,
@@ -107,7 +143,31 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
         pendingHandover.doctorName
       ));
     }
-  }, [queue, bills, handoverModal]);
+  }, [queue, bills, handoverModal, quickPayReceipt]);
+
+  const handleQuickCollectPayment = () => {
+    if (!handoverModal) return;
+    setQuickPayError('');
+    try {
+      const targetBill = generateBill(handoverModal.caseId);
+      const t = totals(targetBill);
+      const payAmt = t.outstanding;
+      const settled = settleAndFinalize(
+        targetBill.id,
+        payAmt > 0 ? [{ mode: quickPayMode, amount: payAmt, reference: quickPayRef.trim() || undefined, provider: quickPayMode }] : [],
+        generateClientId()
+      );
+      markHandoverAck(handoverModal.caseId);
+      setQuickPayReceipt({
+        billId: settled.id,
+        invoiceNumber: settled.invoiceNumber || handoverModal.caseId,
+        amount: payAmt,
+        mode: quickPayMode,
+      });
+    } catch (err: any) {
+      setQuickPayError(err instanceof Error ? err.message : 'Unable to settle payment.');
+    }
+  };
 
   const prevEventTime = useRef<number>(0);
   const lastSeenNotifId = useRef<string | null>(notifications[0]?.id ?? null);
@@ -198,6 +258,9 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
       // Dual-tone synthesizer audio cue (High C 1046.5Hz + A5 880Hz)
       playChimeTone('session_ended');
       if (lastEvent.caseId && lastEvent.status === 'BILLING_PENDING') {
+        setQuickPayReceipt(null);
+        setQuickPayError('');
+        setQuickPayRef('');
         setHandoverModal(buildHandoverPayload(
           lastEvent.caseId,
           lastEvent.patientName,
@@ -754,55 +817,197 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
                 border: '1px solid #E2E8F0',
                 borderRadius: 10,
                 padding: '12px 14px',
-                marginBottom: 16
+                marginBottom: 12
               }}>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
                     Pending Balance Due ({handoverModal.itemCount} {handoverModal.itemCount === 1 ? 'item' : 'items'})
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 900, color: handoverModal.balanceDue > 0 ? '#DC2626' : '#059669' }}>
-                    ₹{handoverModal.balanceDue.toLocaleString('en-IN')}
+                  <div style={{ fontSize: 22, fontWeight: 900, color: quickPayReceipt ? '#059669' : (handoverModal.balanceDue > 0 ? '#DC2626' : '#059669') }}>
+                    ₹{(quickPayReceipt ? 0 : handoverModal.balanceDue).toLocaleString('en-IN')}
                   </div>
                 </div>
                 <span style={{
                   fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999,
-                  background: handoverModal.balanceDue > 0 ? '#FEF2F2' : '#ECFDF5',
-                  color: handoverModal.balanceDue > 0 ? '#B91C1C' : '#047857',
-                  border: `1px solid ${handoverModal.balanceDue > 0 ? '#FECACA' : '#A7F3D0'}`
+                  background: quickPayReceipt || handoverModal.balanceDue <= 0 ? '#ECFDF5' : '#FEF2F2',
+                  color: quickPayReceipt || handoverModal.balanceDue <= 0 ? '#047857' : '#B91C1C',
+                  border: `1px solid ${quickPayReceipt || handoverModal.balanceDue <= 0 ? '#A7F3D0' : '#FECACA'}`
                 }}>
-                  {handoverModal.balanceDue > 0 ? 'BILLING PENDING' : 'SETTLED / FOC'}
+                  {quickPayReceipt ? 'PAID & FINALIZED' : (handoverModal.balanceDue > 0 ? 'BILLING PENDING' : 'SETTLED / FOC')}
                 </span>
               </div>
 
-              <p style={{ fontSize: 11.5, color: '#64748B', margin: '0 0 16px' }}>
-                If you close this popup, this patient will remain listed in the <strong>Billing Page</strong> under Doctor Handover — Pending Billing until settled.
-              </p>
+              {/* Compact Itemized Charges Preview */}
+              {handoverModal.items.length > 0 && !quickPayReceipt && (
+                <div style={{
+                  maxHeight: 110,
+                  overflowY: 'auto',
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                  marginBottom: 12,
+                  fontSize: 12
+                }}>
+                  {handoverModal.items.map((it, idx) => (
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: idx < handoverModal.items.length - 1 ? '1px dashed #F1F5F9' : 'none' }}>
+                      <span style={{ color: '#334155', fontWeight: 600 }}>{it.name} {it.quantity > 1 ? `×${it.quantity}` : ''}</span>
+                      <span style={{ color: '#0F172A', fontWeight: 800 }}>₹{it.total.toLocaleString('en-IN')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              {quickPayReceipt ? (
+                <div style={{
+                  background: '#ECFDF5',
+                  border: '1.5px solid #86EFAC',
+                  borderRadius: 10,
+                  padding: '12px 14px',
+                  marginBottom: 14,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10
+                }}>
+                  <CheckCircle2 size={22} color="#059669" style={{ flexShrink: 0 }} />
+                  <div style={{ flex: 1, fontSize: 12.5, color: '#065F46' }}>
+                    <div style={{ fontWeight: 800 }}>Payment Collected Successfully!</div>
+                    <div>
+                      Invoice <strong style={{ fontFamily: 'monospace' }}>{quickPayReceipt.invoiceNumber}</strong> • ₹{quickPayReceipt.amount.toLocaleString('en-IN')} via {quickPayReceipt.mode}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                handoverModal.balanceDue > 0 && (
+                  <div style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    marginBottom: 14
+                  }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: 8 }}>
+                      Quick Collect Payment
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 8 }}>
+                      {([
+                        { mode: 'UPI' as PaymentMode, label: 'UPI', Icon: Smartphone },
+                        { mode: 'CASH' as PaymentMode, label: 'CASH', Icon: Banknote },
+                        { mode: 'CARD' as PaymentMode, label: 'CARD', Icon: CreditCard },
+                      ]).map(({ mode, label, Icon }) => {
+                        const active = quickPayMode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setQuickPayMode(mode)}
+                            style={{
+                              padding: '7px 8px',
+                              borderRadius: 8,
+                              border: active ? '2px solid #059669' : '1px solid #CBD5E1',
+                              background: active ? '#ECFDF5' : '#FFFFFF',
+                              color: active ? '#047857' : '#334155',
+                              fontWeight: 800,
+                              fontSize: 12,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 5
+                            }}
+                          >
+                            <Icon size={14} /> {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quickPayMode !== 'CASH' && (
+                      <input
+                        type="text"
+                        placeholder={`Optional ${quickPayMode} Reference / Txn ID`}
+                        value={quickPayRef}
+                        onChange={e => setQuickPayRef(e.target.value)}
+                        style={{
+                          width: '100%',
+                          height: 34,
+                          padding: '0 10px',
+                          borderRadius: 7,
+                          border: '1px solid #CBD5E1',
+                          fontSize: 12,
+                          marginBottom: 8,
+                          background: '#FFFFFF'
+                        }}
+                      />
+                    )}
+                    {quickPayError && (
+                      <div style={{ color: '#B91C1C', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
+                        {quickPayError}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleQuickCollectPayment}
+                      className="btn btn-primary"
+                      style={{
+                        width: '100%',
+                        background: '#059669',
+                        borderColor: '#059669',
+                        fontWeight: 800,
+                        fontSize: 13,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6
+                      }}
+                    >
+                      <CheckCircle2 size={15} /> Collect ₹{handoverModal.balanceDue.toLocaleString('en-IN')} ({quickPayMode}) &amp; Mark Paid
+                    </button>
+                  </div>
+                )
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => {
                     markHandoverAck(handoverModal.caseId);
                     setHandoverModal(null);
+                    setQuickPayReceipt(null);
                   }}
-                  className="btn btn-outline"
-                  style={{ fontWeight: 700, fontSize: 12.5 }}
+                  className="btn btn-outline btn-sm"
+                  style={{ fontWeight: 700, fontSize: 12 }}
                 >
-                  Close (Keep in Billing Page)
+                  {quickPayReceipt ? 'Done' : 'Keep in Billing Desk'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetCase = handoverModal.caseId;
-                    markHandoverAck(targetCase);
-                    setHandoverModal(null);
-                    router.push(`/reception/billing?caseId=${encodeURIComponent(targetCase)}`);
-                  }}
-                  className="btn btn-primary"
-                  style={{ background: '#EA580C', borderColor: '#EA580C', fontWeight: 800, fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Wallet size={15} /> Open Billing &amp; Collect Payment →
-                </button>
+                {quickPayReceipt ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = quickPayReceipt.billId;
+                      setHandoverModal(null);
+                      setQuickPayReceipt(null);
+                      router.push(`/reception/billing/invoice/${encodeURIComponent(targetId)}`);
+                    }}
+                    className="btn btn-primary btn-sm"
+                    style={{ background: '#0369A1', borderColor: '#0369A1', fontWeight: 800, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Printer size={14} /> Print Invoice (A4)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetCase = handoverModal.caseId;
+                      markHandoverAck(targetCase);
+                      setHandoverModal(null);
+                      router.push(`/reception/billing?caseId=${encodeURIComponent(targetCase)}`);
+                    }}
+                    className="btn btn-primary btn-sm"
+                    style={{ background: '#EA580C', borderColor: '#EA580C', fontWeight: 800, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Wallet size={14} /> Open Full Bill Details →
+                  </button>
+                )}
               </div>
             </div>
           </div>

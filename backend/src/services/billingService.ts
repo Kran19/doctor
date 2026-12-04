@@ -98,6 +98,44 @@ export class BillingService {
 
     if (isPostgresAvailable()) {
       try {
+        // Upsert by id or existing case_id so Doctor handover & Reception settlement always update the same live bill
+        const existingRes = invoice.case_id
+          ? await query('SELECT id, invoice_number FROM billing_invoices WHERE id = $1 OR case_id = $2 LIMIT 1', [invoice.id, invoice.case_id])
+          : await query('SELECT id, invoice_number FROM billing_invoices WHERE id = $1 LIMIT 1', [invoice.id]);
+
+        if (existingRes.rows.length > 0) {
+          const existingId = existingRes.rows[0].id;
+          const keepInvoiceNo = data.invoice_number || existingRes.rows[0].invoice_number || invoice.invoice_number;
+          const updSql = `
+            UPDATE billing_invoices SET
+              invoice_number = $1,
+              patient_name = COALESCE(NULLIF($2, ''), patient_name),
+              doctor_id = COALESCE(NULLIF($3, ''), doctor_id),
+              doctor_name = COALESCE(NULLIF($4, ''), doctor_name),
+              gross_amount = $5,
+              discount_amount = $6,
+              tax_amount = $7,
+              net_amount = $8,
+              paid_amount = $9,
+              balance_amount = $10,
+              payment_status = $11,
+              payment_mode = $12,
+              items = $13,
+              notes = $14,
+              updated_at = $15
+            WHERE id = $16
+            RETURNING *;
+          `;
+          const updRes = await query(updSql, [
+            keepInvoiceNo, invoice.patient_name, invoice.doctor_id, invoice.doctor_name,
+            invoice.gross_amount, invoice.discount_amount, invoice.tax_amount,
+            invoice.net_amount, invoice.paid_amount, invoice.balance_amount,
+            invoice.payment_status, invoice.payment_mode, JSON.stringify(invoice.items),
+            invoice.notes, now, existingId
+          ]);
+          return updRes.rows[0];
+        }
+
         const sql = `
           INSERT INTO billing_invoices (
             id, invoice_number, case_id, patient_id, patient_name,

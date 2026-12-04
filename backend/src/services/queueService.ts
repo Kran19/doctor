@@ -180,7 +180,10 @@ export class QueueService {
         const setSql = fields.map((f, i) => `"${f}" = $${i + 1}`).join(', ');
         const values = Object.values(safeUpdates);
         values.push(id);
-        const res = await query(`UPDATE opd_queue SET ${setSql} WHERE id = $${values.length} RETURNING *;`, values);
+        const res = await query(
+          `UPDATE opd_queue SET ${setSql} WHERE id = $${values.length} OR case_id = $${values.length} RETURNING *;`,
+          values
+        );
         return res.rows[0] || null;
       } catch (e: any) {
         console.warn('[QueueService] Postgres updateStatus failed:', e.message);

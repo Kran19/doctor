@@ -13,25 +13,47 @@ import {
   type BillRecord,
   type Appointment,
   type DrugInventoryItem,
+  type SSEEvent,
 } from '@/store';
 
+const POLL_INTERVAL_MS = 3000;
+
 export function BackendSyncProvider({ children }: { children: React.ReactNode }) {
-  const hasSynced = useRef(false);
+  const inFlightRef = useRef(false);
+  const initialSyncedRef = useRef(false);
+  const prevStatusByCaseRef = useRef<Map<string, string>>(new Map());
+  const pollCountRef = useRef(0);
 
   useEffect(() => {
-    if (hasSynced.current) return;
-    hasSynced.current = true;
+    let cancelled = false;
 
-    async function syncFromBackend() {
+    async function syncFromBackend(fullSync = false) {
+      if (cancelled || inFlightRef.current) return;
+      inFlightRef.current = true;
+      pollCountRef.current += 1;
+
       try {
+        const isFirstRun = !initialSyncedRef.current;
+        const shouldSyncCatalogs = isFirstRun || fullSync || pollCountRef.current % 4 === 0;
+
         const patientNameById = new Map<string, string>();
         for (const p of usePatientStore.getState().patients || []) {
           const full = `${p.firstName || ''} ${p.lastName || ''}`.trim();
           if (p.id && full) patientNameById.set(p.id, full);
         }
 
+        // Fetch live clinical streams in parallel (Queue + Billing + Patients on every cycle; Inventory/Appointments periodically)
+        const [patRes, qRes, billRes, pharmRes, apptRes] = await Promise.all([
+          patientApi.getAll().catch(() => null),
+          queueApi.getAll().catch(() => null),
+          billingApi.getAll().catch(() => null),
+          shouldSyncCatalogs ? pharmacyApi.getInventory().catch(() => null) : Promise.resolve(null),
+          shouldSyncCatalogs ? appointmentApi.getAll().catch(() => null) : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
         // 1. Sync Patients (non-destructive merge preserving freshly created local records)
-        const patRes = await patientApi.getAll().catch(() => null);
         if (patRes && patRes.success && Array.isArray(patRes.data)) {
           const mappedPatients: Patient[] = patRes.data.map((p: any) => {
             const fullName = (p.name || `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`).trim();
@@ -92,9 +114,98 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           });
         }
 
-        // 2. Sync OPD Queue (map snake_case patient_name + preserve rich local clinical/vitals state)
-        const qRes = await queueApi.getAll().catch(() => null);
+        // 2. Sync Billing Invoices BEFORE Queue event emission so Reception Payment Popup has fresh totals!
+        if (billRes && billRes.success && Array.isArray(billRes.data) && billRes.data.length > 0) {
+          const mappedBills: BillRecord[] = billRes.data.map((inv: any) => {
+            const payStatus = inv.payment_status || inv.status || 'PENDING';
+            const netAmt = Number(inv.netAmount ?? inv.net_amount) || 0;
+            const paidAmt = Number(inv.collectedAmount ?? inv.paid_amount ?? inv.paidAmount) || 0;
+            const balAmt = Number(inv.balance ?? inv.balance_amount ?? inv.balanceAmount) || 0;
+            return {
+              id: inv.id,
+              invoiceNumber: inv.invoiceNumber || inv.invoice_number || `INV-${inv.id}`,
+              encounterId: inv.encounterId || inv.case_id || inv.caseId,
+              patientId: inv.patientId || inv.patient_id || '',
+              patientName: inv.patientName || inv.patient_name || patientNameById.get(inv.patient_id || '') || 'Patient',
+              mrdNumber: inv.mrdNumber || inv.mrd_number || '',
+              doctorName: inv.doctorName || inv.doctor_name || 'Dr. Raj Valaki',
+              date: inv.date || (inv.invoice_date || inv.created_at || new Date().toISOString()).split('T')[0],
+              netAmount: netAmt,
+              collectedAmount: paidAmt,
+              balance: balAmt,
+              discountAmount: Number(inv.discountAmount ?? inv.discount_amount) || 0,
+              status: payStatus,
+              lifecycle: payStatus === 'PAID' || payStatus === 'FOC' ? 'FINALIZED' : 'DRAFT',
+              paymentMode: inv.payment_mode || inv.paymentMode || 'CASH',
+              items: Array.isArray(inv.items)
+                ? inv.items.map((it: any, idx: number) => ({
+                    id: it.id || `item-${idx}`,
+                    sourceType: it.sourceType || it.source_type,
+                    name: it.name || it.description || 'Service',
+                    unitPrice: Number(it.unitPrice ?? it.unit_price) || 0,
+                    quantity: Number(it.quantity) || 1,
+                    discount: Number(it.discount) || 0,
+                    total: Number(it.total) || 0,
+                  }))
+                : [],
+              notes: inv.notes || '',
+            };
+          });
+
+          useBillingStore.setState((state) => {
+            const byKey = new Map<string, BillRecord>();
+            for (const b of mappedBills) {
+              byKey.set(b.id, b);
+            }
+            for (const localB of state.bills || []) {
+              const existing = byKey.get(localB.id);
+              if (!existing) {
+                const dupByCase = localB.encounterId
+                  ? Array.from(byKey.values()).find(x => x.encounterId && x.encounterId === localB.encounterId)
+                  : undefined;
+                if (!dupByCase) {
+                  byKey.set(localB.id, localB);
+                } else {
+                  const remoteIsPaid = dupByCase.status === 'PAID' || dupByCase.lifecycle === 'FINALIZED';
+                  const localIsPaid = localB.status === 'PAID' || localB.lifecycle === 'FINALIZED';
+                  if (remoteIsPaid && !localIsPaid) {
+                    byKey.set(dupByCase.id, { ...localB, ...dupByCase, id: dupByCase.id });
+                  } else if (localIsPaid && !remoteIsPaid) {
+                    byKey.set(dupByCase.id, { ...dupByCase, ...localB });
+                  } else {
+                    byKey.set(dupByCase.id, {
+                      ...localB,
+                      ...dupByCase,
+                      items: (dupByCase.items && dupByCase.items.length >= (localB.items?.length || 0))
+                        ? dupByCase.items
+                        : localB.items,
+                    });
+                  }
+                }
+              } else {
+                const remoteIsPaid = existing.status === 'PAID' || existing.lifecycle === 'FINALIZED';
+                const localIsPaid = localB.status === 'PAID' || localB.lifecycle === 'FINALIZED';
+                byKey.set(localB.id, {
+                  ...localB,
+                  ...existing,
+                  ...(localIsPaid && !remoteIsPaid ? localB : {}),
+                  items: (existing.items && existing.items.length >= (localB.items?.length || 0))
+                    ? existing.items
+                    : localB.items,
+                });
+              }
+            }
+            return {
+              ...state,
+              bills: Array.from(byKey.values()),
+            };
+          });
+        }
+
+        // 3. Sync OPD Queue + Detect Real-Time Status Transitions (Doctor -> Reception Handover / Call Patient)
         if (qRes && qRes.success && Array.isArray(qRes.data)) {
+          let detectedEvent: SSEEvent | null = null;
+
           useQueueStore.setState((state) => {
             const localById = new Map<string, QueueEntry>();
             const localByCase = new Map<string, QueueEntry>();
@@ -121,6 +232,49 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
                 patientNameById.get(pid) ||
                 'Patient';
 
+              const nextStatus = (item.status || existing?.status || 'WAITING') as QueueEntry['status'];
+              const prevKnownStatus = prevStatusByCaseRef.current.get(caseNumber) ?? existing?.status;
+
+              // Trigger live real-time handover/calling event whenever PostgreSQL reflects a new transition
+              if (!isFirstRun && prevKnownStatus !== nextStatus) {
+                if (nextStatus === 'BILLING_PENDING') {
+                  detectedEvent = {
+                    type: 'SESSION_ENDED',
+                    id: item.id,
+                    caseId: caseNumber,
+                    token: tokenDisplay,
+                    patientName: resolvedName,
+                    doctorId: item.doctorId || item.doctor_id || existing?.doctorId,
+                    doctorName: item.doctorName || item.doctor_name || existing?.doctorName || 'Dr. Raj Valaki',
+                    status: 'BILLING_PENDING',
+                    nextStage: 'BILLING',
+                    timestamp: Date.now(),
+                  };
+                } else if (nextStatus === 'CALLING') {
+                  detectedEvent = {
+                    type: 'STATUS_CHANGED',
+                    id: item.id,
+                    caseId: caseNumber,
+                    token: tokenDisplay,
+                    patientName: resolvedName,
+                    doctorId: item.doctorId || item.doctor_id || existing?.doctorId,
+                    doctorName: item.doctorName || item.doctor_name || existing?.doctorName || 'Dr. Raj Valaki',
+                    room: item.doctor_cabin || existing?.doctorName || 'Consultation Cabin',
+                    status: 'CALLING',
+                    timestamp: Date.now(),
+                  };
+                }
+              }
+
+              prevStatusByCaseRef.current.set(caseNumber, nextStatus);
+
+              const derivedStage =
+                nextStatus === 'BILLING_PENDING'
+                  ? 'BILLING'
+                  : nextStatus === 'COMPLETED'
+                    ? 'COMPLETED'
+                    : existing?.stage;
+
               return {
                 ...(existing || {}),
                 id: item.id,
@@ -137,17 +291,19 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
                 age: Number(item.patient?.age ?? item.age ?? existing?.age) || 30,
                 gender: (item.patient?.gender || item.gender || existing?.gender || 'M') as any,
                 city: item.patient?.city || item.city || existing?.city || 'Surat',
-                billingStatus: existing?.billingStatus === 'PAID'
+                billingStatus: nextStatus === 'COMPLETED'
                   ? 'PAID'
-                  : (item.billingStatus || item.billing_status || existing?.billingStatus || 'PENDING'),
-                status: item.status || existing?.status || 'WAITING',
+                  : (existing?.billingStatus === 'PAID'
+                      ? 'PAID'
+                      : (item.billingStatus || item.billing_status || existing?.billingStatus || 'PENDING')),
+                status: nextStatus,
                 bookingChannel: item.bookingChannel || existing?.bookingChannel || 'WALK_IN',
                 arrivalStatus: item.arrivalStatus || existing?.arrivalStatus || 'ARRIVED',
                 vitalsRecorded: Boolean(existing?.vitalsRecorded || item.vitals_recorded || item.vitalsRecorded),
                 complaintsRecorded: Boolean(existing?.complaintsRecorded || item.complaintsRecorded || item.complaints_recorded),
                 complaintNotes: existing?.complaintNotes || item.triage_notes || item.complaintNotes || '',
                 vitals: existing?.vitals,
-                stage: existing?.stage,
+                stage: derivedStage,
               };
             });
 
@@ -158,81 +314,21 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               const key = localQ.caseNumber || localQ.id;
               if (!mergedByKey.has(key)) {
                 mergedByKey.set(key, localQ);
+                if (localQ.caseNumber && !prevStatusByCaseRef.current.has(localQ.caseNumber)) {
+                  prevStatusByCaseRef.current.set(localQ.caseNumber, localQ.status);
+                }
               }
             }
 
             return {
               ...state,
               queue: Array.from(mergedByKey.values()),
-            };
-          });
-        }
-
-        // 3. Sync Billing Invoices (non-destructive merge so local finalized/draft bills are never wiped)
-        const billRes = await billingApi.getAll().catch(() => null);
-        if (billRes && billRes.success && Array.isArray(billRes.data) && billRes.data.length > 0) {
-          const mappedBills: BillRecord[] = billRes.data.map((inv: any) => ({
-            id: inv.id,
-            invoiceNumber: inv.invoiceNumber || inv.invoice_number || `INV-${inv.id}`,
-            encounterId: inv.encounterId || inv.case_id || inv.caseId,
-            patientId: inv.patientId || inv.patient_id || '',
-            patientName: inv.patientName || inv.patient_name || 'Patient',
-            mrdNumber: inv.mrdNumber || inv.mrd_number || '',
-            doctorName: inv.doctorName || inv.doctor_name || 'Dr. Raj Valaki',
-            date: inv.date || (inv.invoice_date || inv.created_at || new Date().toISOString()).split('T')[0],
-            netAmount: Number(inv.netAmount ?? inv.net_amount) || 0,
-            collectedAmount: Number(inv.collectedAmount ?? inv.paid_amount ?? inv.paidAmount) || 0,
-            balance: Number(inv.balance ?? inv.balance_amount ?? inv.balanceAmount) || 0,
-            discountAmount: Number(inv.discountAmount ?? inv.discount_amount) || 0,
-            status: inv.payment_status || inv.status || 'PENDING',
-            paymentMode: inv.payment_mode || inv.paymentMode || 'CASH',
-            items: Array.isArray(inv.items)
-              ? inv.items.map((it: any, idx: number) => ({
-                  id: it.id || `item-${idx}`,
-                  name: it.name || it.description || 'Service',
-                  unitPrice: Number(it.unitPrice ?? it.unit_price) || 0,
-                  quantity: Number(it.quantity) || 1,
-                  discount: Number(it.discount) || 0,
-                  total: Number(it.total) || 0,
-                }))
-              : [],
-            notes: inv.notes || '',
-          }));
-
-          useBillingStore.setState((state) => {
-            const byKey = new Map<string, BillRecord>();
-            for (const b of mappedBills) {
-              byKey.set(b.id, b);
-            }
-            for (const localB of state.bills || []) {
-              const existing = byKey.get(localB.id);
-              if (!existing) {
-                // Avoid duplicating same encounter if backend assigned a different id
-                const dupByCase = localB.encounterId
-                  ? Array.from(byKey.values()).find(x => x.encounterId && x.encounterId === localB.encounterId)
-                  : undefined;
-                if (!dupByCase) {
-                  byKey.set(localB.id, localB);
-                } else if (localB.lifecycle === 'FINALIZED' || (localB.items?.length || 0) > (dupByCase.items?.length || 0)) {
-                  byKey.set(dupByCase.id, { ...dupByCase, ...localB });
-                }
-              } else {
-                byKey.set(localB.id, {
-                  ...existing,
-                  ...localB,
-                  items: (localB.items && localB.items.length > 0) ? localB.items : existing.items,
-                });
-              }
-            }
-            return {
-              ...state,
-              bills: Array.from(byKey.values()),
+              ...(detectedEvent ? { lastEvent: detectedEvent } : {}),
             };
           });
         }
 
         // 4. Sync Pharmacy Inventory
-        const pharmRes = await pharmacyApi.getInventory().catch(() => null);
         if (pharmRes && pharmRes.success && Array.isArray(pharmRes.data) && pharmRes.data.length > 0) {
           const mappedInventory: DrugInventoryItem[] = pharmRes.data.map((item: any) => ({
             id: item.id,
@@ -252,7 +348,6 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
         }
 
         // 5. Sync Appointments (non-destructive merge)
-        const apptRes = await appointmentApi.getAll().catch(() => null);
         if (apptRes && apptRes.success && Array.isArray(apptRes.data) && apptRes.data.length > 0) {
           const mappedAppointments: Appointment[] = apptRes.data.map((appt: any) => ({
             id: appt.id,
@@ -279,12 +374,53 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
             };
           });
         }
+
+        initialSyncedRef.current = true;
       } catch (err) {
-        console.warn('[BackendSyncProvider] Initial sync warning:', err);
+        console.warn('[BackendSyncProvider] Live sync warning:', err);
+      } finally {
+        inFlightRef.current = false;
       }
     }
 
-    syncFromBackend();
+    // Immediate initial sync
+    syncFromBackend(true);
+
+    // Live auto-refresh polling every 3s while tab is visible (Doctor <-> Reception <-> Nursing <-> TV)
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncFromBackend(false);
+      }
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncFromBackend(false);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    // Instant same-browser cross-tab sync trigger
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel('medflow_sync_bus');
+        bc.onmessage = () => {
+          syncFromBackend(false);
+        };
+      }
+    } catch {}
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      if (bc) {
+        try { bc.close(); } catch {}
+      }
+    };
   }, []);
 
   return <>{children}</>;

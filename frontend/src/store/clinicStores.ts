@@ -369,6 +369,9 @@ export const useQueueStore = create<QueueState>()(
           };
         });
         notifyTabSync('doctor-queue');
+        try {
+          queueApi.updateStatus(id, 'ON_HOLD', { triage_notes: reason || 'Awaiting Diagnostics / Lab Results' }).catch(() => {});
+        } catch {}
       },
       resumeFromHold: (id) => {
         set(s => {
@@ -389,6 +392,9 @@ export const useQueueStore = create<QueueState>()(
           };
         });
         notifyTabSync('doctor-queue');
+        try {
+          queueApi.updateStatus(id, 'IN_SESSION').catch(() => {});
+        } catch {}
       },
       endSessionAndSendToBilling: (caseNumber, nextStage = 'BILLING') => {
         let lastEv: SSEEvent | null = null;
@@ -422,13 +428,11 @@ export const useQueueStore = create<QueueState>()(
           };
         });
         notifyTabSync('doctor-queue', lastEv);
-        if (matchedEntryId) {
-          try {
-            queueApi.updateStatus(matchedEntryId, resolvedStatus).catch(err =>
-              console.warn('[BackendSync] endSessionAndSendToBilling queue push:', err.message)
-            );
-          } catch {}
-        }
+        try {
+          queueApi.updateStatus(matchedEntryId || caseNumber, resolvedStatus).catch(err =>
+            console.warn('[BackendSync] endSessionAndSendToBilling queue push:', err.message)
+          );
+        } catch {}
       },
       completeCheckout: (id) => {
         set(s => ({
@@ -441,10 +445,16 @@ export const useQueueStore = create<QueueState>()(
           }
         }));
         notifyTabSync('doctor-queue');
+        try {
+          queueApi.updateStatus(id, 'COMPLETED').catch(() => {});
+        } catch {}
       },
       cancelEntry: (id, _reason) => {
         set(s => ({ queue: s.queue.map(q => q.id === id ? { ...q, status: 'CANCELLED' } : q) }));
         notifyTabSync('doctor-queue');
+        try {
+          queueApi.updateStatus(id, 'CANCELLED').catch(() => {});
+        } catch {}
       },
       setCallingEntry: (entry) => set({ callingEntry: entry }),
     }),
@@ -698,16 +708,39 @@ export const useBillingStore = create<BillingState>()(
         } catch {}
       },
       updateBill: (id, data) => {
-        set(s => ({ bills: s.bills.map(b => b.id === id ? { ...b, ...data } : b) }));
+        let mergedBill: BillRecord | undefined;
+        set(s => {
+          const nextBills = s.bills.map(b => {
+            if (b.id === id) {
+              mergedBill = { ...b, ...data };
+              return mergedBill;
+            }
+            return b;
+          });
+          return { bills: nextBills };
+        });
         notifyTabSync('doctor-billing');
 
-        // If payment recorded, sync to backend
+        // Sync full updated bill (items, totals, payment status) to PostgreSQL via upsert
         try {
-          if (data.collectedAmount) {
-            billingApi.recordPayment(id, {
-              amount: data.collectedAmount,
-              payment_mode: data.paymentMode || 'CASH',
-            }).catch(err => console.warn('[BackendSync] billing payment async push:', err.message));
+          if (mergedBill) {
+            billingApi.create({
+              id: mergedBill.id,
+              invoice_number: mergedBill.invoiceNumber,
+              case_id: mergedBill.encounterId || '',
+              patient_id: mergedBill.patientId,
+              patient_name: mergedBill.patientName,
+              doctor_name: mergedBill.doctorName,
+              gross_amount: mergedBill.netAmount + (mergedBill.discountAmount || 0),
+              discount_amount: mergedBill.discountAmount || 0,
+              tax_amount: 0,
+              net_amount: mergedBill.netAmount,
+              paid_amount: mergedBill.collectedAmount || 0,
+              balance_amount: mergedBill.balance || 0,
+              payment_status: mergedBill.status,
+              payment_mode: mergedBill.paymentMode || 'CASH',
+              items: mergedBill.items || [],
+            }).catch(err => console.warn('[BackendSync] billing update async push:', err.message));
           }
         } catch {}
       },
