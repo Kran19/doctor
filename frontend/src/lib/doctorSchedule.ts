@@ -93,26 +93,31 @@ export function getDayKeyFromIsoDate(isoDate: string): DayKey {
   return map[d.getDay()] || 'mon';
 }
 
+export function generateShiftSlots(startStr: string, endStr: string, slotDurationMins = 15): string[] {
+  const step = Math.max(5, Math.min(120, Number(slotDurationMins) || 15));
+  const start = timeToMinutes(startStr);
+  const end = timeToMinutes(endStr);
+  if (end <= start) return [];
+  const slots: string[] = [];
+  for (let t = start; t < end; t += step) {
+    slots.push(minutesToHHMM(t));
+  }
+  return slots;
+}
+
 export function generateDaySlots(daySchedule: DaySchedule, slotDurationMins = 15): string[] {
   if (!daySchedule || !daySchedule.enabled) return [];
-  const step = Math.max(5, Math.min(120, Number(slotDurationMins) || 15));
   const slots: string[] = [];
 
-  const appendRange = (startStr: string, endStr: string) => {
-    const start = timeToMinutes(startStr);
-    const end = timeToMinutes(endStr);
-    if (end <= start) return;
-    for (let t = start; t < end; t += step) {
-      const hhmm = minutesToHHMM(t);
-      if (!slots.includes(hhmm)) slots.push(hhmm);
-    }
-  };
-
   if (daySchedule.morningEnabled) {
-    appendRange(daySchedule.morningStart, daySchedule.morningEnd);
+    for (const s of generateShiftSlots(daySchedule.morningStart, daySchedule.morningEnd, slotDurationMins)) {
+      if (!slots.includes(s)) slots.push(s);
+    }
   }
   if (daySchedule.eveningEnabled) {
-    appendRange(daySchedule.eveningStart, daySchedule.eveningEnd);
+    for (const s of generateShiftSlots(daySchedule.eveningStart, daySchedule.eveningEnd, slotDurationMins)) {
+      if (!slots.includes(s)) slots.push(s);
+    }
   }
   return slots;
 }

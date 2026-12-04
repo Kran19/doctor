@@ -4,14 +4,16 @@ import {
   Stethoscope, Plus, Search, CheckCircle2,
   Clock, Building, Edit2, Trash2, X, Shield,
   Phone, Mail, Award, LayoutGrid, List, Download,
-  Tag, Copy, ChevronRight, Calendar, DollarSign, AlertTriangle
+  Tag, Copy, ChevronRight, ChevronDown, ChevronUp, Calendar, DollarSign, AlertTriangle, Sun, Moon
 } from 'lucide-react';
 import { useDoctorStore, useQueueStore, useUIStore, Doctor } from '@/store';
 import {
   WEEK_DAYS,
   cloneWeeklySchedule,
   describeDayShifts,
+  formatTime12h,
   generateDaySlots,
+  generateShiftSlots,
   summarizeWeeklySchedule,
   type DayKey,
   type DaySchedule,
@@ -41,6 +43,8 @@ export default function AdminDoctorsPage() {
 
   // Selected doctor for Click-to-View Details Slide-Over Panel
   const [detailDoctorId, setDetailDoctorId] = useState<string | null>(null);
+  const [expandedDrawerDay, setExpandedDrawerDay] = useState<DayKey | null>('mon');
+  const [expandedTimingDay, setExpandedTimingDay] = useState<DayKey | null>(null);
 
   // Modals state
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);
@@ -1212,58 +1216,196 @@ export default function AdminDoctorsPage() {
                 </div>
               </div>
 
-              {/* Section C: Day-Wise OPD Timings (Mon–Sun) */}
+              {/* Section C: Day-Wise OPD Timings (Mon–Sun) — Full Detailed Breakdown */}
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <h3 style={{ margin: 0, fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#C2410C', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <Calendar size={13} /> Day-Wise OPD Timings (Mon–Sun)
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenTimingModal(detailDoctor)}
-                    style={{
-                      padding: '4px 10px', borderRadius: 6, background: '#EA580C', color: '#ffffff',
-                      border: 'none', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
-                      display: 'inline-flex', alignItems: 'center', gap: 4
-                    }}
-                  >
-                    <Clock size={12} /> Manage Timings
-                  </button>
-                </div>
-
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-                  {WEEK_DAYS.map((wd, idx) => {
-                    const ws = cloneWeeklySchedule(detailDoctor.weeklySchedule);
-                    const day = ws[wd.key];
-                    const slots = generateDaySlots(day, detailDoctor.slotDurationMins || 15);
-                    return (
-                      <div
-                        key={wd.key}
-                        style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
-                          padding: '8px 12px',
-                          background: day.enabled ? '#ffffff' : '#f8fafc',
-                          borderBottom: idx < WEEK_DAYS.length - 1 ? '1px solid #f1f5f9' : 'none'
-                        }}
-                      >
-                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: day.enabled ? '#0f172a' : '#94a3b8', width: 82 }}>
-                          {wd.label}
-                        </span>
-                        <span style={{ flex: 1, fontSize: '0.75rem', color: day.enabled ? '#334155' : '#94a3b8', fontWeight: 600 }}>
-                          {describeDayShifts(day)}
-                        </span>
-                        <span style={{
-                          fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999,
-                          background: slots.length > 0 ? '#ECFDF5' : '#F1F5F9',
-                          color: slots.length > 0 ? '#047857' : '#94A3B8',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          {day.enabled ? `${slots.length} slots` : 'Off'}
-                        </span>
+                {(() => {
+                  const detailWs = cloneWeeklySchedule(detailDoctor.weeklySchedule);
+                  const detailSlotMins = detailDoctor.slotDurationMins || 15;
+                  const workingDaysCount = WEEK_DAYS.filter(w => detailWs[w.key]?.enabled).length;
+                  const weeklyTotalSlots = WEEK_DAYS.reduce(
+                    (acc, w) => acc + generateDaySlots(detailWs[w.key], detailSlotMins).length,
+                    0
+                  );
+                  return (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#C2410C', display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <Calendar size={13} /> Day-Wise OPD Timings (Mon–Sun)
+                          </h3>
+                          <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, marginTop: 2 }}>
+                            {workingDaysCount} Working Days • {weeklyTotalSlots} Slots / Week • {detailSlotMins} min / slot
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTimingModal(detailDoctor)}
+                          style={{
+                            padding: '5px 11px', borderRadius: 6, background: '#EA580C', color: '#ffffff',
+                            border: 'none', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: 4
+                          }}
+                        >
+                          <Clock size={12} /> Edit Timings
+                        </button>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {WEEK_DAYS.map(wd => {
+                          const day = detailWs[wd.key];
+                          const amSlots = day.enabled && day.morningEnabled
+                            ? generateShiftSlots(day.morningStart, day.morningEnd, detailSlotMins)
+                            : [];
+                          const pmSlots = day.enabled && day.eveningEnabled
+                            ? generateShiftSlots(day.eveningStart, day.eveningEnd, detailSlotMins)
+                            : [];
+                          const totalSlots = generateDaySlots(day, detailSlotMins).length;
+                          const isExpanded = expandedDrawerDay === wd.key;
+
+                          return (
+                            <div
+                              key={wd.key}
+                              data-testid={`drawer-day-${wd.key}`}
+                              style={{
+                                border: `1px solid ${day.enabled ? '#E2E8F0' : '#F1F5F9'}`,
+                                borderRadius: 10,
+                                background: day.enabled ? '#FFFFFF' : '#F8FAFC',
+                                overflow: 'hidden'
+                              }}
+                            >
+                              {/* Day Header */}
+                              <div style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+                                padding: '8px 12px',
+                                background: day.enabled ? '#FFFDFB' : '#F8FAFC',
+                                borderBottom: day.enabled ? '1px solid #F1F5F9' : 'none'
+                              }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: day.enabled ? '#0F172A' : '#94A3B8' }}>
+                                    {wd.label}
+                                  </span>
+                                  <span style={{
+                                    fontSize: '0.62rem', fontWeight: 800, padding: '2px 6px', borderRadius: 4,
+                                    background: day.enabled ? '#DCFCE7' : '#F1F5F9',
+                                    color: day.enabled ? '#15803D' : '#94A3B8'
+                                  }}>
+                                    {day.enabled ? 'OPEN' : 'DAY OFF'}
+                                  </span>
+                                </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <span style={{
+                                    fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999,
+                                    background: totalSlots > 0 ? '#ECFDF5' : '#F1F5F9',
+                                    color: totalSlots > 0 ? '#047857' : '#94A3B8'
+                                  }}>
+                                    {day.enabled ? `${totalSlots} slots` : 'Closed'}
+                                  </span>
+                                  {day.enabled && totalSlots > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedDrawerDay(isExpanded ? null : wd.key)}
+                                      style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: 3,
+                                        padding: '2px 8px', borderRadius: 6, fontSize: '0.68rem', fontWeight: 700,
+                                        border: '1px solid #CBD5E1', background: isExpanded ? '#EEF2FF' : '#FFFFFF',
+                                        color: isExpanded ? '#4338CA' : '#475569', cursor: 'pointer'
+                                      }}
+                                    >
+                                      {isExpanded ? 'Hide Slots' : 'All Slots'}
+                                      {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Morning & Evening Detailed Shift Rows */}
+                              {day.enabled && (
+                                <div style={{ padding: '8px 12px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                  <div style={{
+                                    padding: '6px 9px', borderRadius: 7,
+                                    background: amSlots.length > 0 ? '#F0F9FF' : '#F8FAFC',
+                                    border: `1px solid ${amSlots.length > 0 ? '#BAE6FD' : '#E2E8F0'}`
+                                  }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.66rem', fontWeight: 800, color: amSlots.length > 0 ? '#0369A1' : '#94A3B8' }}>
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                        <Sun size={11} /> MORNING (AM)
+                                      </span>
+                                      <span>{amSlots.length > 0 ? `${amSlots.length} slots` : 'Off'}</span>
+                                    </div>
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: amSlots.length > 0 ? '#0F172A' : '#94A3B8', marginTop: 2 }}>
+                                      {amSlots.length > 0
+                                        ? `${formatTime12h(day.morningStart)} – ${formatTime12h(day.morningEnd)}`
+                                        : 'No Morning OPD'}
+                                    </div>
+                                  </div>
+
+                                  <div style={{
+                                    padding: '6px 9px', borderRadius: 7,
+                                    background: pmSlots.length > 0 ? '#FFF7ED' : '#F8FAFC',
+                                    border: `1px solid ${pmSlots.length > 0 ? '#FED7AA' : '#E2E8F0'}`
+                                  }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.66rem', fontWeight: 800, color: pmSlots.length > 0 ? '#C2410C' : '#94A3B8' }}>
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                        <Moon size={11} /> EVENING (PM)
+                                      </span>
+                                      <span>{pmSlots.length > 0 ? `${pmSlots.length} slots` : 'Off'}</span>
+                                    </div>
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: pmSlots.length > 0 ? '#0F172A' : '#94A3B8', marginTop: 2 }}>
+                                      {pmSlots.length > 0
+                                        ? `${formatTime12h(day.eveningStart)} – ${formatTime12h(day.eveningEnd)}`
+                                        : 'No Evening OPD'}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Expandable Individual Time Slots Grid */}
+                              {day.enabled && isExpanded && totalSlots > 0 && (
+                                <div style={{ padding: '8px 12px 10px', borderTop: '1px dashed #E2E8F0', background: '#FAFBFD', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                  {amSlots.length > 0 && (
+                                    <div>
+                                      <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#0369A1', marginBottom: 4 }}>
+                                        Morning Slots ({amSlots.length})
+                                      </div>
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                        {amSlots.map(s => (
+                                          <span key={`dr-am-${wd.key}-${s}`} style={{
+                                            fontSize: '0.66rem', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                                            background: '#FFFFFF', color: '#0C4A6E', border: '1px solid #BAE6FD'
+                                          }}>
+                                            {formatTime12h(s)}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {pmSlots.length > 0 && (
+                                    <div>
+                                      <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#C2410C', marginBottom: 4 }}>
+                                        Evening Slots ({pmSlots.length})
+                                      </div>
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                        {pmSlots.map(s => (
+                                          <span key={`dr-pm-${wd.key}-${s}`} style={{
+                                            fontSize: '0.66rem', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                                            background: '#FFFFFF', color: '#9A3412', border: '1px solid #FED7AA'
+                                          }}>
+                                            {formatTime12h(s)}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
             </div>
@@ -1725,218 +1867,418 @@ export default function AdminDoctorsPage() {
       )}
 
       {/* ============================================================ */}
-      {/* MODAL 3: DAY-WISE DOCTOR TIMINGS MANAGER                     */}
+      {/* MODAL 3: DAY-WISE DOCTOR TIMINGS MANAGER (DETAILED VIEW)     */}
       {/* ============================================================ */}
       {isTimingModalOpen && timingDoctor && (
         <div
+          data-testid="doctor-timings-modal"
           role="dialog"
           aria-modal="true"
           aria-label={`Manage Day-Wise Timings — ${timingDoctor.name}`}
           onClick={() => setIsTimingModalOpen(false)}
           style={{
             position: 'fixed', inset: 0, zIndex: 1070,
-            background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(3px)',
+            background: 'rgba(15, 23, 42, 0.58)', backdropFilter: 'blur(3px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16
           }}
         >
           <div
             onClick={e => e.stopPropagation()}
             style={{
-              background: '#FFFFFF', borderRadius: 16, width: '100%', maxWidth: 860,
-              maxHeight: '90vh', display: 'flex', flexDirection: 'column',
+              background: '#FFFFFF', borderRadius: 16, width: '100%', maxWidth: 960,
+              maxHeight: '92vh', display: 'flex', flexDirection: 'column',
               boxShadow: '0 24px 60px rgba(15, 23, 42, 0.28)', overflow: 'hidden'
             }}
           >
+            {/* Header */}
             <div style={{
-              padding: '16px 20px', borderBottom: '1px solid #E2E8F0', background: '#FFF7ED',
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+              padding: '16px 22px', borderBottom: '1px solid #FED7AA',
+              background: 'linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%)',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12
             }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Clock size={18} color="#EA580C" /> Day-Wise OPD Timings — {timingDoctor.name}
+                <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Clock size={19} color="#EA580C" /> Day-Wise OPD Timings — {timingDoctor.name}
                 </h2>
-                <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#64748B' }}>
-                  Configure Morning &amp; Evening slots for every day of the week. Changes sync live to Book Appointment.
+                <p style={{ margin: '3px 0 0', fontSize: '0.76rem', color: '#7C2D12', fontWeight: 500 }}>
+                  {timingDoctor.specialization} • {timingDoctor.room || 'OPD Cabin'} • Changes sync live to Book Appointment
                 </p>
               </div>
               <button
                 type="button"
+                aria-label="Close Timings Modal"
                 onClick={() => setIsTimingModalOpen(false)}
-                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 4 }}
+                style={{ background: '#FFFFFF', border: '1px solid #FDBA74', borderRadius: 8, color: '#9A3412', cursor: 'pointer', padding: 6 }}
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handleSaveTimings} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-              <div style={{
-                padding: '12px 20px', borderBottom: '1px solid #F1F5F9', background: '#F8FAFC',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>Slot Duration:</label>
-                  <select
-                    value={timingSlotDuration}
-                    onChange={e => setTimingSlotDuration(Number(e.target.value) || 15)}
-                    style={{
-                      padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1',
-                      fontSize: '0.8rem', fontWeight: 700, background: '#FFFFFF'
-                    }}
-                  >
-                    {[10, 15, 20, 30, 45, 60].map(m => (
-                      <option key={m} value={m}>{m} Minutes</option>
-                    ))}
-                  </select>
-                </div>
+              {/* Controls & Weekly Summary Toolbar */}
+              {(() => {
+                const openDaysCount = WEEK_DAYS.filter(d => timingSchedule[d.key]?.enabled).length;
+                const totalWeeklySlots = WEEK_DAYS.reduce(
+                  (sum, d) => sum + generateDaySlots(timingSchedule[d.key], timingSlotDuration).length,
+                  0
+                );
+                return (
+                  <div style={{
+                    padding: '12px 22px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <label style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>Slot Duration:</label>
+                        <select
+                          value={timingSlotDuration}
+                          onChange={e => setTimingSlotDuration(Number(e.target.value) || 15)}
+                          style={{
+                            padding: '6px 10px', borderRadius: 6, border: '1px solid #CBD5E1',
+                            fontSize: '0.8rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A'
+                          }}
+                        >
+                          {[10, 15, 20, 30, 45, 60].map(m => (
+                            <option key={m} value={m}>{m} Minutes</option>
+                          ))}
+                        </select>
+                      </div>
 
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => applyMondayToDays(['tue', 'wed', 'thu', 'fri', 'sat'])}
-                    style={{
-                      padding: '5px 10px', borderRadius: 6, border: '1px solid #FDBA74',
-                      background: '#FFF7ED', color: '#C2410C', fontSize: '0.73rem', fontWeight: 700,
-                      cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5
-                    }}
-                  >
-                    <Copy size={12} /> Copy Mon → Mon–Sat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyMondayToDays(['tue', 'wed', 'thu', 'fri', 'sat', 'sun'])}
-                    style={{
-                      padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1',
-                      background: '#FFFFFF', color: '#334155', fontSize: '0.73rem', fontWeight: 700,
-                      cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5
-                    }}
-                  >
-                    <Copy size={12} /> Copy Mon → All 7 Days
-                  </button>
-                </div>
-              </div>
+                      <div style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 8,
+                        padding: '5px 10px', borderRadius: 999, background: '#ECFDF5',
+                        border: '1px solid #A7F3D0', fontSize: '0.73rem', fontWeight: 800, color: '#065F46'
+                      }}>
+                        <span>{openDaysCount} / 7 Working Days</span>
+                        <span style={{ color: '#6EE7B7' }}>•</span>
+                        <span>{totalWeeklySlots} Weekly Slots</span>
+                      </div>
+                    </div>
 
-              <div style={{ padding: '14px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => applyMondayToDays(['tue', 'wed', 'thu', 'fri', 'sat'])}
+                        style={{
+                          padding: '6px 10px', borderRadius: 6, border: '1px solid #FDBA74',
+                          background: '#FFF7ED', color: '#C2410C', fontSize: '0.72rem', fontWeight: 700,
+                          cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4
+                        }}
+                      >
+                        <Copy size={12} /> Copy Mon → Mon–Sat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyMondayToDays(['tue', 'wed', 'thu', 'fri', 'sat', 'sun'])}
+                        style={{
+                          padding: '6px 10px', borderRadius: 6, border: '1px solid #CBD5E1',
+                          background: '#FFFFFF', color: '#334155', fontSize: '0.72rem', fontWeight: 700,
+                          cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4
+                        }}
+                      >
+                        <Copy size={12} /> Copy Mon → All 7 Days
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateDayScheduleField('sun', { enabled: false })}
+                        style={{
+                          padding: '6px 10px', borderRadius: 6, border: '1px solid #E2E8F0',
+                          background: '#F1F5F9', color: '#475569', fontSize: '0.72rem', fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Sunday Off
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 7-Day Detailed Shift Cards */}
+              <div style={{ padding: '14px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {WEEK_DAYS.map(({ key, label }) => {
                   const day = timingSchedule[key];
+                  const amSlots = day.enabled && day.morningEnabled
+                    ? generateShiftSlots(day.morningStart, day.morningEnd, timingSlotDuration)
+                    : [];
+                  const pmSlots = day.enabled && day.eveningEnabled
+                    ? generateShiftSlots(day.eveningStart, day.eveningEnd, timingSlotDuration)
+                    : [];
                   const slotCount = generateDaySlots(day, timingSlotDuration).length;
+                  const isPreviewOpen = expandedTimingDay === key;
+
                   return (
                     <div
                       key={key}
+                      data-testid={`timing-day-card-${key}`}
                       style={{
-                        display: 'grid',
-                        gridTemplateColumns: '125px 1fr 1fr 78px',
-                        gap: 10,
-                        alignItems: 'center',
-                        padding: '10px 12px',
-                        borderRadius: 10,
-                        border: `1px solid ${day.enabled ? '#E2E8F0' : '#F1F5F9'}`,
+                        borderRadius: 12,
+                        border: `1px solid ${day.enabled ? '#CBD5E1' : '#E2E8F0'}`,
                         background: day.enabled ? '#FFFFFF' : '#F8FAFC',
-                        opacity: day.enabled ? 1 : 0.72
+                        overflow: 'hidden',
+                        boxShadow: day.enabled ? '0 1px 3px rgba(15,23,42,0.04)' : 'none'
                       }}
                     >
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 800, fontSize: '0.82rem', color: day.enabled ? '#0F172A' : '#94A3B8' }}>
-                        <input
-                          type="checkbox"
-                          checked={day.enabled}
-                          onChange={e => updateDayScheduleField(key, { enabled: e.target.checked })}
-                          style={{ width: 15, height: 15, accentColor: '#EA580C', cursor: 'pointer' }}
-                        />
-                        <span>{label}</span>
-                      </label>
+                      {/* Day Header Strip */}
+                      <div style={{
+                        padding: '9px 14px',
+                        background: day.enabled ? '#F8FAFC' : '#F1F5F9',
+                        borderBottom: day.enabled ? '1px solid #E2E8F0' : 'none',
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 900, fontSize: '0.88rem', color: day.enabled ? '#0F172A' : '#64748B' }}>
+                            <input
+                              type="checkbox"
+                              checked={day.enabled}
+                              onChange={e => updateDayScheduleField(key, { enabled: e.target.checked })}
+                              style={{ width: 16, height: 16, accentColor: '#EA580C', cursor: 'pointer' }}
+                            />
+                            <span>{label}</span>
+                          </label>
+                          <span style={{
+                            fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: 4,
+                            background: day.enabled ? '#DCFCE7' : '#E2E8F0',
+                            color: day.enabled ? '#15803D' : '#64748B'
+                          }}>
+                            {day.enabled ? 'OPEN' : 'DAY OFF'}
+                          </span>
+                          <span style={{ fontSize: '0.76rem', fontWeight: 600, color: day.enabled ? '#475569' : '#94A3B8' }}>
+                            {describeDayShifts(day)}
+                          </span>
+                        </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: '#475569', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            disabled={!day.enabled}
-                            checked={day.morningEnabled}
-                            onChange={e => updateDayScheduleField(key, { morningEnabled: e.target.checked })}
-                            style={{ accentColor: '#0284C7' }}
-                          />
-                          AM
-                        </label>
-                        <input
-                          type="time"
-                          disabled={!day.enabled || !day.morningEnabled}
-                          value={day.morningStart}
-                          onChange={e => updateDayScheduleField(key, { morningStart: e.target.value })}
-                          style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.75rem', fontWeight: 600 }}
-                        />
-                        <span style={{ color: '#94A3B8', fontSize: '0.75rem' }}>–</span>
-                        <input
-                          type="time"
-                          disabled={!day.enabled || !day.morningEnabled}
-                          value={day.morningEnd}
-                          onChange={e => updateDayScheduleField(key, { morningEnd: e.target.value })}
-                          style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.75rem', fontWeight: 600 }}
-                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{
+                            padding: '3px 10px', borderRadius: 999,
+                            fontSize: '0.72rem', fontWeight: 800,
+                            background: slotCount > 0 ? '#ECFDF5' : '#E2E8F0',
+                            color: slotCount > 0 ? '#047857' : '#64748B'
+                          }}>
+                            {day.enabled ? `${slotCount} total slots` : 'Day Off'}
+                          </span>
+                          {day.enabled && slotCount > 0 && (
+                            <button
+                              type="button"
+                              data-testid={`preview-slots-btn-${key}`}
+                              onClick={() => setExpandedTimingDay(isPreviewOpen ? null : key)}
+                              style={{
+                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                                padding: '3px 9px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700,
+                                border: '1px solid #CBD5E1',
+                                background: isPreviewOpen ? '#EEF2FF' : '#FFFFFF',
+                                color: isPreviewOpen ? '#4338CA' : '#334155',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {isPreviewOpen ? 'Hide Slots' : 'Preview Slots'}
+                              {isPreviewOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: '#475569', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            disabled={!day.enabled}
-                            checked={day.eveningEnabled}
-                            onChange={e => updateDayScheduleField(key, { eveningEnabled: e.target.checked })}
-                            style={{ accentColor: '#EA580C' }}
-                          />
-                          PM
-                        </label>
-                        <input
-                          type="time"
-                          disabled={!day.enabled || !day.eveningEnabled}
-                          value={day.eveningStart}
-                          onChange={e => updateDayScheduleField(key, { eveningStart: e.target.value })}
-                          style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.75rem', fontWeight: 600 }}
-                        />
-                        <span style={{ color: '#94A3B8', fontSize: '0.75rem' }}>–</span>
-                        <input
-                          type="time"
-                          disabled={!day.enabled || !day.eveningEnabled}
-                          value={day.eveningEnd}
-                          onChange={e => updateDayScheduleField(key, { eveningEnd: e.target.value })}
-                          style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.75rem', fontWeight: 600 }}
-                        />
-                      </div>
-
-                      <div style={{ textAlign: 'right' }}>
-                        <span style={{
-                          display: 'inline-block', padding: '3px 8px', borderRadius: 999,
-                          fontSize: '0.7rem', fontWeight: 800,
-                          background: slotCount > 0 ? '#ECFDF5' : '#F1F5F9',
-                          color: slotCount > 0 ? '#047857' : '#94A3B8'
+                      {/* Morning & Evening Shift Editors Side-by-Side */}
+                      {day.enabled && (
+                        <div style={{
+                          padding: '10px 14px',
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                          gap: 12
                         }}>
-                          {day.enabled ? `${slotCount} slots` : 'Day Off'}
-                        </span>
-                      </div>
+                          {/* Morning Shift Box */}
+                          <div style={{
+                            padding: '10px 12px', borderRadius: 10,
+                            background: day.morningEnabled ? '#F0F9FF' : '#F8FAFC',
+                            border: `1px solid ${day.morningEnabled ? '#BAE6FD' : '#E2E8F0'}`,
+                            display: 'flex', flexDirection: 'column', gap: 8
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: day.morningEnabled ? '#0369A1' : '#64748B', cursor: 'pointer' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={day.morningEnabled}
+                                  onChange={e => updateDayScheduleField(key, { morningEnabled: e.target.checked })}
+                                  style={{ accentColor: '#0284C7', width: 14, height: 14 }}
+                                />
+                                <Sun size={14} /> Morning Shift (AM)
+                              </label>
+                              <span style={{
+                                fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999,
+                                background: amSlots.length > 0 ? '#E0F2FE' : '#E2E8F0',
+                                color: amSlots.length > 0 ? '#0369A1' : '#64748B'
+                              }}>
+                                {amSlots.length} slots
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+                              <div style={{ flex: 1 }}>
+                                <span style={{ display: 'block', fontSize: '0.65rem', fontWeight: 700, color: '#64748B', marginBottom: 2 }}>Start Time</span>
+                                <input
+                                  type="time"
+                                  disabled={!day.morningEnabled}
+                                  value={day.morningStart}
+                                  onChange={e => updateDayScheduleField(key, { morningStart: e.target.value })}
+                                  style={{ width: '100%', padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.8rem', fontWeight: 700, background: day.morningEnabled ? '#FFFFFF' : '#F1F5F9' }}
+                                />
+                              </div>
+                              <span style={{ color: '#64748B', fontWeight: 800, marginTop: 14 }}>to</span>
+                              <div style={{ flex: 1 }}>
+                                <span style={{ display: 'block', fontSize: '0.65rem', fontWeight: 700, color: '#64748B', marginBottom: 2 }}>End Time</span>
+                                <input
+                                  type="time"
+                                  disabled={!day.morningEnabled}
+                                  value={day.morningEnd}
+                                  onChange={e => updateDayScheduleField(key, { morningEnd: e.target.value })}
+                                  style={{ width: '100%', padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.8rem', fontWeight: 700, background: day.morningEnabled ? '#FFFFFF' : '#F1F5F9' }}
+                                />
+                              </div>
+                            </div>
+
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: day.morningEnabled ? '#0C4A6E' : '#94A3B8' }}>
+                              {day.morningEnabled && amSlots.length > 0
+                                ? `${formatTime12h(day.morningStart)} – ${formatTime12h(day.morningEnd)} (last slot ${formatTime12h(amSlots[amSlots.length - 1])})`
+                                : 'Morning shift disabled'}
+                            </div>
+                          </div>
+
+                          {/* Evening Shift Box */}
+                          <div style={{
+                            padding: '10px 12px', borderRadius: 10,
+                            background: day.eveningEnabled ? '#FFF7ED' : '#F8FAFC',
+                            border: `1px solid ${day.eveningEnabled ? '#FED7AA' : '#E2E8F0'}`,
+                            display: 'flex', flexDirection: 'column', gap: 8
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: day.eveningEnabled ? '#C2410C' : '#64748B', cursor: 'pointer' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={day.eveningEnabled}
+                                  onChange={e => updateDayScheduleField(key, { eveningEnabled: e.target.checked })}
+                                  style={{ accentColor: '#EA580C', width: 14, height: 14 }}
+                                />
+                                <Moon size={14} /> Evening Shift (PM)
+                              </label>
+                              <span style={{
+                                fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999,
+                                background: pmSlots.length > 0 ? '#FFEDD5' : '#E2E8F0',
+                                color: pmSlots.length > 0 ? '#C2410C' : '#64748B'
+                              }}>
+                                {pmSlots.length} slots
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+                              <div style={{ flex: 1 }}>
+                                <span style={{ display: 'block', fontSize: '0.65rem', fontWeight: 700, color: '#64748B', marginBottom: 2 }}>Start Time</span>
+                                <input
+                                  type="time"
+                                  disabled={!day.eveningEnabled}
+                                  value={day.eveningStart}
+                                  onChange={e => updateDayScheduleField(key, { eveningStart: e.target.value })}
+                                  style={{ width: '100%', padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.8rem', fontWeight: 700, background: day.eveningEnabled ? '#FFFFFF' : '#F1F5F9' }}
+                                />
+                              </div>
+                              <span style={{ color: '#64748B', fontWeight: 800, marginTop: 14 }}>to</span>
+                              <div style={{ flex: 1 }}>
+                                <span style={{ display: 'block', fontSize: '0.65rem', fontWeight: 700, color: '#64748B', marginBottom: 2 }}>End Time</span>
+                                <input
+                                  type="time"
+                                  disabled={!day.eveningEnabled}
+                                  value={day.eveningEnd}
+                                  onChange={e => updateDayScheduleField(key, { eveningEnd: e.target.value })}
+                                  style={{ width: '100%', padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: '0.8rem', fontWeight: 700, background: day.eveningEnabled ? '#FFFFFF' : '#F1F5F9' }}
+                                />
+                              </div>
+                            </div>
+
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: day.eveningEnabled ? '#9A3412' : '#94A3B8' }}>
+                              {day.eveningEnabled && pmSlots.length > 0
+                                ? `${formatTime12h(day.eveningStart)} – ${formatTime12h(day.eveningEnd)} (last slot ${formatTime12h(pmSlots[pmSlots.length - 1])})`
+                                : 'Evening shift disabled'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Live Generated Slots Preview (All Individual Booking Slots) */}
+                      {day.enabled && isPreviewOpen && slotCount > 0 && (
+                        <div style={{
+                          padding: '10px 14px 12px',
+                          borderTop: '1px dashed #CBD5E1',
+                          background: '#FAFBFD',
+                          display: 'flex', flexDirection: 'column', gap: 10
+                        }}>
+                          {amSlots.length > 0 && (
+                            <div>
+                              <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#0369A1', marginBottom: 5 }}>
+                                Morning Time Slots ({amSlots.length} slots • {timingSlotDuration} min interval)
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                                {amSlots.map(s => (
+                                  <span key={`modal-am-${key}-${s}`} style={{
+                                    fontSize: '0.7rem', fontWeight: 700, padding: '3px 8px', borderRadius: 5,
+                                    background: '#FFFFFF', color: '#0C4A6E', border: '1px solid #BAE6FD'
+                                  }}>
+                                    {formatTime12h(s)}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {pmSlots.length > 0 && (
+                            <div>
+                              <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#C2410C', marginBottom: 5 }}>
+                                Evening Time Slots ({pmSlots.length} slots • {timingSlotDuration} min interval)
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                                {pmSlots.map(s => (
+                                  <span key={`modal-pm-${key}-${s}`} style={{
+                                    fontSize: '0.7rem', fontWeight: 700, padding: '3px 8px', borderRadius: 5,
+                                    background: '#FFFFFF', color: '#9A3412', border: '1px solid #FED7AA'
+                                  }}>
+                                    {formatTime12h(s)}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
 
+              {/* Footer */}
               <div style={{
-                padding: '14px 20px', borderTop: '1px solid #E2E8F0', background: '#F8FAFC',
-                display: 'flex', justifyContent: 'flex-end', gap: 10
+                padding: '14px 22px', borderTop: '1px solid #E2E8F0', background: '#F8FAFC',
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap'
               }}>
-                <button
-                  type="button"
-                  onClick={() => setIsTimingModalOpen(false)}
-                  style={{ padding: '8px 16px', borderRadius: 8, background: '#FFFFFF', border: '1px solid #CBD5E1', color: '#475569', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingTimings}
-                  style={{
-                    padding: '8px 20px', borderRadius: 8, background: '#EA580C', border: 'none',
-                    color: '#FFFFFF', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer',
-                    display: 'inline-flex', alignItems: 'center', gap: 6
-                  }}
-                >
-                  <CheckCircle2 size={15} /> {savingTimings ? 'Saving...' : 'Save Day-Wise Timings'}
-                </button>
+                <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
+                  Click &quot;Preview Slots&quot; on any day to verify exact 12-hour appointment slots.
+                </span>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsTimingModalOpen(false)}
+                    style={{ padding: '8px 16px', borderRadius: 8, background: '#FFFFFF', border: '1px solid #CBD5E1', color: '#475569', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingTimings}
+                    style={{
+                      padding: '8px 20px', borderRadius: 8, background: '#EA580C', border: 'none',
+                      color: '#FFFFFF', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer',
+                      display: 'inline-flex', alignItems: 'center', gap: 6
+                    }}
+                  >
+                    <CheckCircle2 size={15} /> {savingTimings ? 'Saving...' : 'Save Day-Wise Timings'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
