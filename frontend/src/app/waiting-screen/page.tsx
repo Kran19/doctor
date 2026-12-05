@@ -15,8 +15,6 @@ interface WaitingScreenImage {
 }
 
 const DEFAULT_BANNER_IMAGE = '/waiting-banner.jpg';
-const DEFAULT_ANNOUNCEMENT =
-  'કૃપા કરીને તમારી ટોકન સ્લિપ અને જૂની ફાઇલ તૈયાર રાખો.  •  ઓપીડી સમય: સવારે 09:00 – બપોરે 01:00 | સાંજે 04:00 – રાત્રે 08:00.';
 const WAITING_SYNC_STORAGE_KEY = 'medflow_waiting_screen_updated_at';
 
 export default function WaitingRoomScreen() {
@@ -25,10 +23,9 @@ export default function WaitingRoomScreen() {
   const [time, setTime] = useState('');
   const [dateLabel, setDateLabel] = useState('');
 
-  // Admin-managed banner slideshow + announcement
+  // Admin-managed banner slideshow
   const [bannerImages, setBannerImages] = useState<string[]>([DEFAULT_BANNER_IMAGE]);
   const [slideIntervalSeconds, setSlideIntervalSeconds] = useState<number>(6);
-  const [announcement, setAnnouncement] = useState<string>(DEFAULT_ANNOUNCEMENT);
   const [slideIndex, setSlideIndex] = useState(0);
 
   // Ref for automatic vertical scrolling of waiting patients + auto-chime tracking
@@ -49,9 +46,6 @@ export default function WaitingRoomScreen() {
         setBannerImages(urls.length > 0 ? urls : [DEFAULT_BANNER_IMAGE]);
         if (typeof json.data.slideIntervalSeconds === 'number' && json.data.slideIntervalSeconds >= 3) {
           setSlideIntervalSeconds(json.data.slideIntervalSeconds);
-        }
-        if (typeof json.data.announcement === 'string' && json.data.announcement.trim()) {
-          setAnnouncement(json.data.announcement.trim());
         }
       }
     } catch {}
@@ -454,7 +448,7 @@ export default function WaitingRoomScreen() {
           style={{
             flex: 1,
             minHeight: 0,
-            padding: '8px 14px 6px',
+            padding: '8px 14px 10px',
             display: 'grid',
             gridTemplateColumns: '1fr',
             gap: 10,
@@ -579,43 +573,6 @@ export default function WaitingRoomScreen() {
             </div>
           </div>
         </div>
-
-        {/* Auto-Scrolling Announcement Marquee at Bottom Edge */}
-        <footer
-          style={{
-            height: 28,
-            flexShrink: 0,
-            background: '#0F172A',
-            borderTop: '1px solid #1E293B',
-            display: 'flex',
-            alignItems: 'center',
-            overflow: 'hidden',
-            padding: '0 14px'
-          }}
-        >
-          <span
-            style={{
-              padding: '1px 8px',
-              background: '#EF4444',
-              color: '#FFFFFF',
-              borderRadius: 4,
-              fontSize: 10.5,
-              fontWeight: 900,
-              marginRight: 12,
-              whiteSpace: 'nowrap',
-              zIndex: 2
-            }}
-          >
-            સૂચના
-          </span>
-          <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
-            <div className="tv-marquee-track" style={{ color: '#CBD5E1', fontSize: 11.5, fontWeight: 500, whiteSpace: 'nowrap', display: 'inline-block' }}>
-              <span>{announcement}</span>
-              <span style={{ margin: '0 48px', color: '#475569' }}>•</span>
-              <span>{announcement}</span>
-            </div>
-          </div>
-        </footer>
       </section>
 
       <style jsx>{`
@@ -628,14 +585,6 @@ export default function WaitingRoomScreen() {
         @keyframes tvFadeIn {
           from { opacity: 0.35; }
           to { opacity: 1; }
-        }
-        .tv-marquee-track {
-          padding-left: 100%;
-          animation: tvMarquee 28s linear infinite;
-        }
-        @keyframes tvMarquee {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-100%); }
         }
         @media (max-width: 1024px) {
           .waiting-tv-shell {
