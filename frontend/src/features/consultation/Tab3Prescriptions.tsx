@@ -574,13 +574,14 @@ export default function Tab3Prescriptions({
 
                       {/* Spacious Drug Prescription Table */}
                       <div className="table-container rx-table-scroll" style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', width: '100%', minWidth: 0, maxWidth: '100%' }}>
-                        <table style={{ width: '100%', minWidth: rxLayoutMode === 'split' ? 760 : 1080, fontSize: rxLayoutMode === 'split' ? 11 : 12, borderCollapse: 'collapse' }}>
+                        <table style={{ width: '100%', minWidth: rxLayoutMode === 'split' ? 840 : 1200, fontSize: rxLayoutMode === 'split' ? 11 : 12, borderCollapse: 'collapse' }}>
                           <thead>
                             <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0' }}>
                               <th style={{ width: rxLayoutMode === 'split' ? 32 : 44, textAlign: 'center', padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 6px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>No.</th>
                               <th style={{ minWidth: rxLayoutMode === 'split' ? 120 : 170, padding: rxLayoutMode === 'split' ? '8px 6px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Drug</th>
                               <th style={{ minWidth: rxLayoutMode === 'split' ? 120 : 170, padding: rxLayoutMode === 'split' ? '8px 6px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Combination</th>
-                              <th style={{ minWidth: rxLayoutMode === 'split' ? 100 : 140, padding: rxLayoutMode === 'split' ? '8px 6px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Brand</th>
+                              <th style={{ minWidth: rxLayoutMode === 'split' ? 95 : 130, padding: rxLayoutMode === 'split' ? '8px 6px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Brand</th>
+                              <th style={{ minWidth: rxLayoutMode === 'split' ? 100 : 140, padding: rxLayoutMode === 'split' ? '8px 6px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Brand Name</th>
                               <th style={{ width: rxLayoutMode === 'split' ? 65 : 95, padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Dose</th>
                               <th style={{ width: rxLayoutMode === 'split' ? 70 : 110, padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Frequency</th>
                               <th style={{ width: rxLayoutMode === 'split' ? 52 : 80, padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Days</th>
@@ -593,7 +594,7 @@ export default function Tab3Prescriptions({
                           <tbody>
                             {uniquePrescriptions.length === 0 ? (
                               <tr>
-                                <td colSpan={11} style={{ padding: '40px 24px', textAlign: 'center', background: '#FAFCFE' }}>
+                                <td colSpan={12} style={{ padding: '40px 24px', textAlign: 'center', background: '#FAFCFE' }}>
                                   <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10, maxWidth: 460 }}>
                                     <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#E0F2FE', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#036d92' }}>
                                       <Pill size={24} />
@@ -772,7 +773,40 @@ export default function Tab3Prescriptions({
                                   </div>
                                 </td>
 
-                                {/* Brand */}
+                                {/* Brand (Company / Manufacturer) */}
+                                <td style={{ padding: rxLayoutMode === 'split' ? '5px 4px' : '8px' }}>
+                                  <input
+                                    type="text"
+                                    className="form-input"
+                                    style={{
+                                      fontSize: rxLayoutMode === 'split' ? 11 : 12, padding: rxLayoutMode === 'split' ? '3px 6px' : '5px 8px', height: rxLayoutMode === 'split' ? 26 : 30, fontWeight: 600, width: '100%',
+                                      color: rx.visibility?.manufacturer === false ? '#94A3B8' : '#334155',
+                                      background: rx.visibility?.manufacturer === false ? '#F8FAFC' : '#FFFFFF',
+                                      borderRadius: 6, border: '1px solid #CBD5E1'
+                                    }}
+                                    placeholder="Auto / Brand"
+                                    value={rx.manufacturer || ''}
+                                    onChange={e => updatePrescription(rx.id, { manufacturer: e.target.value })}
+                                  />
+                                  <div style={{ marginTop: rxLayoutMode === 'split' ? 2 : 4 }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => togglePrescriptionVisibility(rx.id, 'manufacturer')}
+                                      style={{
+                                        border: rx.visibility?.manufacturer !== false ? '1px solid #BBF7D0' : '1px solid #E2E8F0',
+                                        background: rx.visibility?.manufacturer !== false ? '#DCFCE7' : '#F1F5F9',
+                                        color: rx.visibility?.manufacturer !== false ? '#15803D' : '#64748B',
+                                        fontWeight: 800, fontSize: rxLayoutMode === 'split' ? 9 : 10, padding: rxLayoutMode === 'split' ? '1px 5px' : '2px 8px', borderRadius: 4, cursor: 'pointer',
+                                        display: 'inline-flex', alignItems: 'center', gap: 3
+                                      }}
+                                      title={rx.visibility?.manufacturer !== false ? "Visible on Rx (Click to hide)" : "Hidden on Rx (Click to show)"}
+                                    >
+                                      {rx.visibility?.manufacturer !== false ? 'show' : 'hide'}
+                                    </button>
+                                  </div>
+                                </td>
+
+                                {/* Brand Name */}
                                 <td style={{ padding: rxLayoutMode === 'split' ? '5px 4px' : '8px' }}>
                                   <input
                                     type="text"
@@ -783,7 +817,7 @@ export default function Tab3Prescriptions({
                                       background: rx.visibility?.brandName === false ? '#F8FAFC' : '#FFFFFF',
                                       borderRadius: 6, border: '1px solid #CBD5E1'
                                     }}
-                                    placeholder="Auto / Brand"
+                                    placeholder="Auto / Brand Name"
                                     value={rx.brandName || ''}
                                     onChange={e => updatePrescription(rx.id, { brandName: e.target.value })}
                                   />

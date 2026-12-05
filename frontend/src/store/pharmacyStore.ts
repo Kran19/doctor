@@ -254,6 +254,7 @@ export const usePharmacyStore = create<PharmacyState>()(
           genericName: drug.genericName,
           brandName: (drug as any).brandName || drug.name,
           manufacturer: (drug as any).manufacturer || drug.supplier || 'Cipla pvt',
+          slotNo: (drug as any).slotNo || drug.batchNumber || '',
           formulation: drug.formulation,
           stock: initialQty,
           reorderLevel: drug.reorderLevel,

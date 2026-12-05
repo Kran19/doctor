@@ -4,46 +4,52 @@ import Link from 'next/link';
 import {
   Package, Plus, Search, Filter, CheckCircle2,
   AlertTriangle, ShieldAlert, DollarSign, Layers,
-  Trash2, X, RefreshCw
+  Trash2, X, RefreshCw, Edit3
 } from 'lucide-react';
-import { useInventoryStore, usePharmacyStore, useUIStore } from '@/store';
+import { useInventoryStore, usePharmacyStore, useUIStore, type DrugInventoryItem } from '@/store';
 import Pagination from '@/components/Pagination';
 
+const EMPTY_DRUG_FORM = {
+  name: '',
+  genericName: '',
+  manufacturer: '',
+  brandName: '',
+  formulation: 'Tablet',
+  defaultDose: '1 tab',
+  defaultFreq: '1-0-1',
+  defaultDay: '5 day',
+  defaultTotal: '5',
+  defaultNote: 'After food',
+  unitPrice: 20,
+  reorderLevel: 25,
+  initialStock: 100,
+  batchNumber: 'BAT-2630',
+  expiryDate: '2028-06-30',
+  supplier: 'Sun Pharma Distributors',
+  scheduleClass: 'Schedule H',
+  isActive: true
+};
+
 export default function AdminDrugsPage() {
-  const { inventory, toggleDrugActive } = useInventoryStore();
+  const { inventory, toggleDrugActive, updateDrug } = useInventoryStore();
   const { batches, addNewDrugMaster } = usePharmacyStore();
   const { addNotification } = useUIStore();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFormulation, setSelectedFormulation] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingDrugId, setEditingDrugId] = useState<string | null>(null);
 
   // Form State
-  const [form, setForm] = useState({
-    name: '',
-    genericName: '',
-    brandName: '',
-    formulation: 'Tablet',
-    defaultDose: '1 tab',
-    defaultFreq: '1-0-1',
-    defaultDay: '5 day',
-    defaultTotal: '5',
-    defaultNote: 'After food',
-    unitPrice: 20,
-    reorderLevel: 25,
-    initialStock: 100,
-    batchNumber: 'BAT-2630',
-    expiryDate: '2028-06-30',
-    supplier: 'Sun Pharma Distributors',
-    scheduleClass: 'Schedule H',
-    isActive: true
-  });
+  const [form, setForm] = useState(EMPTY_DRUG_FORM);
 
   const filteredDrugs = useMemo(() => {
+    const q = searchTerm.toLowerCase();
     return inventory.filter(item => {
-      const matchSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.genericName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (item.brandName && item.brandName.toLowerCase().includes(searchTerm.toLowerCase()));
+      const matchSearch = item.name.toLowerCase().includes(q) ||
+        item.genericName.toLowerCase().includes(q) ||
+        (item.manufacturer && item.manufacturer.toLowerCase().includes(q)) ||
+        (item.brandName && item.brandName.toLowerCase().includes(q));
       const matchForm = selectedFormulation === 'ALL' || item.formulation === selectedFormulation;
       return matchSearch && matchForm;
     });
@@ -57,57 +63,95 @@ export default function AdminDrugsPage() {
     return filteredDrugs.slice(start, start + drugPageSize);
   }, [filteredDrugs, drugPage, drugPageSize]);
 
+  const openAddModal = () => {
+    setEditingDrugId(null);
+    setForm(EMPTY_DRUG_FORM);
+    setIsAddModalOpen(true);
+  };
+
+  const openEditModal = (drug: DrugInventoryItem) => {
+    setEditingDrugId(drug.id);
+    setForm({
+      ...EMPTY_DRUG_FORM,
+      name: drug.name || '',
+      genericName: drug.genericName || '',
+      manufacturer: drug.manufacturer || '',
+      brandName: drug.brandName || '',
+      formulation: drug.formulation || 'Tablet',
+      defaultDose: drug.defaultDose || '1 tab',
+      defaultFreq: drug.defaultFreq || '1-0-1',
+      defaultDay: drug.defaultDay || '5 day',
+      defaultTotal: drug.defaultTotal || '5',
+      defaultNote: drug.defaultNote || 'After food',
+      unitPrice: drug.unitPrice ?? 20,
+      reorderLevel: drug.reorderLevel ?? 25,
+      initialStock: drug.stock ?? 0,
+      batchNumber: drug.slotNo || 'BAT-2630',
+      isActive: drug.isActive !== false
+    });
+    setIsAddModalOpen(true);
+  };
+
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name || !form.genericName) {
-      addNotification({ type: 'danger', message: 'Medicine brand name and generic formula are required.' });
+      addNotification({ type: 'danger', message: 'Drug name and combination/generic formula are required.' });
       return;
     }
 
-    addNewDrugMaster({
-      name: form.name,
-      genericName: form.genericName,
-      brandName: form.brandName || form.name,
-      defaultDose: form.defaultDose || '1 tab',
-      defaultFreq: form.defaultFreq || '1-0-1',
-      defaultDay: form.defaultDay || '5 day',
-      defaultTotal: form.defaultTotal || '5',
-      defaultNote: form.defaultNote || 'After food',
-      formulation: form.formulation,
-      unitPrice: Number(form.unitPrice),
-      reorderLevel: Number(form.reorderLevel),
-      initialStock: Number(form.initialStock),
-      batchNumber: form.batchNumber,
-      expiryDate: form.expiryDate,
-      supplier: form.supplier,
-      isActive: form.isActive
-    } as any);
+    if (editingDrugId) {
+      updateDrug(editingDrugId, {
+        name: form.name,
+        genericName: form.genericName,
+        manufacturer: form.manufacturer || 'Cipla pvt',
+        brandName: form.brandName || form.name,
+        slotNo: form.batchNumber || '',
+        defaultDose: form.defaultDose || '1 tab',
+        defaultFreq: form.defaultFreq || '1-0-1',
+        defaultDay: form.defaultDay || '5 day',
+        defaultTotal: form.defaultTotal || '5',
+        defaultNote: form.defaultNote || 'After food',
+        formulation: form.formulation,
+        unitPrice: Number(form.unitPrice),
+        reorderLevel: Number(form.reorderLevel),
+        isActive: form.isActive
+      });
 
-    addNotification({
-      type: 'success',
-      message: `Formulary drug "${form.name}" registered in enterprise database and immediately available in Doctor Consultation.`
-    });
+      addNotification({
+        type: 'success',
+        message: `Updated "${form.name}" (Brand: ${form.manufacturer || '—'} · Brand Name: ${form.brandName || form.name}).`
+      });
+    } else {
+      addNewDrugMaster({
+        name: form.name,
+        genericName: form.genericName,
+        manufacturer: form.manufacturer || form.supplier || 'Cipla pvt',
+        brandName: form.brandName || form.name,
+        slotNo: form.batchNumber || '',
+        defaultDose: form.defaultDose || '1 tab',
+        defaultFreq: form.defaultFreq || '1-0-1',
+        defaultDay: form.defaultDay || '5 day',
+        defaultTotal: form.defaultTotal || '5',
+        defaultNote: form.defaultNote || 'After food',
+        formulation: form.formulation,
+        unitPrice: Number(form.unitPrice),
+        reorderLevel: Number(form.reorderLevel),
+        initialStock: Number(form.initialStock),
+        batchNumber: form.batchNumber,
+        expiryDate: form.expiryDate,
+        supplier: form.manufacturer || form.supplier,
+        isActive: form.isActive
+      } as any);
+
+      addNotification({
+        type: 'success',
+        message: `Formulary drug "${form.name}" registered and immediately available in Doctor Consultation.`
+      });
+    }
 
     setIsAddModalOpen(false);
-    setForm({
-      name: '',
-      genericName: '',
-      brandName: '',
-      formulation: 'Tablet',
-      defaultDose: '1 tab',
-      defaultFreq: '1-0-1',
-      defaultDay: '5 day',
-      defaultTotal: '5',
-      defaultNote: 'After food',
-      unitPrice: 20,
-      reorderLevel: 25,
-      initialStock: 100,
-      batchNumber: 'BAT-2630',
-      expiryDate: '2028-06-30',
-      supplier: 'Sun Pharma Distributors',
-      scheduleClass: 'Schedule H',
-      isActive: true
-    });
+    setEditingDrugId(null);
+    setForm(EMPTY_DRUG_FORM);
   };
 
   const handleToggleStatus = (drugId: string, drugName: string, currentActive: boolean) => {
@@ -140,7 +184,7 @@ export default function AdminDrugsPage() {
         </div>
 
         <button
-          onClick={() => setIsAddModalOpen(true)}
+          onClick={openAddModal}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -203,12 +247,13 @@ export default function AdminDrugsPage() {
       </div>
 
       {/* Drugs Table */}
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, overflowX: 'auto' }}>
+        <table style={{ width: '100%', minWidth: 860, borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
           <thead>
             <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              <th style={{ padding: '14px 18px' }}>Trade Name & Composition</th>
-              <th style={{ padding: '14px 18px' }}>Brand / Manufacturer</th>
+              <th style={{ padding: '14px 18px' }}>Drug &amp; Combination</th>
+              <th style={{ padding: '14px 18px' }}>Brand</th>
+              <th style={{ padding: '14px 18px' }}>Brand Name</th>
               <th style={{ padding: '14px 18px' }}>Form</th>
               <th style={{ padding: '14px 18px' }}>Default Rx Config</th>
               <th style={{ padding: '14px 18px' }}>Current Stock</th>
@@ -231,7 +276,13 @@ export default function AdminDrugsPage() {
 
                   <td style={{ padding: '14px 18px' }}>
                     <span style={{ fontWeight: 600, color: '#334155', fontSize: '0.85rem' }}>
-                      {drug.brandName || drug.manufacturer || 'Cipla pvt'}
+                      {drug.manufacturer || '—'}
+                    </span>
+                  </td>
+
+                  <td style={{ padding: '14px 18px' }}>
+                    <span style={{ fontWeight: 700, color: '#0369a1', fontSize: '0.85rem' }}>
+                      {drug.brandName || drug.name || '—'}
                     </span>
                   </td>
 
@@ -266,27 +317,49 @@ export default function AdminDrugsPage() {
 
                   <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(drug.id, drug.name, isActive)}
-                        style={{
-                          border: isActive ? '1px solid #10b981' : '1px solid #cbd5e1',
-                          background: isActive ? '#ecfdf5' : '#f1f5f9',
-                          color: isActive ? '#047857' : '#64748b',
-                          padding: '4px 10px',
-                          borderRadius: 6,
-                          fontWeight: 700,
-                          fontSize: '0.76rem',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5
-                        }}
-                        title={isActive ? "Active in Doctor Master (Click to Deactivate)" : "Inactive in Doctor Master (Click to Activate)"}
-                      >
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: isActive ? '#10b981' : '#94a3b8' }} />
-                        {isActive ? 'ACTIVE' : 'INACTIVE'}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(drug)}
+                          style={{
+                            border: '1px solid #cbd5e1',
+                            background: '#ffffff',
+                            color: '#334155',
+                            padding: '4px 9px',
+                            borderRadius: 6,
+                            fontWeight: 700,
+                            fontSize: '0.74rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4
+                          }}
+                          title="Edit Brand, Brand Name & Rx Defaults"
+                        >
+                          <Edit3 size={12} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(drug.id, drug.name, isActive)}
+                          style={{
+                            border: isActive ? '1px solid #10b981' : '1px solid #cbd5e1',
+                            background: isActive ? '#ecfdf5' : '#f1f5f9',
+                            color: isActive ? '#047857' : '#64748b',
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5
+                          }}
+                          title={isActive ? "Active in Doctor Master (Click to Deactivate)" : "Inactive in Doctor Master (Click to Activate)"}
+                        >
+                          <span style={{ width: 7, height: 7, borderRadius: '50%', background: isActive ? '#10b981' : '#94a3b8' }} />
+                          {isActive ? 'ACTIVE' : 'INACTIVE'}
+                        </button>
+                      </div>
                       <span style={{
                         padding: '2px 6px',
                         borderRadius: 4,
@@ -344,30 +417,30 @@ export default function AdminDrugsPage() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Package size={20} color="#059669" />
                 <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
-                  Register New Formulary Medicine
+                  {editingDrugId ? 'Edit Formulary Medicine' : 'Register New Formulary Medicine'}
                 </h3>
               </div>
-              <button onClick={() => setIsAddModalOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+              <button onClick={() => { setIsAddModalOpen(false); setEditingDrugId(null); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
                 <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handleAddSubmit} style={{ padding: 24, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 5 }}>
-                  Drug / Product Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. XYZ or TAB Flucocip 400mg"
-                  value={form.name}
-                  onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
-                />
-              </div>
-
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 5 }}>
+                    Drug / Product Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Paracetamol 500mg"
+                    value={form.name}
+                    onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
+                  />
+                </div>
+
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 5 }}>
                     Combination / Generic Formula *
@@ -375,20 +448,35 @@ export default function AdminDrugsPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. ABC 500mg + DEF 10mg"
+                    placeholder="e.g. Acetaminophen 500mg"
                     value={form.genericName}
                     onChange={(e) => setForm(f => ({ ...f, genericName: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 5 }}>
+                    Brand (Company / Manufacturer)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Cipla, Sun Pharma, Micro Labs"
+                    value={form.manufacturer}
+                    onChange={(e) => setForm(f => ({ ...f, manufacturer: e.target.value }))}
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
                   />
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 5 }}>
-                    Brand Name / Trade Mark
+                    Brand Name
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. XYZ Forte or Cipla pvt"
+                    placeholder="e.g. Dolo 500, Flucocip 400mg"
                     value={form.brandName}
                     onChange={(e) => setForm(f => ({ ...f, brandName: e.target.value }))}
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
@@ -553,7 +641,7 @@ export default function AdminDrugsPage() {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={() => { setIsAddModalOpen(false); setEditingDrugId(null); }}
                   style={{ padding: '9px 16px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontWeight: 600, cursor: 'pointer' }}
                 >
                   Cancel
@@ -562,7 +650,7 @@ export default function AdminDrugsPage() {
                   type="submit"
                   style={{ padding: '9px 20px', borderRadius: 6, border: 'none', background: '#059669', color: '#ffffff', fontWeight: 600, cursor: 'pointer' }}
                 >
-                  Save to Formulary
+                  {editingDrugId ? 'Update Medicine' : 'Save to Formulary'}
                 </button>
               </div>
             </form>
