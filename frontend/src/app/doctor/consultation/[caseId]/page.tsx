@@ -3318,6 +3318,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           {/* ============================================================ */}
           {activeTab === 'drugs' && (
             <Tab3Prescriptions
+              activeAdminDrugs={activeAdminDrugs}
               addPrescription={addPrescription}
               aiSafetyReport={aiSafetyReport}
               drugSearch={drugSearch}

@@ -1,10 +1,12 @@
 'use client';
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, ArrowRight, CheckCircle2, Eye, Pill, Plus, RotateCcw, Save, Scissors, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { DEFAULT_DEMO_PRESCRIPTIONS } from '@/features/consultation/consultationConstants';
 import type { DrugInventoryItem, PrescriptionItem, ProcedureMaster, ProcedurePrescriptionItem } from '@/store';
 
 export interface Tab3PrescriptionsProps {
+  activeAdminDrugs?: DrugInventoryItem[];
   addPrescription: (item: any) => void;
   aiSafetyReport: any;
   drugSearch: string;
@@ -54,6 +56,7 @@ export interface Tab3PrescriptionsProps {
 }
 
 export default function Tab3Prescriptions({
+  activeAdminDrugs,
   addPrescription,
   aiSafetyReport,
   drugSearch,
@@ -101,6 +104,127 @@ export default function Tab3Prescriptions({
   updatePrescription,
   updateProcedurePrescription,
 }: Tab3PrescriptionsProps) {
+  const allMasterDrugs = useMemo<DrugInventoryItem[]>(
+    () => (activeAdminDrugs && activeAdminDrugs.length > 0 ? activeAdminDrugs : filteredDrugs || []),
+    [activeAdminDrugs, filteredDrugs]
+  );
+
+  // Inline smart search state for each prescription row's DRUG input
+  const [openRowDrugId, setOpenRowDrugId] = useState<string | null>(null);
+  const [rowHighlightIdx, setRowHighlightIdx] = useState<number>(0);
+  const [rowDropdownRect, setRowDropdownRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    openUpward: boolean;
+  } | null>(null);
+  const rowInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const rowDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const getRowMatchedDrugs = useCallback((query: string): DrugInventoryItem[] => {
+    const q = (query || '').trim().toLowerCase();
+    if (!q) return allMasterDrugs.slice(0, 15);
+    const tokens = q.split(/\s+/).filter(Boolean);
+
+    const scored: Array<{ drug: DrugInventoryItem; score: number }> = [];
+    for (const d of allMasterDrugs) {
+      const name = (d.name || '').toLowerCase();
+      const brand = (d.brandName || '').toLowerCase();
+      const generic = (d.genericName || '').toLowerCase();
+      const mfr = (d.manufacturer || '').toLowerCase();
+      const slot = (d.slotNo || '').toLowerCase();
+      const form = (d.formulation || '').toLowerCase();
+      const idStr = (d.id || '').toLowerCase();
+      const haystack = `${name} ${brand} ${generic} ${mfr} ${slot} ${form} ${idStr}`;
+
+      if (!tokens.every(t => haystack.includes(t))) continue;
+
+      let score = 10;
+      if (name === q || brand === q) score = 100;
+      else if (name.startsWith(q) || brand.startsWith(q)) score = 80;
+      else if (generic.startsWith(q)) score = 65;
+      else if (name.includes(q) || brand.includes(q)) score = 50;
+      else if (generic.includes(q)) score = 35;
+      scored.push({ drug: d, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score || (a.drug.name || '').localeCompare(b.drug.name || ''));
+    return scored.slice(0, 15).map(s => s.drug);
+  }, [allMasterDrugs]);
+
+  const updateRowDropdownPosition = useCallback((rowId: string) => {
+    const el = rowInputRefs.current[rowId];
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(Math.max(rect.width, 330), window.innerWidth - 20);
+    const left = Math.max(10, Math.min(rect.left, window.innerWidth - width - 10));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < 270 && rect.top > spaceBelow;
+    setRowDropdownRect({
+      top: openUpward ? rect.top - 4 : rect.bottom + 4,
+      left,
+      width,
+      openUpward
+    });
+  }, []);
+
+  const openRowSmartSearch = useCallback((rowId: string) => {
+    setOpenRowDrugId(rowId);
+    setRowHighlightIdx(0);
+    updateRowDropdownPosition(rowId);
+  }, [updateRowDropdownPosition]);
+
+  const handleSelectRowDrugFromMaster = useCallback((rx: PrescriptionItem, drug: DrugInventoryItem) => {
+    const isTablet = drug.formulation === 'Tablet' || drug.formulation === 'Capsule';
+    updatePrescription(rx.id, {
+      drugId: drug.id,
+      drugName: drug.name,
+      brandName: drug.brandName || drug.name,
+      genericName: drug.genericName || drug.name,
+      manufacturer: drug.manufacturer || 'Cipla pvt',
+      dosage: drug.defaultDose || (isTablet ? '1 tab' : '1'),
+      frequency: drug.defaultFreq || (isTablet ? 'Od after mill' : 'tds'),
+      durationDays: drug.defaultDay || (isTablet ? '5 day' : '7'),
+      totalQty: drug.defaultTotal || (isTablet ? '5' : '1'),
+      instructions: drug.defaultNote || (isTablet ? 'Not teken with milk' : 'Before apply dry'),
+      slotNo: drug.slotNo || 'BZX 100',
+      price: String(drug.unitPrice !== undefined ? drug.unitPrice : '120'),
+      stockStatus: drug.stock <= drug.reorderLevel ? 'LOW_STOCK' : 'IN_STOCK',
+    });
+    setOpenRowDrugId(null);
+  }, [updatePrescription]);
+
+  useEffect(() => {
+    if (!openRowDrugId) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inputEl = rowInputRefs.current[openRowDrugId];
+      if (inputEl && inputEl.contains(target)) return;
+      if (rowDropdownRef.current && rowDropdownRef.current.contains(target)) return;
+      setOpenRowDrugId(null);
+    };
+    const handleReposition = () => updateRowDropdownPosition(openRowDrugId);
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [openRowDrugId, updateRowDropdownPosition]);
+
+  const activeRowForDropdown = useMemo(
+    () => (openRowDrugId ? uniquePrescriptions.find(r => r.id === openRowDrugId) || null : null),
+    [openRowDrugId, uniquePrescriptions]
+  );
+
+  const activeRowQuery = activeRowForDropdown ? (activeRowForDropdown.drugName ?? activeRowForDropdown.brandName ?? '') : '';
+  const activeRowMatches = useMemo(
+    () => (activeRowForDropdown ? getRowMatchedDrugs(activeRowQuery) : []),
+    [activeRowForDropdown, activeRowQuery, getRowMatchedDrugs]
+  );
+
   return (
             <div className="card" style={{ borderRadius: '0 0 14px 14px', borderTop: 'none', border: '1px solid #E2E8F0', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
               <div className="card-body">
@@ -508,20 +632,99 @@ export default function Tab3Prescriptions({
                                   {idx + 1}
                                 </td>
 
-                                {/* Drug name */}
+                                {/* Drug name (with inline Smart Search from Master Medicines) */}
                                 <td style={{ padding: rxLayoutMode === 'split' ? '5px 4px' : '8px' }}>
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                                    <input
-                                      type="text"
-                                      className="form-input"
-                                      style={{
-                                        fontSize: rxLayoutMode === 'split' ? 11 : 12, padding: rxLayoutMode === 'split' ? '3px 6px' : '5px 8px', height: rxLayoutMode === 'split' ? 26 : 30, fontWeight: 700, width: '100%',
-                                        color: '#0F172A', background: '#FFFFFF', borderRadius: 6, border: '1px solid #CBD5E1'
-                                      }}
-                                      placeholder="Select from Drug Master"
-                                      value={rx.drugName || rx.brandName || ''}
-                                      onChange={e => updatePrescription(rx.id, { drugName: e.target.value })}
-                                    />
+                                    <div style={{ position: 'relative' }}>
+                                      <Search
+                                        size={12}
+                                        color={openRowDrugId === rx.id ? '#036d92' : '#94A3B8'}
+                                        style={{ position: 'absolute', left: 7, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                                      />
+                                      <input
+                                        ref={el => { rowInputRefs.current[rx.id] = el; }}
+                                        type="text"
+                                        data-testid={`rx-row-drug-input-${idx}`}
+                                        className="form-input"
+                                        autoComplete="off"
+                                        style={{
+                                          fontSize: rxLayoutMode === 'split' ? 11 : 12,
+                                          padding: rxLayoutMode === 'split' ? '3px 20px 3px 22px' : '5px 24px 5px 24px',
+                                          height: rxLayoutMode === 'split' ? 26 : 30,
+                                          fontWeight: 700,
+                                          width: '100%',
+                                          color: '#0F172A',
+                                          background: '#FFFFFF',
+                                          borderRadius: 6,
+                                          border: openRowDrugId === rx.id ? '1.5px solid #036d92' : '1px solid #CBD5E1'
+                                        }}
+                                        placeholder="Search medicine..."
+                                        value={rx.drugName ?? rx.brandName ?? ''}
+                                        onFocus={() => openRowSmartSearch(rx.id)}
+                                        onChange={e => {
+                                          updatePrescription(rx.id, { drugName: e.target.value });
+                                          if (openRowDrugId !== rx.id) {
+                                            openRowSmartSearch(rx.id);
+                                          } else {
+                                            setRowHighlightIdx(0);
+                                            updateRowDropdownPosition(rx.id);
+                                          }
+                                        }}
+                                        onKeyDown={e => {
+                                          if (openRowDrugId !== rx.id) return;
+                                          if (e.key === 'ArrowDown') {
+                                            e.preventDefault();
+                                            setRowHighlightIdx(prev =>
+                                              activeRowMatches.length > 0 ? (prev + 1) % activeRowMatches.length : 0
+                                            );
+                                          } else if (e.key === 'ArrowUp') {
+                                            e.preventDefault();
+                                            setRowHighlightIdx(prev =>
+                                              activeRowMatches.length > 0 ? (prev - 1 + activeRowMatches.length) % activeRowMatches.length : 0
+                                            );
+                                          } else if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            if (activeRowMatches.length > 0) {
+                                              const chosen = activeRowMatches[Math.min(rowHighlightIdx, activeRowMatches.length - 1)];
+                                              if (chosen) handleSelectRowDrugFromMaster(rx, chosen);
+                                            } else {
+                                              setOpenRowDrugId(null);
+                                            }
+                                          } else if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            setOpenRowDrugId(null);
+                                          }
+                                        }}
+                                      />
+                                      {(rx.drugName ?? rx.brandName ?? '') && (
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onMouseDown={e => {
+                                            e.preventDefault();
+                                            updatePrescription(rx.id, { drugName: '' });
+                                            openRowSmartSearch(rx.id);
+                                            rowInputRefs.current[rx.id]?.focus();
+                                          }}
+                                          style={{
+                                            position: 'absolute',
+                                            right: 5,
+                                            top: '50%',
+                                            transform: 'translateY(-50%)',
+                                            background: 'none',
+                                            border: 'none',
+                                            color: '#94A3B8',
+                                            cursor: 'pointer',
+                                            padding: 2,
+                                            display: 'inline-flex',
+                                            alignItems: 'center'
+                                          }}
+                                          title="Clear & search medicines"
+                                        >
+                                          <X size={12} />
+                                        </button>
+                                      )}
+                                    </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                                       {rx.drugId ? (
                                         <span className="badge badge-primary" style={{ fontSize: 9, padding: '1px 5px', fontFamily: 'monospace' }}>
@@ -1604,6 +1807,156 @@ export default function Tab3Prescriptions({
               </div>
             </div>
           </div>
+          {typeof document !== 'undefined' && activeRowForDropdown && rowDropdownRect && createPortal(
+            <div
+              ref={rowDropdownRef}
+              data-testid="rx-row-drug-smart-dropdown"
+              style={{
+                position: 'fixed',
+                top: rowDropdownRect.openUpward ? undefined : rowDropdownRect.top,
+                bottom: rowDropdownRect.openUpward ? `${window.innerHeight - rowDropdownRect.top}px` : undefined,
+                left: rowDropdownRect.left,
+                width: rowDropdownRect.width,
+                zIndex: 9999,
+                background: '#FFFFFF',
+                borderRadius: 8,
+                boxShadow: '0 14px 30px -5px rgba(15, 23, 42, 0.24), 0 6px 12px -4px rgba(15, 23, 42, 0.12)',
+                border: '1.5px solid #036d92',
+                maxHeight: 280,
+                overflowY: 'auto'
+              }}
+            >
+              <div
+                style={{
+                  position: 'sticky',
+                  top: 0,
+                  zIndex: 2,
+                  padding: '6px 10px',
+                  background: '#F0F9FF',
+                  borderBottom: '1px solid #BAE6FD',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8
+                }}
+              >
+                <span style={{ fontSize: 10.5, fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  Medicines Master ({activeRowMatches.length})
+                </span>
+                <span style={{ fontSize: 9.5, color: '#64748B', fontWeight: 600 }}>
+                  ↑↓ navigate • Enter select
+                </span>
+              </div>
+
+              {activeRowMatches.length > 0 ? (
+                activeRowMatches.map((drug, dIdx) => {
+                  const isHighlighted = dIdx === Math.min(rowHighlightIdx, activeRowMatches.length - 1);
+                  const isCurrent = activeRowForDropdown.drugId === drug.id;
+                  return (
+                    <div
+                      key={drug.id}
+                      data-testid={`rx-row-drug-option-${drug.id}`}
+                      onMouseDown={e => {
+                        e.preventDefault();
+                        handleSelectRowDrugFromMaster(activeRowForDropdown, drug);
+                      }}
+                      onMouseEnter={() => setRowHighlightIdx(dIdx)}
+                      style={{
+                        padding: '8px 10px',
+                        borderBottom: '1px solid #F1F5F9',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        background: isHighlighted ? '#E0F2FE' : isCurrent ? '#F0FDF4' : '#FFFFFF',
+                        transition: 'background 0.12s'
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 12, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {drug.name}
+                          {drug.brandName && drug.brandName !== drug.name && (
+                            <span style={{ fontSize: 11, color: '#036d92', fontWeight: 600 }}> • {drug.brandName}</span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {drug.genericName || '—'} • <strong>{drug.manufacturer || 'Cipla pvt'}</strong>
+                          {drug.slotNo ? ` • ${drug.slotNo}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                        <span
+                          className={`badge ${drug.stock === 0 ? 'badge-danger' : drug.stock <= drug.reorderLevel ? 'badge-warning' : 'badge-success'}`}
+                          style={{ fontSize: 9 }}
+                        >
+                          {drug.stock === 0 ? 'Out' : `Stock: ${drug.stock}`}
+                        </span>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#036d92', marginTop: 1 }}>
+                          ₹{drug.unitPrice ?? 0}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ padding: '10px 12px', textAlign: 'center' }}>
+                  <div style={{ color: '#64748B', fontSize: 11.5, marginBottom: 8 }}>
+                    No catalog medicine matching &ldquo;{activeRowQuery.trim()}&rdquo;
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                    {activeRowQuery.trim() && (
+                      <button
+                        type="button"
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          updatePrescription(activeRowForDropdown.id, {
+                            drugId: undefined,
+                            drugName: activeRowQuery.trim()
+                          });
+                          setOpenRowDrugId(null);
+                        }}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 5,
+                          border: '1px solid #FDE68A',
+                          background: '#FFFBEB',
+                          color: '#92400E',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Keep as Custom
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onMouseDown={e => {
+                        e.preventDefault();
+                        updatePrescription(activeRowForDropdown.id, { drugName: '' });
+                        setRowHighlightIdx(0);
+                        rowInputRefs.current[activeRowForDropdown.id]?.focus();
+                      }}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 5,
+                        border: '1px solid #BAE6FD',
+                        background: '#F0F9FF',
+                        color: '#0369A1',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Show All Medicines
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>,
+            document.body
+          )}
         </div>
   );
 }
