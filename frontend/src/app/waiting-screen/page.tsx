@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useQueueStore, CURRENT_TAB_ID } from '@/store';
 import { queueApi } from '@/services/apiClient';
+import { toGujaratiName } from '@/lib/gujaratiTransliterate';
 
 interface WaitingScreenImage {
   id: string;
@@ -15,11 +16,11 @@ interface WaitingScreenImage {
 
 const DEFAULT_BANNER_IMAGE = '/waiting-banner.jpg';
 const DEFAULT_ANNOUNCEMENT =
-  'Please keep your Token Slip and previous prescriptions ready when your token is called.  •  OPD Timings: Morning 09:00 AM – 01:00 PM | Evening 04:00 PM – 08:00 PM.';
+  'કૃપા કરીને તમારી ટોકન સ્લિપ અને જૂની ફાઇલ તૈયાર રાખો.  •  ઓપીડી સમય: સવારે 09:00 – બપોરે 01:00 | સાંજે 04:00 – રાત્રે 08:00.';
 const WAITING_SYNC_STORAGE_KEY = 'medflow_waiting_screen_updated_at';
 
 export default function WaitingRoomScreen() {
-  const { queue, doctors } = useQueueStore();
+  const { queue } = useQueueStore();
   const [liveBackendQueue, setLiveBackendQueue] = useState<any[] | null>(null);
   const [time, setTime] = useState('');
   const [dateLabel, setDateLabel] = useState('');
@@ -195,11 +196,6 @@ export default function WaitingRoomScreen() {
     q.status === 'CALLING' || q.status === 'IN_SESSION' || q.status === 'WAITING'
   );
 
-  const formatRoom = useCallback(
-    (doctorId?: string) => doctors.find(d => d.id === doctorId)?.room || 'Room 1',
-    [doctors]
-  );
-
   const playChime = useCallback((targetEntry?: any) => {
     const activeCall = targetEntry || callingEntry;
     try {
@@ -231,17 +227,17 @@ export default function WaitingRoomScreen() {
 
     setTimeout(() => {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const roomName = activeCall ? formatRoom(activeCall.doctorId) : 'Room 1';
+        const gujName = activeCall ? toGujaratiName(activeCall.patientName) : '';
         const phrase = activeCall
-          ? `Token number ${activeCall.tokenDisplay}, ${activeCall.patientName}, please proceed to ${roomName}.`
-          : `Attention please, MedFlow OPD consultation is now calling.`;
+          ? `ટોકન નંબર ${activeCall.tokenDisplay}, ${gujName}, કૃપા કરીને અંદર આવો.`
+          : `કૃપા કરીને ધ્યાન આપો, હવે પછીના દર્દી અંદર આવો.`;
         const utter = new SpeechSynthesisUtterance(phrase);
-        utter.lang = 'en-IN';
+        utter.lang = 'gu-IN';
         utter.rate = 0.9;
         window.speechSynthesis.speak(utter);
       }
     }, 1200);
-  }, [callingEntry, formatRoom]);
+  }, [callingEntry]);
 
   // Automatic chime & voice callout whenever a NEW patient is called
   useEffect(() => {
@@ -283,7 +279,7 @@ export default function WaitingRoomScreen() {
         width: '100vw',
         background: '#0B0F19',
         color: '#F8FAFC',
-        fontFamily: "'Outfit', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Noto Sans Gujarati', 'Shruti', 'Outfit', 'Inter', system-ui, sans-serif",
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -489,11 +485,11 @@ export default function WaitingRoomScreen() {
                 flexShrink: 0
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 900, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                <Users size={15} color="#38BDF8" /> Patient Waiting List ({activeWaitingList.length})
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 900, color: '#F8FAFC', letterSpacing: '0.02em' }}>
+                <Users size={16} color="#38BDF8" /> દર્દીઓની પ્રતીક્ષા યાદી ({activeWaitingList.length})
               </div>
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', background: '#1E293B', padding: '2px 10px', borderRadius: 999 }}>
-                Auto Live
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: '#38BDF8', background: '#1E293B', padding: '2px 11px', borderRadius: 999 }}>
+                લાઇવ
               </span>
             </div>
 
@@ -504,22 +500,24 @@ export default function WaitingRoomScreen() {
                 flex: 1,
                 overflowY: 'auto',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
                 alignContent: 'start',
                 gap: 8
               }}
             >
               {activeWaitingList.length === 0 ? (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '24px 10px', color: '#64748B', fontSize: 14, fontWeight: 600 }}>
-                  No patients currently waiting in lounge.
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '24px 10px', color: '#64748B', fontSize: 15, fontWeight: 700 }}>
+                  હાલમાં કોઈ દર્દી પ્રતીક્ષામાં નથી.
                 </div>
               ) : (
                 activeWaitingList.map((item: any, index: number) => {
                   const isCalling = item.status === 'CALLING';
                   const isInRoom = item.status === 'IN_SESSION';
+                  const gujaratiPatientName = toGujaratiName(item.patientName);
                   return (
                     <div
                       key={item.id}
+                      data-testid={`waiting-patient-card-${item.tokenDisplay}`}
                       style={{
                         background: isCalling ? '#1E1B4B' : isInRoom ? '#064E3B' : index === 0 ? '#1E293B' : '#0F172A',
                         border: isCalling
@@ -534,16 +532,16 @@ export default function WaitingRoomScreen() {
                         borderRadius: 10,
                         padding: '10px 14px',
                         display: 'grid',
-                        gridTemplateColumns: '72px 1.25fr 1fr auto',
+                        gridTemplateColumns: '76px 1fr auto',
                         alignItems: 'center',
-                        gap: 10
+                        gap: 12
                       }}
                     >
                       <div
                         style={{
                           fontFamily: 'monospace',
                           fontWeight: 900,
-                          fontSize: 18,
+                          fontSize: 20,
                           color: isCalling ? '#A5B4FC' : isInRoom ? '#34D399' : '#38BDF8'
                         }}
                       >
@@ -551,35 +549,26 @@ export default function WaitingRoomScreen() {
                       </div>
 
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: 14, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {item.patientName}
+                        <div style={{ fontWeight: 800, fontSize: 17, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {gujaratiPatientName}
                         </div>
                         <div style={{ fontSize: 11, color: '#94A3B8', fontFamily: 'monospace', marginTop: 1 }}>
                           {item.caseNumber}
                         </div>
                       </div>
 
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#E2E8F0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {item.doctorName}
-                        </div>
-                        <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 1 }}>
-                          {formatRoom(item.doctorId)}
-                        </div>
-                      </div>
-
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
                         {isCalling ? (
-                          <span style={{ padding: '3px 9px', borderRadius: 6, background: '#4F46E5', color: '#FFFFFF', fontSize: 10.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
-                            NOW CALLING
+                          <span style={{ padding: '4px 10px', borderRadius: 6, background: '#4F46E5', color: '#FFFFFF', fontSize: 11.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
+                            હવે અંદર આવો
                           </span>
                         ) : isInRoom ? (
-                          <span style={{ padding: '3px 9px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', fontSize: 10.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
-                            IN ROOM
+                          <span style={{ padding: '4px 10px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', fontSize: 11.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
+                            અંદર છે
                           </span>
                         ) : (
-                          <span style={{ padding: '3px 9px', borderRadius: 6, background: '#1E293B', color: '#38BDF8', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                            WAITING
+                          <span style={{ padding: '4px 10px', borderRadius: 6, background: '#1E293B', color: '#38BDF8', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                            પ્રતીક્ષામાં
                           </span>
                         )}
                       </div>
@@ -606,18 +595,18 @@ export default function WaitingRoomScreen() {
         >
           <span
             style={{
-              padding: '1px 7px',
+              padding: '1px 8px',
               background: '#EF4444',
               color: '#FFFFFF',
               borderRadius: 4,
-              fontSize: 9.5,
+              fontSize: 10.5,
               fontWeight: 900,
               marginRight: 12,
               whiteSpace: 'nowrap',
               zIndex: 2
             }}
           >
-            ANNOUNCEMENT
+            સૂચના
           </span>
           <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
             <div className="tv-marquee-track" style={{ color: '#CBD5E1', fontSize: 11.5, fontWeight: 500, whiteSpace: 'nowrap', display: 'inline-block' }}>
