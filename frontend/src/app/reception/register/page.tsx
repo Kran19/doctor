@@ -29,10 +29,6 @@ function RegisterContent() {
   const [lastName, setLastName] = useState('');
   const [mobile, setMobile] = useState('');
   const [alternateMobile, setAlternateMobile] = useState('');
-  const [dob, setDob] = useState('');
-  const [age, setAge] = useState<number>(30);
-  const [ageMonths, setAgeMonths] = useState<number>(0);
-  const [ageDays, setAgeDays] = useState<number>(0);
   const [gender, setGender] = useState<Gender>('M');
   const [language, setLanguage] = useState<'English' | 'Gujarati' | 'Hindi'>('Gujarati');
   const [bloodGroup, setBloodGroup] = useState('B+');
@@ -56,41 +52,6 @@ function RegisterContent() {
 
   const AVAILABLE_TAGS = ['VIP', 'Diabetic', 'Hypertension', 'Senior Citizen', 'Wheelchair', 'Allergy', 'Cardiac', 'Asthma'];
 
-  // Handle DOB change -> calculate Age
-  const handleDobChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setDob(value);
-    if (!value) return;
-    const birth = new Date(value);
-    const now = new Date();
-    let years = now.getFullYear() - birth.getFullYear();
-    let months = now.getMonth() - birth.getMonth();
-    let days = now.getDate() - birth.getDate();
-    if (days < 0) {
-      months -= 1;
-      days += 30;
-    }
-    if (months < 0) {
-      years -= 1;
-      months += 12;
-    }
-    if (years >= 0) {
-      setAge(years);
-      setAgeMonths(months);
-      setAgeDays(days);
-    }
-  };
-
-  // Handle Age change -> estimate DOB
-  const handleAgeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newAge = parseInt(e.target.value) || 0;
-    setAge(newAge);
-    if (newAge > 0) {
-      const year = new Date().getFullYear() - newAge;
-      setDob(`${year}-01-01`);
-    }
-  };
-
   const toggleTag = (t: string) => {
     setSelectedTags(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
   };
@@ -101,10 +62,6 @@ function RegisterContent() {
     setLastName('');
     setMobile('');
     setAlternateMobile('');
-    setDob('');
-    setAge(30);
-    setAgeMonths(0);
-    setAgeDays(0);
     setGender('M');
     setLanguage('Gujarati');
     setBloodGroup('B+');
@@ -130,10 +87,9 @@ function RegisterContent() {
         lastName: lastName.trim(),
         mobile: mobile.trim(),
         alternateMobile: alternateMobile.trim() || undefined,
-        dob: dob || undefined,
-        age,
-        ageMonths,
-        ageDays,
+        age: 0,
+        ageMonths: 0,
+        ageDays: 0,
         gender,
         language,
         bloodGroup,
@@ -363,13 +319,13 @@ function RegisterContent() {
                 </div>
               </div>
 
-              {/* Row 2: Age, Gender & Contact */}
+              {/* Row 2: Gender & Contact */}
               <div style={{ background: '#FAFBFD', padding: 18, borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: 14, letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Phone size={13} /> 2. Age, Gender &amp; Contact Information
+                  <Phone size={13} /> 2. Gender &amp; Contact Information
                 </div>
 
-                <div className="reception-age-contact-grid">
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
                   <div className="form-group">
                     <label htmlFor="mobile" className="form-label required" style={{ fontWeight: 700 }}>Mobile</label>
                     <div style={{ position: 'relative' }}>
@@ -389,53 +345,6 @@ function RegisterContent() {
                     </div>
                   </div>
 
-                  <div className="form-group">
-                    <label htmlFor="dob" className="form-label" style={{ fontWeight: 700 }}>Dob</label>
-                    <input
-                      id="dob"
-                      aria-label="Dob"
-                      type="date"
-                      className="form-input"
-                      value={dob}
-                      onChange={handleDobChange}
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label required" style={{ fontWeight: 700 }}>Age (Years / Mos / Days)</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
-                      <input
-                        type="number"
-                        min={0}
-                        max={120}
-                        className="form-input"
-                        placeholder="Yrs"
-                        value={age || ''}
-                        onChange={handleAgeChange}
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={11}
-                        className="form-input"
-                        placeholder="Mos"
-                        value={ageMonths || ''}
-                        onChange={e => setAgeMonths(parseInt(e.target.value) || 0)}
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={30}
-                        className="form-input"
-                        placeholder="Days"
-                        value={ageDays || ''}
-                        onChange={e => setAgeDays(parseInt(e.target.value) || 0)}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="reception-gender-lang-grid">
                   <div className="form-group">
                     <label className="form-label required" style={{ fontWeight: 700 }}>Gender</label>
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -543,7 +452,7 @@ function RegisterContent() {
                         {fullName}
                       </div>
                       <div style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
-                        {age}Y {gender === 'M' ? 'Male' : gender === 'F' ? 'Female' : 'Other'} • {bloodGroup}
+                        {gender === 'M' ? 'Male' : gender === 'F' ? 'Female' : 'Other'} • {bloodGroup}
                       </div>
                     </div>
                     <div style={{ width: 46, height: 46, background: '#F8FAFC', border: '1px solid #CBD5E1', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, flexShrink: 0 }}>
