@@ -586,7 +586,7 @@ export default function Tab3Prescriptions({
                               <th style={{ width: rxLayoutMode === 'split' ? 52 : 80, padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Days</th>
                               <th style={{ width: rxLayoutMode === 'split' ? 52 : 75, textAlign: 'center', padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Total</th>
                               <th style={{ minWidth: rxLayoutMode === 'split' ? 100 : 160, padding: rxLayoutMode === 'split' ? '8px 6px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Note</th>
-                              <th style={{ width: rxLayoutMode === 'split' ? 65 : 90, padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Price</th>
+                              <th style={{ width: rxLayoutMode === 'split' ? 65 : 90, padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 8px', fontWeight: 800, color: '#475569', fontSize: rxLayoutMode === 'split' ? 10.5 : 11, letterSpacing: '0.04em' }}>Batch No</th>
                               <th style={{ width: rxLayoutMode === 'split' ? 32 : 44, textAlign: 'center', padding: rxLayoutMode === 'split' ? '8px 4px' : '10px 6px' }} />
                             </tr>
                           </thead>
