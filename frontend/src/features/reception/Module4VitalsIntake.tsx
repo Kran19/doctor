@@ -85,8 +85,8 @@ export default function Module4VitalsIntake({
         <div
           id="section-vitals"
           style={{
-            scrollMarginTop: 136,
-            marginBottom: viewMode === 'all' ? 36 : 0
+            scrollMarginTop: 128,
+            marginBottom: viewMode === 'all' ? 28 : 0
           }}
         >
           <div style={{
@@ -95,36 +95,20 @@ export default function Module4VitalsIntake({
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 12,
-            padding: '10px 16px',
-            background: '#FFFFFF',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            borderLeft: '5px solid #EF4444',
-            marginBottom: 14,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
+            marginBottom: 14
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{
-                background: '#EF4444',
-                color: '#FFFFFF',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '3px 10px',
-                borderRadius: 6
-              }}>
-                Module 4
-              </span>
-              <h2 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                Complaints &amp; Vitals (Intake Triage)
+            <div>
+              <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', margin: 0 }}>
+                Complaints &amp; Vitals Intake
               </h2>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                • Front-desk or triage nursing intake conducted before the patient enters doctor room
-              </span>
+              <p style={{ fontSize: 12, color: '#64748B', margin: '2px 0 0' }}>
+                Pre-consultation vitals, BMI, weight tracking, chief complaint &amp; medical history
+              </p>
             </div>
 
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               {vitalsSaved ? (
-                <span className="badge badge-success" style={{ padding: '6px 12px', fontWeight: 800 }}>
+                <span className="badge badge-success" style={{ padding: '5px 12px', fontWeight: 800, fontSize: 11.5 }}>
                   Intake Ready (Vit ✓ / Cmp ✓)
                 </span>
               ) : (

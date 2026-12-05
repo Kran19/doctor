@@ -83,9 +83,9 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     } catch {}
   }, []);
 
-  // Active Tab & View Mode (6 integrated operational modules)
+  // Active Tab & View Mode (default to clean single-tab workspace; optional full scroll mode)
   const [activeTab, setActiveTab] = useState<'profile' | 'history' | 'documents' | 'vitals' | 'consent' | 'billing'>('profile');
-  const [viewMode, setViewMode] = useState<'all' | 'single'>('all');
+  const [viewMode, setViewMode] = useState<'all' | 'single'>('single');
 
   // Check URL hash on load and hash change
   useEffect(() => {
@@ -177,11 +177,25 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const patientRecords = records.filter(r => r.patientId === patient?.id);
   const patientLabs = documents.filter(d => d.patientId === patient?.id);
 
+  const formatDisplayDate = (raw?: string | null) => {
+    if (!raw) return '—';
+    const trimmed = String(raw).trim();
+    if (!trimmed) return '—';
+    if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
+      const parsed = new Date(trimmed);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
+    return trimmed;
+  };
+
   const totalVisitsCount = isPat3OrMahesh && !activeSessionEntry ? 4 : (isHarshad && !activeSessionEntry ? 5 : (isRahul && !activeSessionEntry ? 3 : (patientAppointments.length + (patient?.lastVisit ? 1 : 0) || 1)));
-  const regDateDisplay = isPat3OrMahesh && !activeSessionEntry ? '2024-01-15' : (isHarshad && !activeSessionEntry ? '21 Sept 2026' : (isRahul && !activeSessionEntry ? '2025-05-20' : (patient?.createdAt || '21 Sept 2026')));
+  const regDateRaw = isPat3OrMahesh && !activeSessionEntry ? '2024-01-15' : (isHarshad && !activeSessionEntry ? '21 Sept 2026' : (isRahul && !activeSessionEntry ? '2025-05-20' : (patient?.createdAt || '21 Sept 2026')));
+  const regDateDisplay = formatDisplayDate(regDateRaw);
   const lastVisitDisplay = activeSessionEntry
-    ? (activeSessionEntry.appointmentTime ? `Today (${activeSessionEntry.appointmentTime})` : 'Today')
-    : (isPat3OrMahesh
+    ? (activeSessionEntry.appointmentTime ? `Today, ${activeSessionEntry.appointmentTime}` : 'Today')
+    : formatDisplayDate(isPat3OrMahesh
       ? '2026-03-25'
       : (isHarshad ? '26 Sept 2026' : (isRahul ? '2026-07-30' : (patient?.lastVisit || '2026-07-30'))));
 
@@ -1130,46 +1144,70 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
+  const hasAllergyAlert = Boolean(
+    editFormData.allergies &&
+    editFormData.allergies.trim() !== '' &&
+    !/^(none|no known allergies|nil|n\/a|-)$/i.test(editFormData.allergies.trim())
+  );
+
   return (
-    <div className="page-container">
-      {/* Top Navigation Bar with Back to Dashboard */}
-      <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Link href={isDoctorView ? '/doctor/dashboard' : '/reception/dashboard'} className="btn btn-primary btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+    <div className="page-container" style={{ maxWidth: 1320, margin: '0 auto' }}>
+      {/* Top Breadcrumb Bar */}
+      <div style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Link
+            href={isDoctorView ? '/doctor/dashboard' : '/reception/dashboard'}
+            className="btn btn-outline btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, background: '#FFFFFF', borderColor: '#E2E8F0', color: '#0F172A' }}
+          >
             <ArrowLeft size={14} /> Back to Dashboard
           </Link>
-          <Link href={isDoctorView ? '/doctor/patients/list' : '/reception/search'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}>
+          <ChevronRight size={14} color="#94A3B8" />
+          <Link
+            href={isDoctorView ? '/doctor/patients/list' : '/reception/search'}
+            style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600, textDecoration: 'none' }}
+          >
             Patient Directory
           </Link>
+          <ChevronRight size={14} color="#94A3B8" />
+          <span style={{ fontSize: 12.5, color: '#0F172A', fontWeight: 700 }}>
+            {cleanMrd(patient.mrdNumber)}
+          </span>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          {isDoctorView ? 'Doctor Cockpit • Full Patient File & Visit Workspace' : 'Reception Central • Patient Hub & Live Visit Workspace'}
-        </div>
+        <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
+          {isDoctorView ? 'Doctor Patient File' : 'Patient File'}
+        </span>
       </div>
 
       {/* Concurrent Session File Lock Banner */}
       {isFileLocked && (
         <div style={{
-          background: 'linear-gradient(135deg, #FEF2F2, #FEE2E2)',
-          border: '2px solid #EF4444', borderRadius: 12,
-          padding: '16px 20px', marginBottom: 20,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap'
+          background: '#FEF2F2',
+          border: '1px solid #FECACA',
+          borderLeft: '4px solid #DC2626',
+          borderRadius: 12,
+          padding: '12px 16px',
+          marginBottom: 16,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 14,
+          flexWrap: 'wrap'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{
-              width: 44, height: 44, borderRadius: '50%', background: '#EF4444',
+              width: 36, height: 36, borderRadius: 10, background: '#DC2626',
               display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFFFFF', flexShrink: 0
             }}>
-              <Lock size={22} />
+              <Lock size={18} />
             </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 15, color: '#991B1B', display: 'flex', alignItems: 'center', gap: 8 }}>
-                Clinical File Locked 🔒 (Active Consultation In Progress)
-                <span className="badge badge-danger">IN_SESSION</span>
+              <div style={{ fontWeight: 800, fontSize: 13.5, color: '#991B1B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span>Active Consultation In Progress</span>
+                <span className="badge badge-danger" style={{ fontSize: 10 }}>IN SESSION</span>
               </div>
-              <div style={{ fontSize: 12.5, color: '#7F1D1D', marginTop: 3 }}>
-                Patient is currently inside the cabin with <strong>{activeDoctorName}</strong>.
-                Front-desk editing of clinical intake, vitals, and billing is locked to prevent concurrency write collisions.
+              <div style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
+                Patient is currently with <strong>{cleanDoctorName(activeDoctorName)}</strong>. Clinical intake editing is locked to prevent conflicts.
               </div>
             </div>
           </div>
@@ -1177,225 +1215,270 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           <button
             onClick={() => setOverrideLock(true)}
             className="btn btn-outline btn-sm"
-            style={{ borderColor: '#DC2626', color: '#DC2626', background: '#FFFFFF', flexShrink: 0 }}
+            style={{ borderColor: '#FCA5A5', color: '#B91C1C', background: '#FFFFFF', fontWeight: 700, flexShrink: 0 }}
           >
-            <Unlock size={14} /> Supervisor Override
+            <Unlock size={13} /> Override Lock
           </button>
         </div>
       )}
 
       {/* ============================================================ */}
-      {/* 2. HEADER & PATIENT SUMMARY STRIP BREAKDOWN */}
+      {/* UNIFIED PATIENT HEADER CARD (Zero Duplicate Demographics) */}
       {/* ============================================================ */}
-      <div className="card" style={{ marginBottom: 18, border: '1px solid #E2E8F0', boxShadow: '0 4px 14px rgba(0,0,0,0.04)' }}>
-        <div className="card-body" style={{ padding: '20px 24px' }}>
-          {/* Top Row: Identity Hero & Action Buttons */}
-          <div className="patient-hero-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-            <div className="patient-hero-identity" style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              <div className="avatar" suppressHydrationWarning style={{
-                width: 64, height: 64, fontSize: 24, fontWeight: 900,
-                background: patient.gender === 'F' ? 'linear-gradient(135deg, #EC4899, #F43F5E)' : 'linear-gradient(135deg, #0284C7, #0369A1)',
-                flexShrink: 0
-              }}>
-                {(patient.firstName?.[0] || 'P').toUpperCase()}{(patient.lastName?.[0] || '').toUpperCase()}
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <h1 style={{ fontSize: 22, fontWeight: 900, color: '#0F172A', margin: 0 }}>
-                    {patient.firstName}{patient.middleName ? ' ' + patient.middleName : ''} {patient.lastName}
-                  </h1>
-                  <span className="badge badge-primary" style={{ fontSize: 13, padding: '3px 10px', fontFamily: 'monospace', fontWeight: 800 }}>
-                    {cleanMrd(patient.mrdNumber)}
-                  </span>
-                  <span className="badge" style={{ background: '#E0F2FE', color: '#0369A1', fontWeight: 700, fontSize: 11.5 }}>
-                    Lifetime Hospital ID
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', gap: 12, marginTop: 6, fontSize: 13, color: 'var(--text-muted)', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span>
-                    <strong>Mobile:</strong> <span style={{ color: '#0F172A', fontWeight: 600 }}>{patient.mobile}</span>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    <strong>Age / Gender:</strong> {patient.age ? `${patient.age} Yrs` : '-- Yrs'} / {patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other'}
-                  </span>
-                  <span>•</span>
-                  <span>
-                    <strong>Blood Group:</strong> <span style={{ color: patient.bloodGroup ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 700 }}>{patient.bloodGroup || '--'}</span>
-                  </span>
-                </div>
-              </div>
+      <div
+        data-testid="patient-hub-header"
+        style={{
+          background: '#FFFFFF',
+          border: '1px solid #E2E8F0',
+          borderRadius: 14,
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+          marginBottom: 16,
+          overflow: 'hidden'
+        }}
+      >
+        {/* Top Identity & Actions Row */}
+        <div
+          className="patient-hero-header"
+          style={{
+            padding: '18px 22px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 16,
+            flexWrap: 'wrap'
+          }}
+        >
+          <div className="patient-hero-identity" style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+            <div
+              className="avatar"
+              suppressHydrationWarning
+              style={{
+                width: 54,
+                height: 54,
+                borderRadius: 14,
+                fontSize: 20,
+                fontWeight: 900,
+                background: patient.gender === 'F'
+                  ? 'linear-gradient(135deg, #EC4899, #DB2777)'
+                  : 'linear-gradient(135deg, #0369A1, #0284C7)',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.18)'
+              }}
+            >
+              {(patient.firstName?.[0] || 'P').toUpperCase()}{(patient.lastName?.[0] || '').toUpperCase()}
             </div>
 
-            {/* Quick Action Buttons */}
-            <div className="patient-hero-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button onClick={() => setShowEditProfileModal(true)} className="btn btn-outline btn-sm">
-                <Edit3 size={13} /> Edit Profile
-              </button>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h1 style={{ fontSize: 20, fontWeight: 900, color: '#0F172A', margin: 0, lineHeight: 1.2 }}>
+                  {patient.firstName}{patient.middleName ? ' ' + patient.middleName : ''} {patient.lastName}
+                </h1>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontFamily: 'monospace',
+                    fontWeight: 800,
+                    padding: '2px 9px',
+                    borderRadius: 6,
+                    background: '#F0F9FF',
+                    color: '#0369A1',
+                    border: '1px solid #BAE6FD'
+                  }}
+                >
+                  {cleanMrd(patient.mrdNumber)}
+                </span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: hasAllergyAlert ? '#FEF2F2' : '#ECFDF5',
+                    color: hasAllergyAlert ? '#DC2626' : '#059669',
+                    border: `1px solid ${hasAllergyAlert ? '#FECACA' : '#A7F3D0'}`
+                  }}
+                >
+                  {hasAllergyAlert ? `Allergy: ${editFormData.allergies}` : 'No Known Allergies'}
+                </span>
+              </div>
 
-              <Link className="btn btn-primary btn-sm" href={`/reception/checkin?patientId=${patient.id}`}>
-                <SquareCheckBig size={13} /> Check in
-              </Link>
-
-              <button
-                onClick={handleQuickSendToDoctor}
-                className="btn btn-primary btn-sm"
-                style={{ background: '#0284C7', borderColor: '#0284C7', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
-                title="Forward Patient to Doctor Consultation"
-              >
-                <Stethoscope size={13} /> Send to Doctor
-              </button>
-
-              <Link href={`/reception/appointments?patientId=${patient.id}`}>
-                <button className="btn btn-outline btn-sm">
-                  <CalendarPlus size={13} /> Book Slot
-                </button>
-              </Link>
-
-              <Link href={`/reception/patients/${patient.id}/history`}>
-                <button className="btn btn-ghost btn-sm">
-                  <Activity size={13} /> Audit Timeline
-                </button>
-              </Link>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 6, fontSize: 13, color: '#475569', flexWrap: 'wrap' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600, color: '#0F172A' }}>
+                  <Phone size={13} color="#64748B" /> {patient.mobile}
+                </span>
+                <span style={{ color: '#CBD5E1' }}>•</span>
+                <span>
+                  {patient.age ? `${patient.age} Yrs` : '-- Yrs'} · {patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other'}
+                </span>
+                {editFormData.bloodGroup && editFormData.bloodGroup !== '--' && (
+                  <>
+                    <span style={{ color: '#CBD5E1' }}>•</span>
+                    <span style={{ fontWeight: 800, color: '#DC2626', background: '#FEF2F2', padding: '1px 7px', borderRadius: 5, fontSize: 12 }}>
+                      {editFormData.bloodGroup}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Patient Summary Strip Grid (The 11 Metrics) */}
-          <div className="patient-summary-grid" style={{
-            padding: '12px 16px',
+          {/* Action Buttons */}
+          <div className="patient-hero-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Link
+              className="btn btn-primary btn-sm"
+              href={`/reception/checkin?patientId=${patient.id}`}
+              style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <SquareCheckBig size={13} /> Check in
+            </Link>
+
+            <button
+              onClick={handleQuickSendToDoctor}
+              className="btn btn-primary btn-sm"
+              style={{ background: '#0F172A', borderColor: '#0F172A', display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700 }}
+              title="Forward Patient to Doctor Consultation"
+            >
+              <Stethoscope size={13} /> Send to Doctor
+            </button>
+
+            <Link
+              href={`/reception/appointments?patientId=${patient.id}`}
+              className="btn btn-outline btn-sm"
+              style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <CalendarPlus size={13} /> Book Slot
+            </Link>
+
+            <button
+              onClick={() => setShowEditProfileModal(true)}
+              className="btn btn-outline btn-sm"
+              style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Edit3 size={13} /> Edit
+            </button>
+
+            <Link
+              href={`/reception/patients/${patient.id}/history`}
+              className="btn btn-ghost btn-sm"
+              style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5, color: '#475569' }}
+            >
+              <Activity size={13} /> Timeline
+            </Link>
+          </div>
+        </div>
+
+        {/* Slim 4-KPI Clinical Context Bar */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+            gap: 12,
+            padding: '12px 22px',
             background: '#F8FAFC',
-            borderRadius: 10,
-            border: '1px solid #E2E8F0'
-          }}>
-            {/* 1. Patient Name */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Patient Name</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>{patient.firstName} {patient.lastName}</div>
+            borderTop: '1px solid #E2E8F0'
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Active Consultation
             </div>
-
-            {/* 2. MRD Number */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>MRD Number</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#0284C7', fontFamily: 'monospace', marginTop: 2 }}>{cleanMrd(patient.mrdNumber)}</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#0369A1', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0284C7', flexShrink: 0 }} />
+              <span>{cleanDoctorName(activeDoctorName)}</span>
             </div>
-
-            {/* 3. Age / Gender */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Age / Gender</div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginTop: 2 }}>
-                {patient.age ? `${patient.age} Yrs` : '-- Yrs'} / {patient.gender === 'M' ? 'Male' : 'Female'}
-              </div>
+            <div style={{ fontSize: 11, color: '#64748B', fontFamily: 'monospace', marginTop: 1 }}>
+              {activeCaseNumber}
             </div>
+          </div>
 
-            {/* 4. Mobile Number */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Mobile Number</div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{patient.mobile}</div>
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Visits &amp; Last Seen
             </div>
-
-            {/* 5. Allergies */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Allergies</div>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: editFormData.allergies.includes('Penicillin') || editFormData.allergies.includes('Severe') ? '#DC2626' : '#10B981', marginTop: 2 }}>
-                {editFormData.allergies || 'No Known Allergies'}
-              </div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
+              {totalVisitsCount} {totalVisitsCount === 1 ? 'Visit' : 'Visits'}
             </div>
-
-            {/* 6. Active Consultation */}
-            <div style={{ minWidth: 'min(100%, 140px)' }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Consultation</div>
-              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0369A1', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0284C7', display: 'inline-block' }} />
-                {cleanDoctorName(activeDoctorName)}
-              </div>
-              <div style={{ fontSize: 11, color: '#64748B', fontFamily: 'monospace' }}>Case #{activeCaseNumber}</div>
+            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
+              Last: {lastVisitDisplay}
             </div>
+          </div>
 
-            {/* 7. Blood Group */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Blood Group</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: editFormData.bloodGroup && editFormData.bloodGroup !== '--' ? '#DC2626' : '#94A3B8', marginTop: 2 }}>
-                {editFormData.bloodGroup || '--'}
-              </div>
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Registered On
             </div>
-
-            {/* 8. Reg. Date */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Reg. Date</div>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginTop: 2 }}>{regDateDisplay}</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginTop: 2 }}>
+              {regDateDisplay}
             </div>
-
-            {/* 9. Last Visit */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Last Visit</div>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginTop: 2 }}>{lastVisitDisplay}</div>
+            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
+              {editFormData.city ? `${editFormData.city}${editFormData.state ? `, ${editFormData.state}` : ''}` : 'OPD Outpatient'}
             </div>
+          </div>
 
-            {/* 10. Total Visits */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Total Visits</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>{totalVisitsCount}</div>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Profile Completion
+              </span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: profileCompletionScore >= 75 ? '#059669' : '#0369A1' }}>
+                {profileCompletionScore}%
+              </span>
             </div>
-
-            {/* 11. File Status / Profile Completion Score */}
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>File Status</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                <div style={{ flex: 1, height: 6, background: '#E2E8F0', borderRadius: 3, overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${profileCompletionScore}%`,
-                      background: profileCompletionScore > 75 ? '#10B981' : profileCompletionScore > 40 ? '#F59E0B' : '#0284C7',
-                      borderRadius: 3,
-                      transition: 'width 0.3s ease'
-                    }}
-                  />
-                </div>
-                <span style={{ fontSize: 12, fontWeight: 800, color: profileCompletionScore > 75 ? '#10B981' : '#0284C7' }}>
-                  {profileCompletionScore}%
-                </span>
-              </div>
+            <div style={{ height: 6, background: '#E2E8F0', borderRadius: 999, overflow: 'hidden', marginTop: 7 }}>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${profileCompletionScore}%`,
+                  background: profileCompletionScore >= 75 ? '#10B981' : profileCompletionScore >= 45 ? '#F59E0B' : '#0284C7',
+                  borderRadius: 999,
+                  transition: 'width 0.3s ease'
+                }}
+              />
+            </div>
+            <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+              {vitalsSaved ? 'Vitals & Intake Ready ✓' : 'Vitals Pending'}
             </div>
           </div>
         </div>
       </div>
 
       {/* ============================================================ */}
-      {/* STICKY 6-MODULE NAVIGATION RIBBON */}
+      {/* CLEAN TAB NAVIGATION BAR */}
       {/* ============================================================ */}
       <div
         className="patient-sticky-ribbon"
+        data-testid="patient-hub-tabs"
         style={{
           position: 'sticky',
-          top: 62,
+          top: 60,
           zIndex: 40,
-          background: 'rgba(255, 255, 255, 0.95)',
+          background: 'rgba(255, 255, 255, 0.96)',
           backdropFilter: 'blur(10px)',
           WebkitBackdropFilter: 'blur(10px)',
-          border: '1px solid var(--border)',
+          border: '1px solid #E2E8F0',
           borderRadius: 12,
-          padding: '8px 14px',
-          marginBottom: 20,
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
+          padding: '6px 10px',
+          marginBottom: 18,
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 12,
+          gap: 10,
           flexWrap: 'wrap'
         }}
       >
-        {/* Navigation Tabs */}
-        <div className="patient-tabs-scroll">
+        <div className="patient-tabs-scroll" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto' }}>
           {[
-            { id: 'profile', num: '1', label: 'Profile', sub: 'Demographics & Contacts', icon: User, color: '#EA580C' },
-            { id: 'history', num: '2', label: 'Clinical History', sub: 'Chronological Story', icon: Calendar, color: '#2563EB' },
-            { id: 'documents', num: '3', label: `Reports & Files (${patientLabs.length})`, sub: 'Document Vault', icon: Upload, color: '#7C3AED' },
-            { id: 'vitals', num: '4', label: 'Complaints & Vitals', sub: 'Intake Triage', icon: Heart, color: '#EF4444' },
-            { id: 'consent', num: '5', label: 'Consent Forms', sub: 'Multilingual Legal', icon: FileSignature, color: '#059669' },
-            { id: 'billing', num: '6', label: `Billing Records (${patientBills.length})`, sub: 'Point-of-Sale Checkout', icon: CreditCard, color: '#0369A1' },
+            { id: 'profile', label: 'Profile', icon: User, badge: null, dotColor: null },
+            { id: 'history', label: 'Clinical History', icon: Calendar, badge: null, dotColor: null },
+            { id: 'documents', label: 'Reports & Files', icon: Upload, badge: patientLabs.length, dotColor: null },
+            { id: 'vitals', label: 'Complaints & Vitals', icon: Heart, badge: null, dotColor: vitalsSaved ? '#10B981' : '#F59E0B' },
+            { id: 'consent', label: 'Consent Forms', icon: FileSignature, badge: null, dotColor: consentRecorded ? '#10B981' : null },
+            { id: 'billing', label: 'Billing', icon: CreditCard, badge: patientBills.length, dotColor: null },
           ].map(t => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -1403,16 +1486,16 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
               <button
                 key={t.id}
                 type="button"
+                data-testid={`patient-tab-${t.id}`}
                 onClick={() => scrollToSection(t.id)}
-                className={`tab-item btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
                 style={{
                   whiteSpace: 'nowrap',
-                  fontSize: 12,
-                  fontWeight: active ? 800 : 600,
-                  background: active ? (viewMode === 'all' ? '#0F172A' : t.color) : 'transparent',
+                  fontSize: 12.5,
+                  fontWeight: active ? 700 : 600,
+                  background: active ? '#0F172A' : 'transparent',
                   color: active ? '#FFFFFF' : '#475569',
-                  borderColor: active ? (viewMode === 'all' ? '#0F172A' : t.color) : '#E2E8F0',
-                  padding: '6px 12px',
+                  border: 'none',
+                  padding: '8px 13px',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 7,
@@ -1421,44 +1504,66 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                   transition: 'all 0.15s ease'
                 }}
               >
-                <span style={{
-                  background: active ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.06)',
-                  color: active ? '#FFFFFF' : t.color,
-                  padding: '1px 5px',
-                  borderRadius: 4,
-                  fontSize: 11,
-                  fontWeight: 900
-                }}>
-                  {t.num}
-                </span>
-                <Icon size={14} color={active ? '#FFFFFF' : t.color} />
+                <Icon size={14} color={active ? '#38BDF8' : '#64748B'} />
                 <span>{t.label}</span>
+                {t.badge !== null && (
+                  <span style={{
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                    background: active ? 'rgba(255,255,255,0.18)' : '#F1F5F9',
+                    color: active ? '#FFFFFF' : '#475569'
+                  }}>
+                    {t.badge}
+                  </span>
+                )}
+                {t.dotColor && (
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.dotColor, flexShrink: 0 }} />
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* View Mode Switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={() => setViewMode(viewMode === 'all' ? 'single' : 'all')}
-            className={`btn btn-sm ${viewMode === 'all' ? 'btn-success' : 'btn-outline'}`}
-            style={{ fontSize: 11.5, fontWeight: 700, padding: '5px 10px', gap: 5 }}
-            title={viewMode === 'all' ? 'All 6 sections rendered in continuous vertical scroll' : 'Switch to single tab view'}
-          >
-            <Layers size={13} />
-            {viewMode === 'all' ? 'Vertical Scroll: All Active' : 'Single Tab View'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="btn btn-ghost btn-icon btn-sm"
-            title="Scroll to Top"
-          >
-            <ArrowUp size={14} />
-          </button>
+        {/* Clean Single/All Segmented View Switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: 3, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <button
+              type="button"
+              onClick={() => setViewMode('single')}
+              style={{
+                border: 'none',
+                borderRadius: 6,
+                padding: '4px 10px',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: viewMode === 'single' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'single' ? '#0F172A' : '#64748B',
+                boxShadow: viewMode === 'single' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+              }}
+            >
+              Tabs
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('all')}
+              style={{
+                border: 'none',
+                borderRadius: 6,
+                padding: '4px 10px',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: viewMode === 'all' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'all' ? '#0F172A' : '#64748B',
+                boxShadow: viewMode === 'all' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+              }}
+            >
+              View All
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1469,73 +1574,37 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         <div
           id="section-profile"
           style={{
-            scrollMarginTop: 136,
-            marginBottom: viewMode === 'all' ? 36 : 0
+            scrollMarginTop: 128,
+            marginBottom: viewMode === 'all' ? 28 : 0
           }}
         >
-          <div className="patient-module-header" style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            padding: '10px 16px',
-            background: '#FFFFFF',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            borderLeft: '5px solid #EA580C',
-            marginBottom: 14,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{
-                background: '#EA580C',
-                color: '#FFFFFF',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '3px 10px',
-                borderRadius: 6
-              }}>
-                Module 1
-              </span>
-              <h2 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                Patient Demographics &amp; Profile
-              </h2>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                • Enrich patient record after rapid counter registration • Dispatches PATCH /api/patients/[id]/profile
-              </span>
-            </div>
+          <div className="patient-hub-grid-2col" style={{ alignItems: 'start' }}>
+            {/* Left: Demographics Form Card */}
+            <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+              <div className="card-header" style={{ padding: '14px 20px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <div style={{ width: 32, height: 32, borderRadius: 8, background: '#EFF6FF', color: '#0369A1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <User size={16} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A' }}>Patient Demographics</div>
+                    <div style={{ fontSize: 11.5, color: '#64748B' }}>Update contact, emergency kin, allergies &amp; address</div>
+                  </div>
+                </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
-                File Status: <strong style={{ color: '#0284C7' }}>{profileCompletionScore}%</strong>
-              </span>
-              <button
-                onClick={handleSaveProfile}
-                disabled={isSavingProfile}
-                className="btn btn-primary btn-sm"
-                style={{ background: '#EA580C', borderColor: '#EA580C' }}
-              >
-                {isSavingProfile ? <RefreshCw size={13} className="spin" /> : <CheckCircle2 size={13} />}
-                Save Profile
-              </button>
-            </div>
-          </div>
-
-          <div className="patient-hub-grid-2col">
-            {/* Left: Primary Demographics Enrichment Form */}
-            <div className="card">
-              <div className="card-header">
-                <span className="card-title">
-                  <User size={16} color="#EA580C" /> Patient Profile Enrichment Form
-                </span>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  Updates PatientProfile table
-                </span>
+                <button
+                  onClick={handleSaveProfile}
+                  disabled={isSavingProfile}
+                  className="btn btn-primary btn-sm"
+                  style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  {isSavingProfile ? <RefreshCw size={13} className="spin" /> : <CheckCircle2 size={13} />}
+                  Save Profile
+                </button>
               </div>
 
-              <div className="card-body">
-                <div className="patient-form-grid-2col">
+              <div className="card-body" style={{ padding: '18px 20px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
                   <div>
                     <label className="form-label">Full Name</label>
                     <input
@@ -1554,14 +1623,43 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                   </div>
 
                   <div>
-                    <label className="form-label">Permanent MRD Number</label>
+                    <label className="form-label">MRD Number</label>
                     <input
                       type="text"
                       className="form-input"
-                      style={{ fontFamily: 'monospace', fontWeight: 700 }}
+                      style={{ fontFamily: 'monospace', fontWeight: 700, background: '#F8FAFC', color: '#475569' }}
                       disabled
-                      value={patient.mrdNumber}
+                      value={cleanMrd(patient.mrdNumber)}
                     />
+                  </div>
+
+                  <div>
+                    <label className="form-label">Mobile Number</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={editFormData.mobile}
+                      onChange={e => setEditFormData({ ...editFormData, mobile: e.target.value })}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="form-label">Blood Group</label>
+                    <select
+                      className="form-select"
+                      value={editFormData.bloodGroup}
+                      onChange={e => setEditFormData({ ...editFormData, bloodGroup: e.target.value })}
+                    >
+                      <option value="">Not Recorded</option>
+                      <option value="A+">A+</option>
+                      <option value="A-">A-</option>
+                      <option value="B+">B+</option>
+                      <option value="B-">B-</option>
+                      <option value="O+">O+</option>
+                      <option value="O-">O-</option>
+                      <option value="AB+">AB+</option>
+                      <option value="AB-">AB-</option>
+                    </select>
                   </div>
 
                   <div>
@@ -1590,38 +1688,19 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                     />
                   </div>
 
-                  <div>
-                    <label className="form-label">Emergency Contact (Kin/Guardian)</label>
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label className="form-label">Emergency Contact (Kin / Guardian)</label>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="e.g. Kishore Kumar (Brother) - 9825100099"
+                      placeholder="e.g. Name (Relation) - Mobile Number"
                       value={editFormData.emergencyContact}
                       onChange={e => setEditFormData({ ...editFormData, emergencyContact: e.target.value })}
                     />
                   </div>
 
-                  <div>
-                    <label className="form-label">Blood Group</label>
-                    <select
-                      className="form-select"
-                      value={editFormData.bloodGroup}
-                      onChange={e => setEditFormData({ ...editFormData, bloodGroup: e.target.value })}
-                    >
-                      <option value="">-- (Not Recorded)</option>
-                      <option value="A+">A+</option>
-                      <option value="A-">A-</option>
-                      <option value="B+">B+</option>
-                      <option value="B-">B-</option>
-                      <option value="O+">O+</option>
-                      <option value="O-">O-</option>
-                      <option value="AB+">AB+</option>
-                      <option value="AB-">AB-</option>
-                    </select>
-                  </div>
-
-                  <div style={{ gridColumn: 'span 2' }}>
-                    <label className="form-label">Allergies (Specific drug or environmental flags)</label>
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label className="form-label">Allergies (Drug or Environmental)</label>
                     <input
                       type="text"
                       className="form-input"
@@ -1631,7 +1710,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                     />
                   </div>
 
-                  <div style={{ gridColumn: 'span 2' }}>
+                  <div style={{ gridColumn: '1 / -1' }}>
                     <label className="form-label">Residential Address</label>
                     <input
                       type="text"
@@ -1665,74 +1744,83 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                   </div>
                 </div>
 
-                <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #F1F5F9', display: 'flex', justifyContent: 'flex-end' }}>
                   <button
                     onClick={handleSaveProfile}
                     disabled={isSavingProfile}
                     className="btn btn-primary"
-                    style={{ background: '#EA580C', borderColor: '#EA580C' }}
+                    style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
                     {isSavingProfile ? <RefreshCw size={14} className="spin" /> : <CheckCircle2 size={14} />}
-                    Save Profile (PATCH /api/patients/{patient.id}/profile)
+                    Save Profile
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Right: Profile Completeness Score Card & Emergency Meta */}
+            {/* Right: Profile Checklist & Clinical Alerts */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="card" style={{ borderLeft: '4px solid #EA580C' }}>
-                <div className="card-header">
-                  <span className="card-title" style={{ fontSize: 14 }}>Profile Completion Breakdown</span>
-                  <span className="badge badge-primary">{profileCompletionScore}%</span>
+              <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>Profile Checklist</span>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: '#0369A1', background: '#F0F9FF', padding: '2px 9px', borderRadius: 999 }}>
+                    {profileCompletionScore}% Complete
+                  </span>
                 </div>
-                <div className="card-body">
-                  <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 12 }}>
-                    Basic counter registration was completed (20%). Filling optional demographic fields increases the score toward 100%.
+                <div className="card-body" style={{ padding: '16px 18px' }}>
+                  <div style={{ height: 7, background: '#F1F5F9', borderRadius: 999, overflow: 'hidden', marginBottom: 14 }}>
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${profileCompletionScore}%`,
+                        background: profileCompletionScore >= 75 ? '#10B981' : '#0284C7',
+                        borderRadius: 999,
+                        transition: 'width 0.3s ease'
+                      }}
+                    />
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
-                      <span>✓ Basic Registration (Name, Mobile, Gender)</span>
-                      <strong>20%</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: editFormData.bloodGroup && editFormData.bloodGroup !== '--' ? '#16A34A' : '#64748B' }}>
-                      <span>{editFormData.bloodGroup && editFormData.bloodGroup !== '--' ? '✓' : '○'} Blood Group</span>
-                      <span>+15%</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: editFormData.address ? '#16A34A' : '#64748B' }}>
-                      <span>{editFormData.address ? '✓' : '○'} Residential Address &amp; City</span>
-                      <span>+15%</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: editFormData.emergencyContact ? '#16A34A' : '#64748B' }}>
-                      <span>{editFormData.emergencyContact ? '✓' : '○'} Emergency Contact Kin</span>
-                      <span>+15%</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: editFormData.maritalStatus ? '#16A34A' : '#64748B' }}>
-                      <span>{editFormData.maritalStatus ? '✓' : '○'} Marital Status</span>
-                      <span>+15%</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: editFormData.occupation ? '#16A34A' : '#64748B' }}>
-                      <span>{editFormData.occupation ? '✓' : '○'} Occupation</span>
-                      <span>+10%</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: editFormData.allergies && editFormData.allergies !== 'No Known Allergies' ? '#16A34A' : '#64748B' }}>
-                      <span>{editFormData.allergies && editFormData.allergies !== 'No Known Allergies' ? '✓' : '○'} Drug Allergies Specified</span>
-                      <span>+10%</span>
-                    </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 12.5 }}>
+                    {[
+                      { label: 'Basic Registration (Name, Mobile, Gender)', pts: '20%', done: true },
+                      { label: 'Blood Group', pts: '+15%', done: Boolean(editFormData.bloodGroup && editFormData.bloodGroup !== '--') },
+                      { label: 'Residential Address & City', pts: '+15%', done: Boolean(editFormData.address) },
+                      { label: 'Emergency Contact', pts: '+15%', done: Boolean(editFormData.emergencyContact) },
+                      { label: 'Marital Status', pts: '+15%', done: Boolean(editFormData.maritalStatus) },
+                      { label: 'Occupation', pts: '+10%', done: Boolean(editFormData.occupation) },
+                      { label: 'Allergies Recorded', pts: '+10%', done: hasAllergyAlert },
+                    ].map(item => (
+                      <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: item.done ? '#059669' : '#64748B' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: item.done ? 600 : 500 }}>
+                          {item.done ? <CheckCircle2 size={14} color="#10B981" /> : <span style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #CBD5E1', display: 'inline-block' }} />}
+                          {item.label}
+                        </span>
+                        <span style={{ fontSize: 11.5, fontWeight: 700 }}>{item.pts}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
 
-              <div className="card">
-                <div className="card-header">
-                  <span className="card-title" style={{ fontSize: 14 }}>
-                    <ShieldAlert size={15} color="var(--warning)" /> Clinical Alerts &amp; Flags
+              <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9' }}>
+                  <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <ShieldAlert size={15} color={hasAllergyAlert ? '#DC2626' : '#059669'} /> Clinical Alerts &amp; Tags
                   </span>
                 </div>
-                <div className="card-body">
+                <div className="card-body" style={{ padding: '16px 18px' }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="badge badge-success" style={{ padding: '5px 10px', fontSize: 11.5 }}>
+                    <span
+                      style={{
+                        padding: '5px 11px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        borderRadius: 8,
+                        background: hasAllergyAlert ? '#FEF2F2' : '#ECFDF5',
+                        color: hasAllergyAlert ? '#DC2626' : '#047857',
+                        border: `1px solid ${hasAllergyAlert ? '#FECACA' : '#A7F3D0'}`
+                      }}
+                    >
                       {editFormData.allergies || 'No Known Allergies'}
                     </span>
                     {patient.tags?.map(t => (
@@ -1741,8 +1829,8 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                       </span>
                     ))}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 10 }}>
-                    Alerts staff to specific drug contraindications before doctor consultation.
+                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 10, lineHeight: 1.45 }}>
+                    Visible to doctors and nursing staff before prescribing medications or procedures.
                   </div>
                 </div>
               </div>
@@ -1752,62 +1840,32 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {/* ============================================================ */}
-      {/* SECTION 2: CLINICAL HISTORY (CHRONOLOGICAL PATIENT STORY) */}
+      {/* SECTION 2: CLINICAL HISTORY */}
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'history') && (
         <div
           id="section-history"
           style={{
-            scrollMarginTop: 136,
-            marginBottom: viewMode === 'all' ? 36 : 0
+            scrollMarginTop: 128,
+            marginBottom: viewMode === 'all' ? 28 : 0
           }}
         >
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            padding: '10px 16px',
-            background: '#FFFFFF',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            borderLeft: '5px solid #2563EB',
-            marginBottom: 14,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{
-                background: '#2563EB',
-                color: '#FFFFFF',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '3px 10px',
-                borderRadius: 6
-              }}>
-                Module 2
-              </span>
-              <h2 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                Clinical History (Chronological Patient Story)
-              </h2>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                • Immutable audit ledger of past appointments, check-ins &amp; consultations in reverse chronological order
-              </span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+            <div>
+              <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', margin: 0 }}>Clinical History</h2>
+              <p style={{ fontSize: 12, color: '#64748B', margin: '2px 0 0' }}>Chronological timeline of visits, appointments, and consultations</p>
             </div>
-            <Link href={`/reception/patients/${patient.id}/history`}>
-              <button className="btn btn-outline btn-sm" style={{ fontSize: 12 }}>
-                Full Audit Dossier →
-              </button>
+            <Link href={`/reception/patients/${patient.id}/history`} className="btn btn-outline btn-sm" style={{ fontSize: 12, fontWeight: 700 }}>
+              Full Audit Dossier →
             </Link>
           </div>
 
-          {/* Upgraded Chronological Timeline Component */}
           <EncounterTimeline patientId={patient.id} />
         </div>
       )}
 
       {/* ============================================================ */}
-      {/* SECTION 3: REPORTS & FILES (DIGITAL DOCUMENT VAULT) */}
+      {/* SECTION 3: REPORTS & FILES */}
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'documents') && (
         <Module3ReportsVault
@@ -1819,7 +1877,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {/* ============================================================ */}
-      {/* SECTION 4: COMPLAINTS & VITALS (INTAKE TRIAGE) */}
+      {/* SECTION 4: COMPLAINTS & VITALS */}
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'vitals') && (
         <Module4VitalsIntake
@@ -1841,7 +1899,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           onSaveClinicalData={handleSaveClinicalData}
           isSavingClinical={isSavingClinical}
           lastClinicalSavedAt={lastClinicalSavedAt}
-          onGoToQueue={() => router.push('/reception/queue')}
+          onGoToQueue={() => router.push(isDoctorView ? '/doctor/dashboard' : '/reception/queue')}
         />
       )}
 
@@ -1867,14 +1925,27 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'billing') && (() => {
         const activeBill = patientBills.find(b => b.patientId === patient.id) || patientBills[0];
-        const invoiceNumber = activeBill?.invoiceNumber || 'BILL260927-260927-0001';
-        const dateStr = activeBill?.date || '27 Sept 2026, 01:37 pm';
-        const receiptDate = '27/09/2026';
-        const grossAmount = activeBill?.netAmount || 500;
+        const invoiceNumber = activeBill?.invoiceNumber || `INV-${activeCaseNumber}`;
+        const dateStr = formatDisplayDate(activeBill?.date) !== '—' ? formatDisplayDate(activeBill?.date) : formatDisplayDate(new Date().toISOString());
+        const receiptDate = dateStr;
+        const billItems: BillItem[] = activeBill?.items && activeBill.items.length > 0
+          ? activeBill.items
+          : [
+              {
+                id: '1',
+                name: 'Initial Consultation Fee',
+                unitPrice: 500,
+                quantity: 1,
+                discount: 0,
+                total: 500
+              }
+            ];
+        const grossAmount = activeBill?.netAmount ?? billItems.reduce((sum, it) => sum + (it.total || it.unitPrice * it.quantity), 0);
         const discountAmount = 0;
         const netAmount = grossAmount - discountAmount;
-        const paidAmount = activeBill?.collectedAmount || 500;
+        const paidAmount = activeBill?.collectedAmount ?? netAmount;
         const balanceDueAmount = Math.max(0, netAmount - paidAmount);
+        const paymentModeLabel = activeBill?.paymentMode || 'CASH';
 
         const handlePrint = () => {
           const billData: BillRecord = activeBill || {
@@ -1888,18 +1959,9 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
             netAmount,
             collectedAmount: paidAmount,
             balance: balanceDueAmount,
-            status: 'PAID',
-            paymentMode: 'CASH',
-            items: [
-              {
-                id: '1',
-                name: 'Initial Consultation Fee (Standard Consultation)',
-                unitPrice: 500,
-                quantity: 1,
-                discount: 0,
-                total: 500
-              }
-            ]
+            status: balanceDueAmount === 0 ? 'PAID' : 'PARTIAL',
+            paymentMode: paymentModeLabel,
+            items: billItems
           };
           setCreatedInvoiceData(billData);
           setShowTaxInvoiceModal(true);
@@ -1909,175 +1971,124 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           <div
             id="section-billing"
             style={{
-              scrollMarginTop: 136,
-              marginBottom: 36
+              scrollMarginTop: 128,
+              marginBottom: viewMode === 'all' ? 28 : 0
             }}
           >
-            {/* Header */}
+            {/* Clean Section Header */}
             <div style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: 12,
-              padding: '12px 18px',
-              background: '#FFFFFF',
-              borderRadius: 10,
-              border: '1px solid var(--border)',
-              borderLeft: '5px solid #0369A1',
-              marginBottom: 16,
-              boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
+              marginBottom: 14
             }}>
-              <div>
-                <span style={{
-                  background: '#0369A1',
-                  color: '#FFFFFF',
-                  fontWeight: 900,
-                  fontSize: 11.5,
-                  padding: '3px 10px',
-                  borderRadius: 6,
-                  display: 'inline-block',
-                  marginBottom: 4
-                }}>
-                  Billing Records
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', margin: 0 }}>
+                  Billing &amp; Payment
+                </h2>
+                <span style={{ fontSize: 11.5, fontFamily: 'monospace', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', padding: '2px 8px', borderRadius: 6, border: '1px solid #BAE6FD' }}>
+                  {activeCaseNumber}
                 </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <h2 style={{ fontSize: 18, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                    Billing &amp; Payment
-                  </h2>
-                  <span style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: '#0369A1',
-                    background: '#E0F2FE',
-                    padding: '2px 8px',
-                    borderRadius: 6
-                  }}>
-                    Case: {activeCaseNumber}
-                  </span>
-                </div>
+                <span
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    background: balanceDueAmount === 0 ? '#ECFDF5' : '#FEF3C7',
+                    color: balanceDueAmount === 0 ? '#047857' : '#B45309'
+                  }}
+                >
+                  {balanceDueAmount === 0 ? 'Paid ✓' : `Balance ₹${balanceDueAmount}`}
+                </span>
               </div>
 
               <button
                 type="button"
                 onClick={handlePrint}
                 className="btn btn-outline btn-sm"
-                style={{ fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
+                style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, background: '#FFFFFF' }}
               >
-                <Printer size={15} /> Print Invoice
+                <Printer size={14} /> Print Invoice
               </button>
             </div>
 
-            {/* 2-Column Responsive Layout */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
-              gap: 20,
-              alignItems: 'start'
-            }}>
-              {/* Left Column: Bill Summary & Payment History */}
+            {/* 2-Column Layout */}
+            <div className="patient-hub-grid-billing" style={{ alignItems: 'start' }}>
+              {/* Left: Bill Summary & Payment History */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* Bill Summary Card */}
-                <div className="card">
-                  <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <span className="card-title" style={{ fontSize: 15, fontWeight: 800 }}>
-                      Bill Summary [ {invoiceNumber} ]
+                <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                  <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>Bill Summary</div>
+                      <div style={{ fontSize: 11.5, color: '#64748B', fontFamily: 'monospace' }}>{invoiceNumber}</div>
+                    </div>
+                    <span className="badge badge-success" style={{ fontSize: 11, fontWeight: 800 }}>
+                      <CheckCircle2 size={12} /> Finalized
                     </span>
-                    <button
-                      type="button"
-                      disabled
-                      className="btn btn-primary btn-sm"
-                      style={{ fontSize: 12, fontWeight: 800, background: '#10B981', borderColor: '#10B981', opacity: 0.9 }}
-                    >
-                      <CheckCircle2 size={14} /> Finalize Bill
-                    </button>
                   </div>
 
-                  <div className="card-body">
-                    <div style={{
-                      padding: '8px 12px',
-                      background: '#FFFBEB',
-                      border: '1px solid #FDE68A',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      color: '#B45309',
-                      marginBottom: 14,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6
-                    }}>
-                      <span>ℹ️</span> Discount field is restricted. Only authorized personnel can apply discounts.
-                    </div>
-
-                    <div className="table-container" style={{ border: '1px solid var(--border)', borderRadius: 8, marginBottom: 16 }}>
+                  <div className="card-body" style={{ padding: '16px 18px' }}>
+                    <div className="table-container" style={{ border: '1px solid #E2E8F0', borderRadius: 8, marginBottom: 14, overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
-                          <tr style={{ background: '#F8FAFC', borderBottom: '1px solid var(--border)' }}>
-                            <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 12, fontWeight: 700 }}>Service</th>
-                            <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 12, fontWeight: 700 }}>Quantity</th>
-                            <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 12, fontWeight: 700 }}>Disc%</th>
-                            <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, fontWeight: 700 }}>Amount</th>
+                          <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                            <th style={{ padding: '9px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Service</th>
+                            <th style={{ padding: '9px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Qty</th>
+                            <th style={{ padding: '9px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Disc</th>
+                            <th style={{ padding: '9px 12px', textAlign: 'right', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Amount</th>
                           </tr>
                         </thead>
                         <tbody>
-                          <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                            <td style={{ padding: '10px 12px' }}>
-                              <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-primary)' }}>Initial Consultation Fee</div>
-                              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Standard Consultation</div>
-                            </td>
-                            <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, fontWeight: 700 }}>x1</td>
-                            <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>-</td>
-                            <td style={{ padding: '10px 12px', textAlign: 'right', fontSize: 13, fontWeight: 800, color: 'var(--text-primary)' }}>₹ 500</td>
-                          </tr>
+                          {billItems.map(item => (
+                            <tr key={item.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                              <td style={{ padding: '10px 12px', fontWeight: 700, fontSize: 13, color: '#0F172A' }}>{item.name}</td>
+                              <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, fontWeight: 600 }}>×{item.quantity}</td>
+                              <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, color: '#64748B' }}>{item.discount ? `${item.discount}%` : '—'}</td>
+                              <td style={{ padding: '10px 12px', textAlign: 'right', fontSize: 13, fontWeight: 800, color: '#0F172A' }}>₹{item.total}</td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>
 
-                    {/* Total Bar */}
                     <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 12,
-                      padding: '12px 16px',
-                      background: '#F1F5F9',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, 1fr)',
+                      gap: 10,
+                      padding: '12px 14px',
+                      background: '#F8FAFC',
                       borderRadius: 8,
-                      border: '1px solid #CBD5E1',
-                      fontSize: 13,
-                      fontWeight: 800
+                      border: '1px solid #E2E8F0'
                     }}>
                       <div>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', display: 'block', textTransform: 'uppercase' }}>TOTAL GROSS:</span>
-                        <span style={{ color: '#0F172A', fontSize: 15 }}>₹ {grossAmount}</span>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Gross</div>
+                        <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>₹{grossAmount}</div>
                       </div>
-                      <div style={{ color: '#CBD5E1' }}>|</div>
                       <div>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', display: 'block', textTransform: 'uppercase' }}>TOTAL DISCOUNT:</span>
-                        <span style={{ color: '#059669', fontSize: 15 }}>₹ {discountAmount}</span>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Discount</div>
+                        <div style={{ fontSize: 15, fontWeight: 800, color: '#059669', marginTop: 2 }}>₹{discountAmount}</div>
                       </div>
-                      <div style={{ color: '#CBD5E1' }}>|</div>
-                      <div>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', display: 'block', textTransform: 'uppercase' }}>NET PAYABLE:</span>
-                        <span style={{ color: '#0284C7', fontSize: 16 }}>₹ {netAmount}</span>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Net Payable</div>
+                        <div style={{ fontSize: 16, fontWeight: 900, color: '#0369A1', marginTop: 2 }}>₹{netAmount}</div>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Payment History Card */}
-                <div className="card">
-                  <div className="card-header">
-                    <span className="card-title" style={{ fontSize: 15, fontWeight: 800 }}>
-                      Payment History
-                    </span>
+                <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                  <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9' }}>
+                    <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>Payment History</span>
                   </div>
-                  <div className="card-body">
+                  <div className="card-body" style={{ padding: '14px 18px' }}>
                     <div style={{
-                      padding: '14px 16px',
+                      padding: '12px 14px',
                       background: '#F8FAFC',
                       borderRadius: 8,
-                      border: '1px solid var(--border)',
+                      border: '1px solid #E2E8F0',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -2085,117 +2096,101 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                       gap: 12
                     }}>
                       <div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Amount Received</div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: '#10B981', marginTop: 2 }}>₹ {paidAmount}</div>
-                        <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4, fontFamily: 'monospace' }}>Txn: CHECKIN_PAYMENT</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Received</div>
+                        <div style={{ fontSize: 16, fontWeight: 900, color: '#059669', marginTop: 2 }}>₹{paidAmount}</div>
+                        <div style={{ fontSize: 11, color: '#64748B', marginTop: 2, fontFamily: 'monospace' }}>CHECKIN_PAYMENT</div>
                       </div>
                       <div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Date &amp; Time</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Date</div>
                         <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginTop: 2 }}>{dateStr}</div>
                       </div>
-                      <div>
-                        <span className="badge" style={{ background: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: 12, padding: '4px 10px' }}>
-                          CASH
-                        </span>
-                      </div>
+                      <span className="badge" style={{ background: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: 11.5, padding: '4px 10px' }}>
+                        {paymentModeLabel}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Right Column: RECEIPT & Payment Collection */}
+              {/* Right: Status & Receipt */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* Thermal RECEIPT Card */}
-                <div className="card" style={{ border: '2px solid #E2E8F0', background: '#FAFAFA' }}>
-                  <div className="card-body" style={{ padding: 20 }}>
-                    <div style={{
-                      textAlign: 'center',
-                      borderBottom: '2px dashed #CBD5E1',
-                      paddingBottom: 12,
-                      marginBottom: 14
-                    }}>
-                      <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: '2px', color: '#0F172A' }}>RECEIPT</div>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: '#334155', marginTop: 4 }}>
-                        {patient.firstName} {patient.lastName} | {cleanMrd(patient.mrdNumber)}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                        Case: {activeCaseNumber}
-                      </div>
+                <div
+                  style={{
+                    padding: '14px 18px',
+                    background: balanceDueAmount === 0 ? '#ECFDF5' : '#FFFBEB',
+                    border: `1px solid ${balanceDueAmount === 0 ? '#A7F3D0' : '#FDE68A'}`,
+                    borderRadius: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12
+                  }}
+                >
+                  <CheckCircle2 size={22} color={balanceDueAmount === 0 ? '#059669' : '#D97706'} style={{ flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 14, color: balanceDueAmount === 0 ? '#065F46' : '#92400E' }}>
+                      {balanceDueAmount === 0 ? 'Payment Settled' : `Pending Balance: ₹${balanceDueAmount}`}
                     </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#334155' }}>
-                        <span>Initial Consultation Fee</span>
-                        <span style={{ fontWeight: 800 }}>500</span>
-                      </div>
-                      <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                        <span>Net Payable:</span>
-                        <span>500</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#10B981' }}>
-                        <span>Total Paid:</span>
-                        <span>500</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#64748B' }}>
-                        <span>Balance Due:</span>
-                        <span>0</span>
-                      </div>
-                      <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
-                        <span>Receipt No:</span>
-                        <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{invoiceNumber}</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
-                        <span>Date:</span>
-                        <span>{receiptDate}</span>
-                      </div>
-                    </div>
-
-                    <div style={{ marginTop: 18 }}>
-                      <button
-                        type="button"
-                        onClick={handlePrint}
-                        className="btn btn-outline btn-sm"
-                        style={{ width: '100%', justifyContent: 'center', fontSize: 13, fontWeight: 700 }}
-                      >
-                        <Printer size={14} /> Print Receipt
-                      </button>
+                    <div style={{ fontSize: 12, color: balanceDueAmount === 0 ? '#047857' : '#B45309', marginTop: 2 }}>
+                      {balanceDueAmount === 0
+                        ? 'This consultation has been fully paid. No further collection required.'
+                        : 'Remaining balance can be collected at the reception billing desk.'}
                     </div>
                   </div>
                 </div>
 
-                {/* Payment Collection Card */}
-                <div className="card">
-                  <div className="card-header">
-                    <span className="card-title" style={{ fontSize: 15, fontWeight: 800 }}>
-                      Payment Collection
-                    </span>
-                  </div>
-                  <div className="card-body">
-                    <div style={{
-                      padding: '16px',
-                      background: '#ECFDF5',
-                      border: '1px solid #A7F3D0',
-                      borderRadius: 8,
-                      marginBottom: 16
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#047857', fontWeight: 800, fontSize: 14 }}>
-                        <CheckCircle2 size={18} /> Payment Settled
+                <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, background: '#FFFFFF', boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                  <div className="card-body" style={{ padding: 20 }}>
+                    <div style={{ textAlign: 'center', borderBottom: '1px dashed #CBD5E1', paddingBottom: 12, marginBottom: 14 }}>
+                      <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: '0.16em', color: '#0F172A' }}>PAYMENT RECEIPT</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#334155', marginTop: 4 }}>
+                        {patient.firstName} {patient.lastName} · {cleanMrd(patient.mrdNumber)}
                       </div>
-                      <p style={{ fontSize: 12.5, color: '#065F46', marginTop: 6, lineHeight: 1.5, margin: 0 }}>
-                        This consultation has been fully paid. No further collections required.
-                      </p>
+                      <div style={{ fontSize: 11.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>
+                        {activeCaseNumber}
+                      </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handlePrint}
-                      className="btn btn-outline btn-sm"
-                      style={{ width: '100%', justifyContent: 'center', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <Printer size={14} /> Print
-                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+                      {billItems.map(item => (
+                        <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', color: '#334155' }}>
+                          <span>{item.name}</span>
+                          <span style={{ fontWeight: 700 }}>₹{item.total}</span>
+                        </div>
+                      ))}
+                      <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                        <span>Net Payable</span>
+                        <span>₹{netAmount}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#059669' }}>
+                        <span>Total Paid</span>
+                        <span>₹{paidAmount}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#64748B' }}>
+                        <span>Balance Due</span>
+                        <span>₹{balanceDueAmount}</span>
+                      </div>
+                      <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
+                        <span>Receipt No</span>
+                        <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{invoiceNumber}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
+                        <span>Date</span>
+                        <span>{receiptDate}</span>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: 16 }}>
+                      <button
+                        type="button"
+                        onClick={handlePrint}
+                        className="btn btn-primary btn-sm"
+                        style={{ width: '100%', justifyContent: 'center', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <Printer size={14} /> Print Receipt
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

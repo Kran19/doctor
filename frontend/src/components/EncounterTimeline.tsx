@@ -195,10 +195,18 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
 
   // 3. Patient registration event
   if (patient) {
+    const rawCreated = patient.createdAt || '2026-09-21';
+    let formattedCreated = rawCreated;
+    if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(rawCreated)) {
+      const parsed = new Date(rawCreated);
+      if (!isNaN(parsed.getTime())) {
+        formattedCreated = parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
     dynamicEvents.push({
       id: 'reg-init',
-      timestamp: `${patient.createdAt || '2026-09-21'}T09:00:00`,
-      dateDisplay: patient.createdAt || '21 Sept 2026',
+      timestamp: rawCreated.includes('T') ? rawCreated : `${rawCreated}T09:00:00`,
+      dateDisplay: formattedCreated,
       timeDisplay: '09:00 AM',
       type: 'REGISTRATION',
       title: `Patient Registration & Lifetime MRD Issued`,
@@ -239,16 +247,13 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
   };
 
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
-      <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16 }}>
-            <Calendar size={18} color="var(--primary)" />
-            Clinical History (Chronological Patient Story)
+    <div className="card" style={{ marginBottom: 20, border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+      <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '14px 18px', borderBottom: '1px solid #F1F5F9' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Calendar size={16} color="#0369A1" />
+          <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>
+            Visit &amp; Encounter Ledger
           </span>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-            Immutable audit ledger showing all past appointments, check-ins, and doctor consultations in reverse chronological order.
-          </p>
         </div>
 
         {/* Filter Chips */}

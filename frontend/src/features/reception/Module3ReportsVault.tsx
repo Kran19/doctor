@@ -17,123 +17,97 @@ export default function Module3ReportsVault({
   onDeleteDocument,
 }: Module3ReportsVaultProps) {
   return (
-        <div
-          id="section-documents"
-          style={{
-            scrollMarginTop: 136,
-            marginBottom: viewMode === 'all' ? 36 : 0
-          }}
-        >
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            padding: '10px 16px',
-            background: '#FFFFFF',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            borderLeft: '5px solid #7C3AED',
-            marginBottom: 14,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{
-                background: '#7C3AED',
-                color: '#FFFFFF',
-                fontWeight: 900,
-                fontSize: 12,
-                padding: '3px 10px',
-                borderRadius: 6
-              }}>
-                Module 3
-              </span>
-              <h2 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
-                Reports &amp; Files (Medical Documents &amp; Reports)
-              </h2>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                • External lab reports, imaging scans (X-Rays, MRIs), old prescriptions • Ingests to PatientDocument
-              </span>
+    <div
+      id="section-documents"
+      style={{
+        scrollMarginTop: 128,
+        marginBottom: viewMode === 'all' ? 28 : 0
+      }}
+    >
+      <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+        <div className="card-header" style={{ padding: '14px 20px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#F5F3FF', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Upload size={16} />
             </div>
-            <button onClick={onOpenUploadModal} className="btn btn-primary btn-sm" style={{ fontSize: 12, background: '#7C3AED', borderColor: '#7C3AED' }}>
-              <Plus size={13} /> Upload New
-            </button>
-          </div>
-
-          <div className="card">
-            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="card-title">
-                <Upload size={16} color="#7C3AED" /> Digital Document Vault
-              </span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>
-                Total: {patientLabs.length} Documents stored
-              </span>
-            </div>
-
-            <div className="card-body">
-              {patientLabs.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-                  <FileText size={42} style={{ margin: '0 auto 12px', opacity: 0.4 }} />
-                  <div style={{ fontWeight: 800, fontSize: 16, color: '#334155' }}>Total: 0 Documents stored / No Documents Found</div>
-                  <p style={{ fontSize: 13, marginTop: 4, maxWidth: 480, margin: '8px auto 16px' }}>
-                    Ingests third-party medical files, external lab reports, imaging scans (X-Rays, MRIs), or discharge summaries.
-                    Uploaded documents become instantly accessible inside the doctor's consultation panel.
-                  </p>
-                  <button onClick={onOpenUploadModal} className="btn btn-primary btn-sm" style={{ background: '#7C3AED', borderColor: '#7C3AED' }}>
-                    <Plus size={14} /> Upload New
-                  </button>
-                </div>
-              ) : (
-                <div className="table-container" style={{ border: '1px solid var(--border)', borderRadius: 8, overflowX: 'auto' }}>
-                  <table style={{ minWidth: 640 }}>
-                    <thead>
-                      <tr>
-                        <th>Document Title</th>
-                        <th>Category</th>
-                        <th>File Name</th>
-                        <th>Size</th>
-                        <th>Uploaded Date</th>
-                        <th>Consultant</th>
-                        <th>Status</th>
-                        <th style={{ textAlign: 'right' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {patientLabs.map(doc => (
-                        <tr key={doc.id}>
-                          <td style={{ fontWeight: 700 }}>{doc.title}</td>
-                          <td><span className="badge badge-info">{doc.category}</span></td>
-                          <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{doc.fileName}</td>
-                          <td>{doc.fileSize}</td>
-                          <td>{doc.uploadedAt}</td>
-                          <td>{doc.doctorName}</td>
-                          <td><span className="badge badge-success">{doc.status}</span></td>
-                          <td style={{ textAlign: 'right' }}>
-                            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                              <button
-                                onClick={() => alert(`Opening preview of document: ${doc.title}`)}
-                                className="btn btn-ghost btn-sm"
-                              >
-                                View
-                              </button>
-                              <button
-                                onClick={() => onDeleteDocument(doc.id)}
-                                className="btn btn-ghost btn-icon btn-sm"
-                                title="Delete Document"
-                              >
-                                <Trash2 size={13} color="var(--danger)" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>Reports &amp; Medical Files</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', background: '#F1F5F9', padding: '1px 8px', borderRadius: 999 }}>
+                  {patientLabs.length} {patientLabs.length === 1 ? 'File' : 'Files'}
+                </span>
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748B' }}>Lab reports, imaging scans, and external prescriptions</div>
             </div>
           </div>
+
+          <button onClick={onOpenUploadModal} className="btn btn-primary btn-sm" style={{ fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Plus size={13} /> Upload Document
+          </button>
         </div>
+
+        <div className="card-body" style={{ padding: '18px 20px' }}>
+          {patientLabs.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '36px 20px', color: '#64748B', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1' }}>
+              <FileText size={36} color="#94A3B8" style={{ margin: '0 auto 10px' }} />
+              <div style={{ fontWeight: 800, fontSize: 14.5, color: '#1E293B' }}>No documents uploaded yet</div>
+              <p style={{ fontSize: 12.5, maxWidth: 420, margin: '6px auto 16px', lineHeight: 1.5 }}>
+                Upload lab reports, scans, or previous prescriptions. Attached files appear automatically inside the doctor&apos;s consultation view.
+              </p>
+              <button onClick={onOpenUploadModal} className="btn btn-primary btn-sm" style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <Plus size={14} /> Upload Document
+              </button>
+            </div>
+          ) : (
+            <div className="table-container" style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto' }}>
+              <table style={{ minWidth: 640 }}>
+                <thead>
+                  <tr>
+                    <th>Document Title</th>
+                    <th>Category</th>
+                    <th>File Name</th>
+                    <th>Size</th>
+                    <th>Uploaded</th>
+                    <th>Consultant</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patientLabs.map(doc => (
+                    <tr key={doc.id}>
+                      <td style={{ fontWeight: 700 }}>{doc.title}</td>
+                      <td><span className="badge badge-info">{doc.category}</span></td>
+                      <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{doc.fileName}</td>
+                      <td>{doc.fileSize}</td>
+                      <td>{doc.uploadedAt}</td>
+                      <td>{doc.doctorName}</td>
+                      <td><span className="badge badge-success">{doc.status}</span></td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                          <button
+                            onClick={() => alert(`Opening preview of document: ${doc.title}`)}
+                            className="btn btn-ghost btn-sm"
+                          >
+                            View
+                          </button>
+                          <button
+                            onClick={() => onDeleteDocument(doc.id)}
+                            className="btn btn-ghost btn-icon btn-sm"
+                            title="Delete Document"
+                          >
+                            <Trash2 size={13} color="var(--danger)" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
