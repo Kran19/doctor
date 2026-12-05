@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Users, Search, Filter, Calendar, Bell, Play, X,
   CheckCircle2, AlertCircle, RotateCcw, Clock,
-  ArrowRight, Shield, Stethoscope, PauseCircle, ShieldAlert, Wallet
+  ArrowRight, Shield, Stethoscope, PauseCircle, ShieldAlert, Wallet, FileText
 } from 'lucide-react';
 import {
   useQueueStore, usePatientStore, useConsultationStore, useClinicalStore, useAppointmentStore,
@@ -569,7 +569,27 @@ export default function DoctorQueuePage() {
                     </td>
 
                     <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                        {entry.patientId && (
+                          <Link href={`/doctor/patients/${entry.patientId}${entry.caseNumber ? `?caseId=${encodeURIComponent(entry.caseNumber)}` : ''}`}>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{
+                                borderColor: '#CBD5E1',
+                                color: '#0F172A',
+                                background: '#FFFFFF',
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4
+                              }}
+                              title="Open full patient file"
+                            >
+                              <FileText size={12} color="#036d92" /> View File
+                            </button>
+                          </Link>
+                        )}
                         {entry.status === 'IN_SESSION' ? (
                           <Link href={`/doctor/consultation/${entry.caseNumber}`}>
                             <button className="btn btn-primary btn-sm" style={{ background: '#036d92', borderColor: '#036d92' }}>

@@ -6,7 +6,7 @@ import {
   Stethoscope, Users, Bell, Play, ArrowRight,
   Search, Clock, UserCheck, CheckCircle2,
   Calendar, Eye, PhoneCall, RefreshCw, X, Sparkles,
-  CreditCard, Wallet, Check, AlertCircle, RotateCcw
+  CreditCard, Wallet, Check, AlertCircle, RotateCcw, FileText
 } from 'lucide-react';
 import {
   useQueueStore, usePatientStore, useBillingStore, useClinicalStore, useAppointmentStore,
@@ -636,7 +636,33 @@ export default function DoctorDashboardPage() {
                       </td>
 
                       <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {(() => {
+                            const resolvedPid = entry.patientId || pat?.id;
+                            if (!resolvedPid) return null;
+                            const fileHref = `/doctor/patients/${resolvedPid}${entry.caseNumber ? `?caseId=${encodeURIComponent(entry.caseNumber)}` : ''}`;
+                            return (
+                              <Link href={fileHref}>
+                                <button
+                                  type="button"
+                                  data-testid={`doctor-view-file-${entry.id}`}
+                                  className="btn btn-outline btn-sm"
+                                  style={{
+                                    borderColor: '#CBD5E1',
+                                    color: '#0F172A',
+                                    background: '#FFFFFF',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5
+                                  }}
+                                  title="Open full patient file, reports, vitals & history"
+                                >
+                                  <FileText size={13} color="#036d92" /> View File
+                                </button>
+                              </Link>
+                            );
+                          })()}
                           {entry.status === 'IN_SESSION' ? (
                             <Link href={`/doctor/consultation/${entry.caseNumber}`}>
                               <button className="btn btn-primary btn-sm" style={{ background: '#036d92', borderColor: '#036d92', fontWeight: 800 }}>

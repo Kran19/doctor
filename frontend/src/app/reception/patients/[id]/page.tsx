@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, use, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   User, Phone, Mail, MapPin, Calendar, Heart, FileText,
   CreditCard, Upload, Tag, Printer, SquareCheckBig,
@@ -30,6 +30,8 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const patientId = resolvedParams.id;
   const router = useRouter();
+  const pathname = usePathname();
+  const isDoctorView = pathname?.startsWith('/doctor');
 
   const { patients, updatePatient, getPatientById } = usePatientStore();
   const { appointments } = useAppointmentStore();
@@ -1020,7 +1022,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           <p style={{ color: '#64748B', fontSize: 14, marginBottom: 20 }}>
             Unable to find active record for Patient ID: <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{patientId}</span>
           </p>
-          <Link href="/reception/search" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Link href={isDoctorView ? '/doctor/patients/list' : '/reception/search'} className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <ArrowLeft size={16} /> Return to Patient Directory
           </Link>
         </div>
@@ -1033,15 +1035,15 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       {/* Top Navigation Bar with Back to Dashboard */}
       <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Link href="/reception/dashboard" className="btn btn-primary btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+          <Link href={isDoctorView ? '/doctor/dashboard' : '/reception/dashboard'} className="btn btn-primary btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
             <ArrowLeft size={14} /> Back to Dashboard
           </Link>
-          <Link href="/reception/search" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}>
+          <Link href={isDoctorView ? '/doctor/patients/list' : '/reception/search'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}>
             Patient Directory
           </Link>
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          Reception Central • Patient Hub &amp; Live Visit Workspace
+          {isDoctorView ? 'Doctor Cockpit • Full Patient File & Visit Workspace' : 'Reception Central • Patient Hub & Live Visit Workspace'}
         </div>
       </div>
 
