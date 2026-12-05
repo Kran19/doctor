@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Activity, ArrowRight, BellRing, Users, Stethoscope
+  Activity, Users
 } from 'lucide-react';
 import { useQueueStore, CURRENT_TAB_ID } from '@/store';
 import { queueApi } from '@/services/apiClient';
@@ -30,10 +30,10 @@ export default function WaitingRoomScreen() {
   const [announcement, setAnnouncement] = useState<string>(DEFAULT_ANNOUNCEMENT);
   const [slideIndex, setSlideIndex] = useState(0);
 
-  // Refs for automatic vertical scrolling of waiting patients & rooms + auto-chime tracking
+  // Ref for automatic vertical scrolling of waiting patients + auto-chime tracking
   const waitingListRef = useRef<HTMLDivElement | null>(null);
-  const roomsListRef = useRef<HTMLDivElement | null>(null);
   const lastAnnouncedKeyRef = useRef<string>('');
+  const [queueOrder, setQueueOrder] = useState<string[]>([]);
   const [, setSyncTick] = useState(0);
 
   // Fetch Admin-uploaded images & settings from /api/waiting-screen-media
@@ -56,13 +56,19 @@ export default function WaitingRoomScreen() {
     } catch {}
   }, []);
 
-  // Poll live queue from backend API so TV updates automatically even on a separate screen
+  // Poll live queue & doctor drag-and-drop order from backend API so TV updates automatically
   const fetchLiveQueue = useCallback(async () => {
     try {
-      const res: any = await queueApi.getAll();
+      const [res, ordRes]: any[] = await Promise.all([
+        queueApi.getAll().catch(() => null),
+        fetch(`/api/queue-order?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+      ]);
       const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : null;
       if (rows && rows.length > 0) {
         setLiveBackendQueue(rows);
+      }
+      if (ordRes?.success && Array.isArray(ordRes.order)) {
+        setQueueOrder(ordRes.order);
       }
     } catch {}
   }, []);
@@ -152,30 +158,42 @@ export default function WaitingRoomScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  // Merge local Zustand queue with backend queue (prefer live Zustand when present, supplement with backend)
+  // Merge local Zustand queue with backend queue and apply saved Doctor queue order
   const effectiveQueue = (() => {
-    if (queue && queue.length > 0) return queue;
-    if (liveBackendQueue && liveBackendQueue.length > 0) {
-      return liveBackendQueue.map((row: any, idx: number) => ({
-        id: row.id || `bq-${idx}`,
-        tokenDisplay: row.tokenDisplay || row.tokenNumber || `T-${idx + 1}`,
-        patientName: row.patientName || `${row.patient?.firstName || ''} ${row.patient?.lastName || ''}`.trim() || 'Patient',
-        caseNumber: row.caseNumber || row.caseId || '—',
-        doctorId: row.doctorId || '',
-        doctorName: row.doctorName || row.doctor?.name || 'Doctor',
-        status: row.status || 'WAITING',
-        priority: row.priority || 'NORMAL',
-        visitType: row.visitType || 'OPD',
-        vitalsRecorded: Boolean(row.vitalsRecorded),
-        callCount: row.callCount || 0,
-      }));
-    }
-    return [];
+    const rawList: any[] = (queue && queue.length > 0)
+      ? queue
+      : (liveBackendQueue && liveBackendQueue.length > 0)
+        ? liveBackendQueue.map((row: any, idx: number) => ({
+            id: row.id || `bq-${idx}`,
+            tokenDisplay: row.tokenDisplay || row.token_number || row.tokenNumber || `T-${idx + 1}`,
+            patientName: row.patientName || row.patient_name || `${row.patient?.firstName || ''} ${row.patient?.lastName || ''}`.trim() || 'Patient',
+            caseNumber: row.caseNumber || row.case_id || row.caseId || '—',
+            doctorId: row.doctorId || row.doctor_id || '',
+            doctorName: row.doctorName || row.doctor_name || row.doctor?.name || 'Doctor',
+            status: row.status || 'WAITING',
+            priority: row.priority || 'NORMAL',
+            visitType: row.visitType || row.visit_type || 'OPD',
+            vitalsRecorded: Boolean(row.vitalsRecorded || row.vitals_recorded),
+            callCount: row.callCount || 0,
+          }))
+        : [];
+
+    if (queueOrder.length === 0) return rawList;
+    const rank = new Map<string, number>();
+    queueOrder.forEach((k, i) => { if (!rank.has(k)) rank.set(k, i); });
+    return [...rawList].sort((a, b) => {
+      const ka = a.caseNumber || a.id;
+      const kb = b.caseNumber || b.id;
+      const ra = rank.has(ka) ? rank.get(ka)! : (rank.has(a.id) ? rank.get(a.id)! : Number.MAX_SAFE_INTEGER);
+      const rb = rank.has(kb) ? rank.get(kb)! : (rank.has(b.id) ? rank.get(b.id)! : Number.MAX_SAFE_INTEGER);
+      return ra - rb;
+    });
   })();
 
   const callingEntry = effectiveQueue.find((q: any) => q.status === 'CALLING');
-  const inSessionEntries = effectiveQueue.filter((q: any) => q.status === 'IN_SESSION');
-  const waitingEntries = effectiveQueue.filter((q: any) => q.status === 'WAITING');
+  const activeWaitingList = effectiveQueue.filter((q: any) =>
+    q.status === 'CALLING' || q.status === 'IN_SESSION' || q.status === 'WAITING'
+  );
 
   const formatRoom = useCallback(
     (doctorId?: string) => doctors.find(d => d.id === doctorId)?.room || 'Room 1',
@@ -235,7 +253,7 @@ export default function WaitingRoomScreen() {
     lastAnnouncedKeyRef.current = key;
   }, [callingEntry, playChime]);
 
-  // Automatic smooth vertical auto-scroll for Waiting Patients & Consulting Rooms lists
+  // Automatic smooth vertical auto-scroll for Patient Waiting List
   useEffect(() => {
     const autoScrollContainer = (el: HTMLDivElement | null) => {
       if (!el) return;
@@ -250,11 +268,10 @@ export default function WaitingRoomScreen() {
 
     const timer = setInterval(() => {
       autoScrollContainer(waitingListRef.current);
-      autoScrollContainer(roomsListRef.current);
     }, 3500);
 
     return () => clearInterval(timer);
-  }, [waitingEntries.length, doctors.length]);
+  }, [activeWaitingList.length]);
 
   const activeImage = bannerImages[slideIndex % bannerImages.length] || DEFAULT_BANNER_IMAGE;
 
@@ -435,7 +452,7 @@ export default function WaitingRoomScreen() {
           overflow: 'hidden'
         }}
       >
-        {/* 3-Column Auto-Running Live Board */}
+        {/* Single Full-Width Section: Patient Waiting List Only */}
         <div
           className="waiting-tv-grid"
           style={{
@@ -443,123 +460,18 @@ export default function WaitingRoomScreen() {
             minHeight: 0,
             padding: '8px 14px 6px',
             display: 'grid',
-            gridTemplateColumns: '1.05fr 1.05fr 1.65fr',
+            gridTemplateColumns: '1fr',
             gap: 10,
             overflow: 'hidden'
           }}
         >
-          {/* PANEL 1: NOW CALLING */}
           <div
-            style={{
-              background: 'radial-gradient(ellipse at top, #1E1B4B 0%, #0F172A 100%)',
-              borderRadius: 12,
-              border: callingEntry ? '2px solid #6366F1' : '1px solid #1E293B',
-              padding: '8px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              alignItems: 'center',
-              textAlign: 'center',
-              boxShadow: callingEntry ? '0 0 24px rgba(99,102,241,0.28)' : 'none',
-              overflow: 'hidden'
-            }}
-          >
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '2px 10px',
-                borderRadius: 999,
-                background: callingEntry ? 'rgba(239,68,68,0.2)' : 'rgba(100,116,139,0.2)',
-                border: callingEntry ? '1px solid #EF4444' : '1px solid #475569',
-                color: callingEntry ? '#FCA5A5' : '#94A3B8',
-                fontSize: 10,
-                fontWeight: 800,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase'
-              }}
-            >
-              <BellRing size={11} />
-              {callingEntry ? 'NOW CALLING' : 'NOW CALLING • LIVE'}
-            </div>
-
-            {callingEntry ? (
-              <>
-                <div
-                  style={{
-                    fontSize: 'clamp(28px, 3vw, 44px)',
-                    fontWeight: 900,
-                    color: '#FFFFFF',
-                    lineHeight: 1.05,
-                    marginTop: 4,
-                    letterSpacing: '0.04em',
-                    textShadow: '0 0 24px rgba(99,102,241,0.7)'
-                  }}
-                >
-                  {callingEntry.tokenDisplay}
-                </div>
-
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#E2E8F0', marginTop: 1 }}>
-                  {callingEntry.patientName}{' '}
-                  <span style={{ fontSize: 11, color: '#94A3B8', fontFamily: 'monospace', fontWeight: 600 }}>
-                    ({callingEntry.caseNumber})
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    marginTop: 6,
-                    padding: '4px 10px',
-                    background: 'rgba(99,102,241,0.22)',
-                    borderRadius: 8,
-                    border: '1px solid rgba(99,102,241,0.45)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                    justifyContent: 'center'
-                  }}
-                >
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#C7D2FE' }}>
-                    {callingEntry.doctorName}
-                  </span>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      background: '#4F46E5',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      fontWeight: 900,
-                      color: '#FFFFFF',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4
-                    }}
-                  >
-                    {formatRoom(callingEntry.doctorId)} <ArrowRight size={12} />
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontSize: 14, fontWeight: 800, color: '#94A3B8' }}>
-                  Waiting for Next Token Call
-                </div>
-                <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                  Auto-announces token &amp; room when doctor calls.
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* PANEL 2: CONSULTING ROOMS (AUTO-SCROLLING) */}
-          <div
+            data-testid="waiting-patients-only-panel"
             style={{
               background: '#111827',
               borderRadius: 12,
               border: '1px solid #1E293B',
-              padding: '8px 10px',
+              padding: '10px 14px',
               display: 'flex',
               flexDirection: 'column',
               minHeight: 0,
@@ -571,111 +483,16 @@ export default function WaitingRoomScreen() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                paddingBottom: 5,
-                marginBottom: 6,
+                paddingBottom: 7,
+                marginBottom: 8,
                 borderBottom: '1px solid #1F2937',
                 flexShrink: 0
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <Stethoscope size={13} color="#10B981" /> Consulting Rooms
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 900, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <Users size={15} color="#38BDF8" /> Patient Waiting List ({activeWaitingList.length})
               </div>
-              <span style={{ fontSize: 10, fontWeight: 700, color: '#10B981', background: '#064E3B', padding: '1px 7px', borderRadius: 999 }}>
-                {inSessionEntries.length} In Session
-              </span>
-            </div>
-
-            <div
-              ref={roomsListRef}
-              className="tv-hide-scrollbar"
-              style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}
-            >
-              {doctors.map(doc => {
-                const inSession = inSessionEntries.find((q: any) => q.doctorId === doc.id);
-                const isCalling = callingEntry?.doctorId === doc.id;
-                const activePatient = inSession || (isCalling ? callingEntry : null);
-                return (
-                  <div
-                    key={doc.id}
-                    style={{
-                      background: '#0F172A',
-                      borderRadius: 8,
-                      border: isCalling ? '1.5px solid #6366F1' : inSession ? '1px solid #10B981' : '1px solid #1F2937',
-                      padding: '6px 10px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      flexShrink: 0
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{
-                          padding: '1px 6px', borderRadius: 4,
-                          background: inSession ? '#064E3B' : '#1F2937',
-                          color: inSession ? '#34D399' : '#94A3B8',
-                          fontWeight: 800, fontSize: 10
-                        }}>
-                          {doc.room}
-                        </span>
-                        <span style={{ fontWeight: 800, fontSize: 12.5, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {doc.name}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {activePatient ? `${activePatient.patientName} (${activePatient.caseNumber})` : doc.specialization}
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <div style={{
-                        fontFamily: 'monospace', fontSize: 14, fontWeight: 900,
-                        color: isCalling ? '#818CF8' : inSession ? '#34D399' : '#64748B'
-                      }}>
-                        {activePatient ? activePatient.tokenDisplay : '—'}
-                      </div>
-                      <div style={{
-                        fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
-                        color: isCalling ? '#818CF8' : inSession ? '#10B981' : '#64748B'
-                      }}>
-                        {isCalling ? 'CALLING' : inSession ? 'IN SESSION' : 'READY'}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* PANEL 3: ALL WAITING PATIENTS QUEUE DETAILS (AUTO-SCROLLING) */}
-          <div
-            style={{
-              background: '#111827',
-              borderRadius: 12,
-              border: '1px solid #1E293B',
-              padding: '8px 10px',
-              display: 'flex',
-              flexDirection: 'column',
-              minHeight: 0,
-              overflow: 'hidden'
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                paddingBottom: 5,
-                marginBottom: 6,
-                borderBottom: '1px solid #1F2937',
-                flexShrink: 0
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <Users size={13} color="#38BDF8" /> Waiting Patients ({waitingEntries.length})
-              </div>
-              <span style={{ fontSize: 10, fontWeight: 700, color: '#38BDF8', background: '#1E293B', padding: '1px 8px', borderRadius: 999 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', background: '#1E293B', padding: '2px 10px', borderRadius: 999 }}>
                 Auto Live
               </span>
             </div>
@@ -683,88 +500,92 @@ export default function WaitingRoomScreen() {
             <div
               ref={waitingListRef}
               className="tv-hide-scrollbar"
-              style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+                alignContent: 'start',
+                gap: 8
+              }}
             >
-              {waitingEntries.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '16px 10px', color: '#64748B', fontSize: 12 }}>
+              {activeWaitingList.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '24px 10px', color: '#64748B', fontSize: 14, fontWeight: 600 }}>
                   No patients currently waiting in lounge.
                 </div>
               ) : (
-                waitingEntries.map((item: any, index: number) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      background: index === 0 ? '#1E293B' : '#0F172A',
-                      border: item.priority === 'EMERGENCY'
-                        ? '1px solid #EF4444'
-                        : index === 0
-                          ? '1px solid #38BDF8'
-                          : '1px solid #1F2937',
-                      borderRadius: 8,
-                      padding: '6px 10px',
-                      display: 'grid',
-                      gridTemplateColumns: '64px 1.2fr 1fr auto',
-                      alignItems: 'center',
-                      gap: 8,
-                      flexShrink: 0
-                    }}
-                  >
+                activeWaitingList.map((item: any, index: number) => {
+                  const isCalling = item.status === 'CALLING';
+                  const isInRoom = item.status === 'IN_SESSION';
+                  return (
                     <div
+                      key={item.id}
                       style={{
-                        fontFamily: 'monospace',
-                        fontWeight: 900,
-                        fontSize: 15,
-                        color: index === 0 ? '#38BDF8' : '#F8FAFC'
+                        background: isCalling ? '#1E1B4B' : isInRoom ? '#064E3B' : index === 0 ? '#1E293B' : '#0F172A',
+                        border: isCalling
+                          ? '1.5px solid #818CF8'
+                          : isInRoom
+                            ? '1.5px solid #10B981'
+                            : item.priority === 'EMERGENCY'
+                              ? '1.5px solid #EF4444'
+                              : index === 0
+                                ? '1px solid #38BDF8'
+                                : '1px solid #1F2937',
+                        borderRadius: 10,
+                        padding: '10px 14px',
+                        display: 'grid',
+                        gridTemplateColumns: '72px 1.25fr 1fr auto',
+                        alignItems: 'center',
+                        gap: 10
                       }}
                     >
-                      {item.tokenDisplay}
-                    </div>
-
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: 12.5, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {item.patientName}
-                      </div>
-                      <div style={{ fontSize: 10, color: '#94A3B8', fontFamily: 'monospace' }}>
-                        {item.caseNumber} • {item.visitType || 'OPD'}
-                      </div>
-                    </div>
-
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {item.doctorName}
-                      </div>
-                      <div style={{ fontSize: 10, color: '#64748B' }}>
-                        {formatRoom(item.doctorId)} • {item.vitalsRecorded ? 'Vitals Ready' : 'Checked In'}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
-                      {item.priority === 'EMERGENCY' && (
-                        <span style={{ padding: '1px 5px', borderRadius: 4, background: '#DC2626', color: '#FFFFFF', fontSize: 9, fontWeight: 900 }}>
-                          EMERGENCY
-                        </span>
-                      )}
-                      {item.priority === 'URGENT' && (
-                        <span style={{ padding: '1px 5px', borderRadius: 4, background: '#D97706', color: '#FFFFFF', fontSize: 9, fontWeight: 900 }}>
-                          URGENT
-                        </span>
-                      )}
-                      <span
+                      <div
                         style={{
-                          padding: '2px 7px',
-                          borderRadius: 5,
-                          background: '#1F2937',
-                          color: '#38BDF8',
-                          fontSize: 10.5,
-                          fontWeight: 800,
-                          whiteSpace: 'nowrap'
+                          fontFamily: 'monospace',
+                          fontWeight: 900,
+                          fontSize: 18,
+                          color: isCalling ? '#A5B4FC' : isInRoom ? '#34D399' : '#38BDF8'
                         }}
                       >
-                        ~{(index + 1) * 10}m
-                      </span>
+                        {item.tokenDisplay}
+                      </div>
+
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, fontSize: 14, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {item.patientName}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#94A3B8', fontFamily: 'monospace', marginTop: 1 }}>
+                          {item.caseNumber}
+                        </div>
+                      </div>
+
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#E2E8F0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {item.doctorName}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 1 }}>
+                          {formatRoom(item.doctorId)}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
+                        {isCalling ? (
+                          <span style={{ padding: '3px 9px', borderRadius: 6, background: '#4F46E5', color: '#FFFFFF', fontSize: 10.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
+                            NOW CALLING
+                          </span>
+                        ) : isInRoom ? (
+                          <span style={{ padding: '3px 9px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', fontSize: 10.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
+                            IN ROOM
+                          </span>
+                        ) : (
+                          <span style={{ padding: '3px 9px', borderRadius: 6, background: '#1E293B', color: '#38BDF8', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                            WAITING
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
