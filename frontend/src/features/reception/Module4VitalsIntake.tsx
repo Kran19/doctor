@@ -1,6 +1,6 @@
 'use client';
 import React from 'react';
-import { Activity, CheckCircle2, Edit3, FileText, Heart } from 'lucide-react';
+import { Activity, CheckCircle2, Edit3, FileText, Heart, TrendingUp, TrendingDown, Minus, Scale } from 'lucide-react';
 
 export interface IntakeVitalsForm {
   temp: string;
@@ -31,6 +31,13 @@ export interface IntakeComplaintForm {
   patientFeedback: string;
 }
 
+export interface WeightRecordSummary {
+  weightKg: number;
+  bmi?: number;
+  caseId?: string;
+  recordedAt?: string;
+}
+
 export interface Module4VitalsIntakeProps {
   viewMode: 'all' | 'single';
   vitals: IntakeVitalsForm;
@@ -44,6 +51,8 @@ export interface Module4VitalsIntakeProps {
   activeDoctorName: string;
   calculatedBMI: string;
   getBMICategory: (bmi: number) => { label: string; color: string };
+  previousWeight?: WeightRecordSummary | null;
+  weightHistory?: WeightRecordSummary[];
   onCopyPreviousVitals: () => void;
   onSaveClinicalData: () => void;
   isSavingClinical?: boolean;
@@ -64,6 +73,8 @@ export default function Module4VitalsIntake({
   activeDoctorName,
   calculatedBMI,
   getBMICategory,
+  previousWeight = null,
+  weightHistory = [],
   onCopyPreviousVitals,
   onSaveClinicalData,
   isSavingClinical = false,
@@ -252,11 +263,15 @@ export default function Module4VitalsIntake({
                 </div>
 
                 {/* Auto-computed BMI */}
-                <div style={{
-                  marginTop: 16, padding: 14, background: '#F8FAFC',
-                  borderRadius: 8, border: '1px solid #E2E8F0',
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                }}>
+                <div
+                  data-testid="auto-bmi-card"
+                  style={{
+                    marginTop: 16, padding: 14, background: '#F8FAFC',
+                    borderRadius: 8, border: '1px solid #E2E8F0',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    flexWrap: 'wrap', gap: 8
+                  }}
+                >
                   <div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                       Auto-Computed BMI: Weight / (Height)²
@@ -275,6 +290,165 @@ export default function Module4VitalsIntake({
                     </span>
                   )}
                 </div>
+
+                {/* Weight Gain / Weight Loss Tracker (Auto-Computed vs Previous Visit) */}
+                {(() => {
+                  const currWeight = parseFloat(vitals.weight) || 0;
+                  const prevWeight = previousWeight?.weightKg || 0;
+                  const hasComparison = currWeight > 0 && prevWeight > 0;
+                  const diffKg = hasComparison ? +(currWeight - prevWeight).toFixed(2) : 0;
+                  const diffPct = hasComparison && prevWeight > 0 ? +((diffKg / prevWeight) * 100).toFixed(1) : 0;
+                  const isGain = hasComparison && diffKg > 0.05;
+                  const isLoss = hasComparison && diffKg < -0.05;
+                  const isStable = hasComparison && !isGain && !isLoss;
+
+                  const cardBg = isGain
+                    ? '#FFF7ED'
+                    : isLoss
+                      ? '#F0F9FF'
+                      : isStable
+                        ? '#F0FDF4'
+                        : '#F8FAFC';
+                  const cardBorder = isGain
+                    ? '#FDBA74'
+                    : isLoss
+                      ? '#7DD3FC'
+                      : isStable
+                        ? '#86EFAC'
+                        : '#E2E8F0';
+                  const badgeBg = isGain
+                    ? '#EA580C'
+                    : isLoss
+                      ? '#0284C7'
+                      : isStable
+                        ? '#16A34A'
+                        : '#64748B';
+                  const accentColor = isGain
+                    ? '#C2410C'
+                    : isLoss
+                      ? '#0369A1'
+                      : isStable
+                        ? '#15803D'
+                        : '#475569';
+
+                  const formatPrevDate = (iso?: string) => {
+                    if (!iso) return '';
+                    const d = new Date(iso);
+                    if (isNaN(d.getTime())) return iso;
+                    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+                  };
+
+                  return (
+                    <div
+                      data-testid="weight-trend-card"
+                      style={{
+                        marginTop: 10,
+                        padding: '12px 14px',
+                        background: cardBg,
+                        borderRadius: 8,
+                        border: `1.5px solid ${cardBorder}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div>
+                          <div style={{ fontSize: 10.5, color: accentColor, textTransform: 'uppercase', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <Scale size={12} /> Weight Change (Gain / Loss)
+                          </div>
+                          {hasComparison ? (
+                            <div style={{ fontSize: 17, fontWeight: 900, color: accentColor, marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                              {isGain && <TrendingUp size={17} />}
+                              {isLoss && <TrendingDown size={17} />}
+                              {isStable && <Minus size={17} />}
+                              <span>
+                                {isGain
+                                  ? `+${diffKg.toFixed(1)} kg (+${diffPct.toFixed(1)}%)`
+                                  : isLoss
+                                    ? `${diffKg.toFixed(1)} kg (${diffPct.toFixed(1)}%)`
+                                    : '0.0 kg (Stable)'}
+                              </span>
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: 14, fontWeight: 800, color: '#334155', marginTop: 3 }}>
+                              {currWeight > 0 ? `${currWeight.toFixed(1)} kg — Baseline Weight` : 'Enter weight to calculate'}
+                            </div>
+                          )}
+                        </div>
+
+                        <span
+                          data-testid="weight-trend-badge"
+                          className="badge"
+                          style={{
+                            background: badgeBg,
+                            color: '#FFFFFF',
+                            fontWeight: 800,
+                            padding: '5px 12px',
+                            fontSize: 11.5,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4
+                          }}
+                        >
+                          {isGain
+                            ? '↑ Weight Gain'
+                            : isLoss
+                              ? '↓ Weight Loss'
+                              : isStable
+                                ? '✓ No Weight Change'
+                                : '1st Weight Record'}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: 11.5, color: '#475569', fontWeight: 600, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        {hasComparison ? (
+                          <>
+                            <span>
+                              Previous: <strong>{prevWeight.toFixed(1)} kg</strong> → Current: <strong>{currWeight.toFixed(1)} kg</strong>
+                            </span>
+                            {(previousWeight?.recordedAt || previousWeight?.caseId) && (
+                              <span style={{ fontSize: 11, color: '#64748B' }}>
+                                Last recorded{previousWeight.recordedAt ? ` on ${formatPrevDate(previousWeight.recordedAt)}` : ''}
+                                {previousWeight.caseId ? ` (${previousWeight.caseId})` : ''}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span>
+                            Save vitals to set baseline; subsequent visits automatically show Weight Gain or Weight Loss.
+                          </span>
+                        )}
+                      </div>
+
+                      {weightHistory.length >= 2 && (
+                        <div style={{
+                          paddingTop: 6,
+                          borderTop: `1px dashed ${cardBorder}`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                          fontSize: 10.5,
+                          color: '#475569'
+                        }}>
+                          <span style={{ fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>Recent:</span>
+                          {weightHistory.slice(0, 4).reverse().map((wh, idx, arr) => (
+                            <span key={`${wh.caseId || 'w'}-${idx}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <span style={{
+                                padding: '1px 7px', borderRadius: 999,
+                                background: '#FFFFFF', border: '1px solid #CBD5E1', fontWeight: 700, color: '#0F172A'
+                              }}>
+                                {wh.recordedAt ? `${formatPrevDate(wh.recordedAt)}: ` : ''}{wh.weightKg.toFixed(1)} kg
+                              </span>
+                              {idx < arr.length - 1 && <span style={{ color: '#94A3B8' }}>→</span>}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 

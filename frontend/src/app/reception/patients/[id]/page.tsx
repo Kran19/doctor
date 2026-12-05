@@ -386,6 +386,25 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const [vitalsSaved, setVitalsSaved] = useState(false);
   const [isSavingClinical, setIsSavingClinical] = useState(false);
   const [lastClinicalSavedAt, setLastClinicalSavedAt] = useState<string | null>(null);
+  const [patientVitalsHistory, setPatientVitalsHistory] = useState<any[]>([]);
+
+  // Fetch full patient vitals history from backend (for Weight Gain / Loss tracking across visits)
+  const refreshPatientVitalsHistory = (pid?: string) => {
+    const targetPid = pid || patient?.id;
+    if (!targetPid) return;
+    vitalsApi.getByPatientId(targetPid)
+      .then((res: any) => {
+        if (res?.success && Array.isArray(res.data)) {
+          setPatientVitalsHistory(res.data);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!patient?.id) return;
+    refreshPatientVitalsHistory(patient.id);
+  }, [patient?.id]);
 
   useEffect(() => {
     if (activeSessionEntry?.vitalsRecorded && activeSessionEntry?.complaintsRecorded) {
@@ -496,6 +515,86 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     if (bmiNum <= 29.9) return { label: 'Overweight', color: 'var(--warning)' };
     return { label: 'Obese', color: 'var(--danger)' };
   };
+
+  // Compute Patient Weight History & Previous Weight Baseline (for automatic Weight Gain / Loss)
+  const { previousWeightInfo, weightHistoryList } = useMemo(() => {
+    type WeightEntry = { weightKg: number; bmi?: number; caseId?: string; recordedAt?: string; ts: number };
+    const combined: WeightEntry[] = [];
+
+    // 1. Backend PostgreSQL vitals history (most authoritative, newest first)
+    for (const v of patientVitalsHistory || []) {
+      const w = parseFloat(String(v.weight_kg ?? v.weight ?? ''));
+      if (!isNaN(w) && w > 0) {
+        const recAt = v.recorded_at || v.created_at || '';
+        combined.push({
+          weightKg: w,
+          bmi: v.bmi ? parseFloat(String(v.bmi)) : undefined,
+          caseId: v.case_id || undefined,
+          recordedAt: recAt || undefined,
+          ts: recAt ? new Date(recAt).getTime() || 0 : 0,
+        });
+      }
+    }
+
+    // 2. Local Consultation Store sessions for this patient
+    if (patient?.id) {
+      for (const s of Object.values(consultationSessions || {}) as any[]) {
+        if (!s || s.patientId !== patient.id || !s.vitals?.weight) continue;
+        const w = parseFloat(String(s.vitals.weight));
+        if (isNaN(w) || w <= 0) continue;
+        const already = combined.some(c => c.caseId && s.caseId && c.caseId === s.caseId && Math.abs(c.weightKg - w) < 0.05);
+        if (!already) {
+          const recAt = s.updatedAt || s.createdAt || '';
+          combined.push({
+            weightKg: w,
+            caseId: s.caseId,
+            recordedAt: recAt || undefined,
+            ts: recAt ? new Date(recAt).getTime() || 0 : 0,
+          });
+        }
+      }
+
+      // 3. Local Clinical History records for this patient
+      for (const r of records || []) {
+        if (r.patientId !== patient.id || !r.vitals?.weight) continue;
+        const w = parseFloat(String(r.vitals.weight));
+        if (isNaN(w) || w <= 0) continue;
+        const already = combined.some(c => Math.abs(c.weightKg - w) < 0.05 && c.recordedAt?.slice(0, 10) === r.date);
+        if (!already) {
+          combined.push({
+            weightKg: w,
+            recordedAt: r.date,
+            ts: r.date ? new Date(r.date).getTime() || 0 : 0,
+          });
+        }
+      }
+    }
+
+    combined.sort((a, b) => b.ts - a.ts);
+
+    // Prefer the most recent weight from a PRIOR visit/case; if none, use the prior saved record
+    const priorVisit = combined.find(e => e.caseId && e.caseId !== activeCaseNumber);
+    const sameCaseRecords = combined.filter(e => !e.caseId || e.caseId === activeCaseNumber);
+    const fallbackPrior =
+      sameCaseRecords.length >= 2
+        ? sameCaseRecords[1]
+        : (sameCaseRecords.length === 1 && Math.abs(sameCaseRecords[0].weightKg - weightKg) > 0.05)
+          ? sameCaseRecords[0]
+          : null;
+
+    const chosen = priorVisit || fallbackPrior || null;
+    return {
+      previousWeightInfo: chosen
+        ? { weightKg: chosen.weightKg, bmi: chosen.bmi, caseId: chosen.caseId, recordedAt: chosen.recordedAt }
+        : null,
+      weightHistoryList: combined.map(({ weightKg: w, bmi, caseId, recordedAt }) => ({
+        weightKg: w,
+        bmi,
+        caseId,
+        recordedAt,
+      })),
+    };
+  }, [patientVitalsHistory, consultationSessions, records, patient?.id, activeCaseNumber, weightKg]);
 
   // "Same as Previous" / "View History" Handler
   const handleCopyPreviousVitals = () => {
@@ -715,6 +814,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         ];
       });
       await Promise.allSettled(backendSyncPromises);
+      refreshPatientVitalsHistory(patient.id);
 
       const savedTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       setVitalsSaved(true);
@@ -1735,6 +1835,8 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           activeDoctorName={activeDoctorName}
           calculatedBMI={calculatedBMI}
           getBMICategory={getBMICategory}
+          previousWeight={previousWeightInfo}
+          weightHistory={weightHistoryList}
           onCopyPreviousVitals={handleCopyPreviousVitals}
           onSaveClinicalData={handleSaveClinicalData}
           isSavingClinical={isSavingClinical}
