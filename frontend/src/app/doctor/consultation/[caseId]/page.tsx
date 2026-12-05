@@ -2492,7 +2492,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     setDrugModalSearch('');
     addNotification({
       type: 'success',
-      message: `Prescribed ${drug.name} referencing /admin/drugs master ID: ${drug.id}`
+      message: `Added ${drug.name} to prescription.`
     });
   };
 
@@ -3952,9 +3952,6 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                             Brand: {drug.brandName}
                           </span>
                         )}
-                        <span className="badge badge-outline" style={{ fontSize: 9.5, fontFamily: 'monospace' }}>
-                          ID: {drug.id}
-                        </span>
                       </div>
                       <div style={{ fontSize: 11, color: '#64748B', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                         <span>Dose: <strong>{drug.defaultDose || '1 tab'}</strong></span>
@@ -4269,8 +4266,8 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
                             <span className="badge" style={{ fontSize: 9.5, background: '#F3E8FF', color: '#7E22CE' }}>
                               {drug.formulation || 'Drug'}
                             </span>
-                            <span style={{ fontSize: '0.72rem', background: '#F3E8FF', color: '#6B21A8', border: '1px solid #DDD6FE', padding: '1px 6px', borderRadius: 4, fontFamily: 'monospace', fontWeight: 700 }}>
-                              ID: {drug.id}
+                            <span style={{ fontSize: '0.72rem', background: '#F3E8FF', color: '#6B21A8', border: '1px solid #DDD6FE', padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>
+                              {drug.formulation || 'Medicine'}
                             </span>
                             {drug.slotNo && (
                               <span className="badge badge-outline" style={{ fontSize: 9.5, fontFamily: 'monospace' }}>

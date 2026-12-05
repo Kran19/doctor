@@ -726,17 +726,6 @@ export default function Tab3Prescriptions({
                                         </button>
                                       )}
                                     </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                                      {rx.drugId ? (
-                                        <span className="badge badge-primary" style={{ fontSize: 9, padding: '1px 5px', fontFamily: 'monospace' }}>
-                                          Master ID: {rx.drugId}
-                                        </span>
-                                      ) : (
-                                        <span className="badge badge-warning" style={{ fontSize: 9, padding: '1px 5px' }}>
-                                          Custom
-                                        </span>
-                                      )}
-                                    </div>
                                   </div>
                                 </td>
 
@@ -1557,21 +1546,6 @@ export default function Tab3Prescriptions({
                                           value={item.itemName}
                                           onChange={e => updateProcedurePrescription(item.id, { itemName: e.target.value })}
                                         />
-                                        <div style={{ marginTop: 3, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                                          {item.source === 'PROCEDURE_MASTER' || item.procedureId ? (
-                                            <span style={{ fontSize: 9.5, color: '#0369A1', background: '#E0F2FE', padding: '1px 6px', borderRadius: 3, fontWeight: 700, border: '1px solid #BAE6FD' }}>
-                                              Procedure Master (ID: {item.procedureId || item.idCode})
-                                            </span>
-                                          ) : item.source === 'DRUG_FORMULARY' || item.drugId ? (
-                                            <span style={{ fontSize: 9.5, color: '#7C3AED', background: '#F5F3FF', padding: '1px 6px', borderRadius: 3, fontWeight: 700, border: '1px solid #DDD6FE' }}>
-                                              Central Drug Formulary (ID: {item.drugId || item.idCode})
-                                            </span>
-                                          ) : (
-                                            <span style={{ fontSize: 9.5, color: '#92400E', background: '#FEF3C7', padding: '1px 6px', borderRadius: 3, fontWeight: 700, border: '1px solid #FDE68A' }}>
-                                              Source: CUSTOM
-                                            </span>
-                                          )}
-                                        </div>
                                       </td>
                                       <td style={{ padding: rxLayoutMode === 'split' ? '5px 4px' : '8px' }}>
                                         <input
