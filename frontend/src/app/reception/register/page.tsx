@@ -31,7 +31,6 @@ function RegisterContent() {
   const [alternateMobile, setAlternateMobile] = useState('');
   const [gender, setGender] = useState<Gender>('M');
   const [language, setLanguage] = useState<'English' | 'Gujarati' | 'Hindi'>('Gujarati');
-  const [bloodGroup, setBloodGroup] = useState('B+');
   const [city, setCity] = useState('Surat');
   const [state, setState] = useState('Gujarat');
   const [pincode, setPincode] = useState('395007');
@@ -64,7 +63,6 @@ function RegisterContent() {
     setAlternateMobile('');
     setGender('M');
     setLanguage('Gujarati');
-    setBloodGroup('B+');
     setCity('Surat');
     setAddress('');
     setEmail('');
@@ -92,7 +90,6 @@ function RegisterContent() {
         ageDays: 0,
         gender,
         language,
-        bloodGroup,
         city: city.trim() || 'Surat',
         state: state.trim() || 'Gujarat',
         pincode: pincode.trim() || undefined,
@@ -375,20 +372,6 @@ function RegisterContent() {
                       <option value="English">English</option>
                     </select>
                   </div>
-
-                  <div className="form-group">
-                    <label htmlFor="bloodGroup" className="form-label" style={{ fontWeight: 700 }}>Blood Group</label>
-                    <select
-                      id="bloodGroup"
-                      className="form-select"
-                      value={bloodGroup}
-                      onChange={e => setBloodGroup(e.target.value)}
-                    >
-                      {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-', 'Unknown'].map(bg => (
-                        <option key={bg} value={bg}>{bg}</option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
               </div>
 
@@ -452,7 +435,7 @@ function RegisterContent() {
                         {fullName}
                       </div>
                       <div style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
-                        {gender === 'M' ? 'Male' : gender === 'F' ? 'Female' : 'Other'} • {bloodGroup}
+                        {gender === 'M' ? 'Male' : gender === 'F' ? 'Female' : 'Other'} • {language}
                       </div>
                     </div>
                     <div style={{ width: 46, height: 46, background: '#F8FAFC', border: '1px solid #CBD5E1', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, flexShrink: 0 }}>
