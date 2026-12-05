@@ -6,7 +6,8 @@ import {
   Stethoscope, Users, Bell, Play, ArrowRight,
   Search, Clock, UserCheck, CheckCircle2,
   Calendar, Eye, PhoneCall, RefreshCw, X, Sparkles,
-  CreditCard, Wallet, Check, AlertCircle, RotateCcw, FileText
+  CreditCard, Wallet, Check, AlertCircle, RotateCcw, FileText,
+  GripVertical, ArrowUpToLine, ArrowDownToLine
 } from 'lucide-react';
 import {
   useQueueStore, usePatientStore, useBillingStore, useClinicalStore, useAppointmentStore,
@@ -23,7 +24,7 @@ const formatOrdinal = (n: number) => {
 
 export default function DoctorDashboardPage() {
   const router = useRouter();
-  const { queue, doctors, updateStatus, updateQueueEntry, setCallingEntry } = useQueueStore();
+  const { queue, doctors, updateStatus, updateQueueEntry, setCallingEntry, reorderQueue, setCustomOrderIds } = useQueueStore();
   const { patients, getPatientById } = usePatientStore();
   const { bills, updateBill } = useBillingStore();
   const { sessions: consultationSessions, initSession } = useConsultationStore();
@@ -58,7 +59,53 @@ export default function DoctorDashboardPage() {
   const [queueChannelFilter, setQueueChannelFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(50);
+
+  // Drag-and-Drop Reorder State
+  const [draggedKey, setDraggedKey] = useState<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [dragPosition, setDragPosition] = useState<'before' | 'after'>('before');
+  const [dragZone, setDragZone] = useState<'top' | 'bottom' | null>(null);
+
+  // Hydrate server-persisted doctor queue order on load
+  useEffect(() => {
+    let active = true;
+    fetch('/api/queue-order', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => {
+        if (!active || !res?.success || !Array.isArray(res.order) || res.order.length === 0) return;
+        setCustomOrderIds(res.order);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [setCustomOrderIds]);
+
+  const getRowKey = (entry: QueueEntry) => entry.caseNumber || entry.id;
+
+  const clearDragState = () => {
+    setDraggedKey(null);
+    setDragOverKey(null);
+    setDragZone(null);
+  };
+
+  const handleRowDrop = (targetKey: string, position: 'before' | 'after') => {
+    if (!draggedKey || draggedKey === targetKey) {
+      clearDragState();
+      return;
+    }
+    reorderQueue(draggedKey, targetKey, position);
+    clearDragState();
+  };
+
+  const handleMoveToTop = (entry: QueueEntry) => {
+    reorderQueue(getRowKey(entry), null, 'top');
+    addNotification({ type: 'info', message: `Moved ${entry.patientName} to top of queue.` });
+  };
+
+  const handleMoveToBottom = (entry: QueueEntry) => {
+    reorderQueue(getRowKey(entry), null, 'bottom');
+    addNotification({ type: 'info', message: `Moved ${entry.patientName} to bottom of queue.` });
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -533,11 +580,38 @@ export default function DoctorDashboardPage() {
           </div>
         </div>
 
+        {/* Explicit Top Drop Zone while dragging */}
+        {draggedKey && (
+          <div
+            data-testid="queue-drop-top"
+            onDragOver={e => { e.preventDefault(); setDragZone('top'); setDragOverKey(null); }}
+            onDragLeave={() => setDragZone(prev => (prev === 'top' ? null : prev))}
+            onDrop={e => {
+              e.preventDefault();
+              if (draggedKey) reorderQueue(draggedKey, null, 'top');
+              clearDragState();
+            }}
+            style={{
+              padding: '9px 16px',
+              textAlign: 'center',
+              fontSize: 12,
+              fontWeight: 800,
+              color: dragZone === 'top' ? '#FFFFFF' : '#0369A1',
+              background: dragZone === 'top' ? '#0284C7' : '#F0F9FF',
+              borderBottom: '2px dashed #0284C7',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            ↑ Drop here to move patient to TOP of list
+          </div>
+        )}
+
         {/* Queue Table */}
         <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
           <table className="data-table">
             <thead>
               <tr>
+                <th style={{ width: 78, textAlign: 'center' }} title="Drag row or use Top/Bottom arrows to reorder">Order</th>
                 <th>Patient</th>
                 <th>Type</th>
                 <th>Time / Check-In</th>
@@ -549,12 +623,17 @@ export default function DoctorDashboardPage() {
             <tbody>
               {filteredQueue.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                     No queue entries found for this filter.
                   </td>
                 </tr>
               ) : (
-                paginatedQueue.map(entry => {
+                paginatedQueue.map((entry, idx) => {
+                  const rowKey = getRowKey(entry);
+                  const isDragging = draggedKey === rowKey;
+                  const isDropTarget = dragOverKey === rowKey && draggedKey && draggedKey !== rowKey;
+                  const isFirst = idx === 0 && currentPage === 1;
+                  const isLast = idx === paginatedQueue.length - 1 && (currentPage * pageSize >= filteredQueue.length);
                   const isCurrentCalled = currentlyCalledPatient?.id === entry.id;
                   const anotherPatientCalled = Boolean(currentlyCalledPatient && !isCurrentCalled);
                   const isOnline = entry.bookingChannel === 'ONLINE';
@@ -564,7 +643,104 @@ export default function DoctorDashboardPage() {
                   const visitNum = entry.status === 'COMPLETED' ? Math.max(1, priorDone + 1) : priorDone + 1;
 
                   return (
-                    <tr key={entry.id} style={{ background: isCurrentCalled ? '#FFF7ED' : entry.status === 'IN_SESSION' ? 'rgba(3,109,146,0.05)' : undefined }}>
+                    <tr
+                      key={entry.id}
+                      data-testid={`queue-row-${rowKey}`}
+                      draggable
+                      onDragStart={e => {
+                        setDraggedKey(rowKey);
+                        e.dataTransfer.effectAllowed = 'move';
+                        try { e.dataTransfer.setData('text/plain', rowKey); } catch {}
+                      }}
+                      onDragOver={e => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const midY = rect.top + rect.height / 2;
+                        setDragOverKey(rowKey);
+                        setDragPosition(e.clientY < midY ? 'before' : 'after');
+                        setDragZone(null);
+                      }}
+                      onDragLeave={() => {
+                        setDragOverKey(prev => (prev === rowKey ? null : prev));
+                      }}
+                      onDrop={e => {
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                        handleRowDrop(rowKey, pos);
+                      }}
+                      onDragEnd={clearDragState}
+                      style={{
+                        background: isDropTarget
+                          ? '#F0F9FF'
+                          : isCurrentCalled
+                            ? '#FFF7ED'
+                            : entry.status === 'IN_SESSION'
+                              ? 'rgba(3,109,146,0.05)'
+                              : undefined,
+                        opacity: isDragging ? 0.45 : 1,
+                        borderTop: isDropTarget && dragPosition === 'before' ? '3px solid #0284C7' : undefined,
+                        borderBottom: isDropTarget && dragPosition === 'after' ? '3px solid #0284C7' : undefined,
+                        cursor: isDragging ? 'grabbing' : 'grab',
+                        transition: 'background 0.12s ease, opacity 0.12s ease'
+                      }}
+                    >
+                      {/* Drag Handle + Quick Top/Bottom Reorder Controls */}
+                      <td style={{ textAlign: 'center', padding: '8px 6px', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <span
+                            title="Drag to reorder"
+                            style={{ display: 'inline-flex', alignItems: 'center', color: '#94A3B8', cursor: 'grab', padding: '2px' }}
+                          >
+                            <GripVertical size={16} />
+                          </span>
+                          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
+                            <button
+                              type="button"
+                              data-testid={`move-top-${rowKey}`}
+                              disabled={isFirst}
+                              onClick={e => { e.stopPropagation(); handleMoveToTop(entry); }}
+                              title="Move to Top"
+                              style={{
+                                border: '1px solid #E2E8F0',
+                                background: isFirst ? '#F8FAFC' : '#FFFFFF',
+                                color: isFirst ? '#CBD5E1' : '#0369A1',
+                                borderRadius: 4,
+                                padding: '2px 4px',
+                                cursor: isFirst ? 'default' : 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                lineHeight: 1
+                              }}
+                            >
+                              <ArrowUpToLine size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`move-bottom-${rowKey}`}
+                              disabled={isLast}
+                              onClick={e => { e.stopPropagation(); handleMoveToBottom(entry); }}
+                              title="Move to Bottom"
+                              style={{
+                                border: '1px solid #E2E8F0',
+                                background: isLast ? '#F8FAFC' : '#FFFFFF',
+                                color: isLast ? '#CBD5E1' : '#475569',
+                                borderRadius: 4,
+                                padding: '2px 4px',
+                                cursor: isLast ? 'default' : 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                lineHeight: 1
+                              }}
+                            >
+                              <ArrowDownToLine size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      </td>
                       <td>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -756,13 +932,39 @@ export default function DoctorDashboardPage() {
           </table>
         </div>
 
+        {/* Explicit Bottom Drop Zone while dragging */}
+        {draggedKey && (
+          <div
+            data-testid="queue-drop-bottom"
+            onDragOver={e => { e.preventDefault(); setDragZone('bottom'); setDragOverKey(null); }}
+            onDragLeave={() => setDragZone(prev => (prev === 'bottom' ? null : prev))}
+            onDrop={e => {
+              e.preventDefault();
+              if (draggedKey) reorderQueue(draggedKey, null, 'bottom');
+              clearDragState();
+            }}
+            style={{
+              padding: '9px 16px',
+              textAlign: 'center',
+              fontSize: 12,
+              fontWeight: 800,
+              color: dragZone === 'bottom' ? '#FFFFFF' : '#475569',
+              background: dragZone === 'bottom' ? '#0284C7' : '#F8FAFC',
+              borderTop: '2px dashed #0284C7',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            ↓ Drop here to move patient to BOTTOM of list
+          </div>
+        )}
+
         <Pagination
           currentPage={currentPage}
           totalItems={filteredQueue.length}
           pageSize={pageSize}
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}
-          pageSizeOptions={[5, 10, 20, 50]}
+          pageSizeOptions={[10, 20, 50, 100]}
         />
       </div>
 

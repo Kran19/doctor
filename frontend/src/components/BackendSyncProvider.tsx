@@ -62,13 +62,14 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           if (p.id && full) patientNameById.set(p.id, full);
         }
 
-        const [patRes, qRes, billRes, pharmRes, apptRes, docsRes] = await Promise.all([
+        const [patRes, qRes, billRes, pharmRes, apptRes, docsRes, queueOrderRes] = await Promise.all([
           patientApi.getAll().catch(() => null),
           queueApi.getAll().catch(() => null),
           billingApi.getAll().catch(() => null),
           shouldSyncCatalogs ? pharmacyApi.getInventory().catch(() => null) : Promise.resolve(null),
           shouldSyncCatalogs ? appointmentApi.getAll().catch(() => null) : Promise.resolve(null),
           shouldSyncCatalogs ? fetch('/api/doctors', { cache: 'no-store' }).then(r => r.json()).catch(() => null) : Promise.resolve(null),
+          shouldSyncCatalogs ? fetch('/api/queue-order', { cache: 'no-store' }).then(r => r.json()).catch(() => null) : Promise.resolve(null),
         ]);
 
         if (cancelled) return;
@@ -339,9 +340,29 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               }
             }
 
+            const serverOrder: string[] =
+              queueOrderRes && queueOrderRes.success && Array.isArray(queueOrderRes.order) && queueOrderRes.order.length > 0
+                ? queueOrderRes.order
+                : (state.customOrderIds || []);
+            const mergedList = Array.from(mergedByKey.values());
+            const orderedQueue = serverOrder.length > 0
+              ? (() => {
+                  const rank = new Map<string, number>();
+                  serverOrder.forEach((k, idx) => { if (!rank.has(k)) rank.set(k, idx); });
+                  return [...mergedList].sort((a, b) => {
+                    const ka = a.caseNumber || a.id;
+                    const kb = b.caseNumber || b.id;
+                    const ra = rank.has(ka) ? rank.get(ka)! : (rank.has(a.id) ? rank.get(a.id)! : Number.MAX_SAFE_INTEGER);
+                    const rb = rank.has(kb) ? rank.get(kb)! : (rank.has(b.id) ? rank.get(b.id)! : Number.MAX_SAFE_INTEGER);
+                    return ra - rb;
+                  });
+                })()
+              : mergedList;
+
             return {
               ...state,
-              queue: Array.from(mergedByKey.values()),
+              queue: orderedQueue,
+              customOrderIds: serverOrder,
               ...(detectedEvent ? { lastEvent: detectedEvent } : {}),
             };
           });

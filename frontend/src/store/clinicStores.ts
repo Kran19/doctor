@@ -226,8 +226,29 @@ export const usePatientStore = create<PatientState>()(
 // Queue Store
 // ============================================================
 
+export function getQueueOrderKey(q: QueueEntry): string {
+  return q.caseNumber || q.id;
+}
+
+export function applyQueueCustomOrder(list: QueueEntry[], orderIds?: string[]): QueueEntry[] {
+  if (!orderIds || orderIds.length === 0) return list;
+  const rank = new Map<string, number>();
+  orderIds.forEach((key, idx) => {
+    if (!rank.has(key)) rank.set(key, idx);
+  });
+  return [...list].sort((a, b) => {
+    const ka = getQueueOrderKey(a);
+    const kb = getQueueOrderKey(b);
+    const ra = rank.has(ka) ? rank.get(ka)! : (rank.has(a.id) ? rank.get(a.id)! : Number.MAX_SAFE_INTEGER);
+    const rb = rank.has(kb) ? rank.get(kb)! : (rank.has(b.id) ? rank.get(b.id)! : Number.MAX_SAFE_INTEGER);
+    if (ra !== rb) return ra - rb;
+    return 0;
+  });
+}
+
 interface QueueState {
   queue: QueueEntry[];
+  customOrderIds: string[];
   doctors: Doctor[];
   callingEntry: QueueEntry | null;
   lastEvent: SSEEvent | null;
@@ -243,12 +264,15 @@ interface QueueState {
   completeCheckout: (id: string) => void;
   cancelEntry: (id: string, reason: string) => void;
   setCallingEntry: (entry: QueueEntry | null) => void;
+  setCustomOrderIds: (orderIds: string[]) => void;
+  reorderQueue: (fromKey: string, toKey: string | null, placement: 'before' | 'after' | 'top' | 'bottom') => void;
 }
 
 export const useQueueStore = create<QueueState>()(
   persist(
     (set, get) => ({
       queue: QUEUE_ENTRIES,
+      customOrderIds: [],
       doctors: DOCTORS,
       callingEntry: QUEUE_ENTRIES.find(q => q.status === 'CALLING') || null,
       lastEvent: null,
@@ -457,12 +481,59 @@ export const useQueueStore = create<QueueState>()(
         } catch {}
       },
       setCallingEntry: (entry) => set({ callingEntry: entry }),
+      setCustomOrderIds: (orderIds) => {
+        set(s => ({
+          customOrderIds: orderIds,
+          queue: applyQueueCustomOrder(s.queue, orderIds),
+        }));
+      },
+      reorderQueue: (fromKey, toKey, placement) => {
+        let nextOrder: string[] = [];
+        set(s => {
+          const list = [...s.queue];
+          const fromIdx = list.findIndex(q => getQueueOrderKey(q) === fromKey || q.id === fromKey);
+          if (fromIdx === -1) return s;
+
+          const [moved] = list.splice(fromIdx, 1);
+
+          if (placement === 'top') {
+            list.unshift(moved);
+          } else if (placement === 'bottom') {
+            list.push(moved);
+          } else if (toKey) {
+            const toIdx = list.findIndex(q => getQueueOrderKey(q) === toKey || q.id === toKey);
+            if (toIdx === -1) {
+              list.push(moved);
+            } else {
+              const insertAt = placement === 'after' ? toIdx + 1 : toIdx;
+              list.splice(insertAt, 0, moved);
+            }
+          } else {
+            list.splice(fromIdx, 0, moved);
+          }
+
+          nextOrder = list.map(getQueueOrderKey);
+          return {
+            queue: list,
+            customOrderIds: nextOrder,
+          };
+        });
+        notifyTabSync('doctor-queue');
+        if (nextOrder.length > 0 && typeof window !== 'undefined') {
+          fetch('/api/queue-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order: nextOrder }),
+          }).catch(() => {});
+        }
+      },
     }),
     {
       name: 'doctor-queue',
       storage: safeStorage,
       partialize: (s) => ({
         queue: s.queue,
+        customOrderIds: s.customOrderIds,
         callingEntry: s.callingEntry,
       }),
       onRehydrateStorage: () => (state) => {
