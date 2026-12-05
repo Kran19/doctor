@@ -7,7 +7,7 @@ import {
   Search, Clock, UserCheck, CheckCircle2,
   Calendar, Eye, PhoneCall, RefreshCw, X, Sparkles,
   CreditCard, Wallet, Check, AlertCircle, RotateCcw, FileText,
-  GripVertical, ArrowUpToLine, ArrowDownToLine
+  GripVertical
 } from 'lucide-react';
 import {
   useQueueStore, usePatientStore, useBillingStore, useClinicalStore, useAppointmentStore,
@@ -95,16 +95,6 @@ export default function DoctorDashboardPage() {
     }
     reorderQueue(draggedKey, targetKey, position);
     clearDragState();
-  };
-
-  const handleMoveToTop = (entry: QueueEntry) => {
-    reorderQueue(getRowKey(entry), null, 'top');
-    addNotification({ type: 'info', message: `Moved ${entry.patientName} to top of queue.` });
-  };
-
-  const handleMoveToBottom = (entry: QueueEntry) => {
-    reorderQueue(getRowKey(entry), null, 'bottom');
-    addNotification({ type: 'info', message: `Moved ${entry.patientName} to bottom of queue.` });
   };
 
   useEffect(() => {
@@ -611,7 +601,7 @@ export default function DoctorDashboardPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th style={{ width: 78, textAlign: 'center' }} title="Drag row or use Top/Bottom arrows to reorder">Order</th>
+                <th style={{ width: 38, textAlign: 'center' }} title="Drag row to reorder" />
                 <th>Patient</th>
                 <th>Type</th>
                 <th>Time / Check-In</th>
@@ -628,12 +618,10 @@ export default function DoctorDashboardPage() {
                   </td>
                 </tr>
               ) : (
-                paginatedQueue.map((entry, idx) => {
+                paginatedQueue.map((entry) => {
                   const rowKey = getRowKey(entry);
                   const isDragging = draggedKey === rowKey;
                   const isDropTarget = dragOverKey === rowKey && draggedKey && draggedKey !== rowKey;
-                  const isFirst = idx === 0 && currentPage === 1;
-                  const isLast = idx === paginatedQueue.length - 1 && (currentPage * pageSize >= filteredQueue.length);
                   const isCurrentCalled = currentlyCalledPatient?.id === entry.id;
                   const anotherPatientCalled = Boolean(currentlyCalledPatient && !isCurrentCalled);
                   const isOnline = entry.bookingChannel === 'ONLINE';
@@ -686,60 +674,14 @@ export default function DoctorDashboardPage() {
                         transition: 'background 0.12s ease, opacity 0.12s ease'
                       }}
                     >
-                      {/* Drag Handle + Quick Top/Bottom Reorder Controls */}
-                      <td style={{ textAlign: 'center', padding: '8px 6px', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                          <span
-                            title="Drag to reorder"
-                            style={{ display: 'inline-flex', alignItems: 'center', color: '#94A3B8', cursor: 'grab', padding: '2px' }}
-                          >
-                            <GripVertical size={16} />
-                          </span>
-                          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-                            <button
-                              type="button"
-                              data-testid={`move-top-${rowKey}`}
-                              disabled={isFirst}
-                              onClick={e => { e.stopPropagation(); handleMoveToTop(entry); }}
-                              title="Move to Top"
-                              style={{
-                                border: '1px solid #E2E8F0',
-                                background: isFirst ? '#F8FAFC' : '#FFFFFF',
-                                color: isFirst ? '#CBD5E1' : '#0369A1',
-                                borderRadius: 4,
-                                padding: '2px 4px',
-                                cursor: isFirst ? 'default' : 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                lineHeight: 1
-                              }}
-                            >
-                              <ArrowUpToLine size={11} />
-                            </button>
-                            <button
-                              type="button"
-                              data-testid={`move-bottom-${rowKey}`}
-                              disabled={isLast}
-                              onClick={e => { e.stopPropagation(); handleMoveToBottom(entry); }}
-                              title="Move to Bottom"
-                              style={{
-                                border: '1px solid #E2E8F0',
-                                background: isLast ? '#F8FAFC' : '#FFFFFF',
-                                color: isLast ? '#CBD5E1' : '#475569',
-                                borderRadius: 4,
-                                padding: '2px 4px',
-                                cursor: isLast ? 'default' : 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                lineHeight: 1
-                              }}
-                            >
-                              <ArrowDownToLine size={11} />
-                            </button>
-                          </div>
-                        </div>
+                      {/* Drag Handle */}
+                      <td style={{ textAlign: 'center', padding: '8px 6px', width: 38 }}>
+                        <span
+                          title="Drag to reorder"
+                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', cursor: 'grab', padding: '2px' }}
+                        >
+                          <GripVertical size={16} />
+                        </span>
                       </td>
                       <td>
                         <div>
