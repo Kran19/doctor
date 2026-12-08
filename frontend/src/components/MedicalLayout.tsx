@@ -14,8 +14,7 @@ import { usePharmacyStore, useInventoryStore, useConsultationStore, useUIStore }
 
 const MEDICAL_NAV_ITEMS = [
   { label: 'DASHBOARD', href: '/medical/dashboard', icon: LayoutGrid },
-  { label: 'MEDICINES', href: '/medical/medicines-requests', icon: Pill, showMedicinesBadge: true },
-  { label: 'PROCEDURE SUPPLIES', href: '/medical/procedure-supplies', icon: Scissors, showSuppliesBadge: true },
+  { label: 'REQUESTS', href: '/medical/requests', icon: ClipboardList, showRequestsBadge: true },
   { label: 'STOCK', href: '/medical/stock', icon: Package, showLowStockBadge: true },
   { label: 'ALERTS', href: '/medical/alerts', icon: AlertTriangle, showAlertBadge: true },
   { label: 'PROFILE', href: '/medical/profile', icon: UserCircle },
@@ -24,7 +23,7 @@ const MEDICAL_NAV_ITEMS = [
 export default function MedicalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { prescriptions, batches } = usePharmacyStore();
+  const { prescriptions, pharmacyRequests, batches } = usePharmacyStore();
   const { inventory } = useInventoryStore();
   const { sessions: consultationSessions, activeSession } = useConsultationStore();
   const { notifications } = useUIStore();
@@ -46,27 +45,33 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
     return () => clearTimeout(timer);
   }, [notifications]);
 
-  // Live Consultation Tab 3 Medicines & Procedure Supplies request counts
+  // Unified pending patient requests count (Medicines + Procedure Supplies)
+  const pendingCaseIds = new Set<string>();
+  const completedCaseIds = new Set<string>();
+  (pharmacyRequests || []).forEach(r => {
+    if (!r?.caseId) return;
+    const hasItems = (r.medicines?.length || 0) > 0 || (r.procedureSupplies?.length || 0) > 0;
+    if (!hasItems) return;
+    const key = r.caseId.toLowerCase();
+    if (r.status === 'COMPLETED') completedCaseIds.add(key);
+    else pendingCaseIds.add(key);
+  });
   const allSessionsMap = new Map<string, any>();
   Object.values(consultationSessions || {}).forEach(s => { if (s?.caseId) allSessionsMap.set(s.caseId, s); });
   if (activeSession?.caseId) allSessionsMap.set(activeSession.caseId, activeSession);
-  const consultMedCases = new Set<string>();
-  let medicinesRequestsCount = 0;
-  let procedureSuppliesCount = 0;
   allSessionsMap.forEach((s, cId) => {
-    if ((s?.prescriptions?.length || 0) > 0) {
-      consultMedCases.add(cId);
-      medicinesRequestsCount += 1;
-    }
-    if ((s?.procedurePrescriptions?.length || 0) > 0) {
-      procedureSuppliesCount += 1;
+    const key = cId.toLowerCase();
+    if (completedCaseIds.has(key)) return;
+    if ((s?.prescriptions?.length || 0) > 0 || (s?.procedurePrescriptions?.length || 0) > 0) {
+      pendingCaseIds.add(key);
     }
   });
   prescriptions.forEach(p => {
-    if (p.status !== 'DISPENSED' && (!p.caseId || !consultMedCases.has(p.caseId))) {
-      medicinesRequestsCount += 1;
-    }
+    if (!p.caseId || p.status === 'DISPENSED' || !p.items?.length) return;
+    const key = p.caseId.toLowerCase();
+    if (!completedCaseIds.has(key)) pendingCaseIds.add(key);
   });
+  const requestsCount = pendingCaseIds.size;
 
   // Low Stock items count (stock <= reorderLevel)
   const lowStockCount = inventory.filter(i => i.stock <= i.reorderLevel).length;
@@ -160,20 +165,12 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                   <Icon size={17} color={active ? '#0D9488' : '#64748B'} />
                   <span>{item.label}</span>
                 </div>
-                {(item as any).showMedicinesBadge && medicinesRequestsCount > 0 && (
+                {(item as any).showRequestsBadge && requestsCount > 0 && (
                   <span style={{
-                    background: '#0D9488', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
+                    background: '#059669', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
                     padding: '2px 7px', borderRadius: 10
                   }}>
-                    {medicinesRequestsCount}
-                  </span>
-                )}
-                {(item as any).showSuppliesBadge && procedureSuppliesCount > 0 && (
-                  <span style={{
-                    background: '#EA580C', color: '#FFFFFF', fontSize: 10, fontWeight: 800,
-                    padding: '2px 7px', borderRadius: 10
-                  }}>
-                    {procedureSuppliesCount}
+                    {requestsCount}
                   </span>
                 )}
                 {item.showLowStockBadge && lowStockCount > 0 && (
@@ -267,11 +264,8 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
               >
                 <Icon size={15} strokeWidth={active ? 2.5 : 2} />
                 <span>{item.label}</span>
-                {(item as any).showMedicinesBadge && medicinesRequestsCount > 0 && (
-                  <span className="medical-nav-badge" style={{ background: '#0D9488' }}>{medicinesRequestsCount}</span>
-                )}
-                {(item as any).showSuppliesBadge && procedureSuppliesCount > 0 && (
-                  <span className="medical-nav-badge" style={{ background: '#EA580C' }}>{procedureSuppliesCount}</span>
+                {(item as any).showRequestsBadge && requestsCount > 0 && (
+                  <span className="medical-nav-badge" style={{ background: '#059669' }}>{requestsCount}</span>
                 )}
                 {item.showLowStockBadge && lowStockCount > 0 && (
                   <span className="medical-nav-badge" style={{ background: '#F59E0B' }}>{lowStockCount}</span>
@@ -350,7 +344,7 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                   </Link>
 
                   <Link
-                    href="/medical/medicines-requests"
+                    href="/medical/requests"
                     onClick={() => setShowUserDropdown(false)}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10,
@@ -359,8 +353,8 @@ export default function MedicalLayout({ children }: { children: React.ReactNode 
                     }}
                     className="hover:bg-slate-50"
                   >
-                    <Pill size={15} color="#0D9488" />
-                    <span>Medicines Requests ({medicinesRequestsCount})</span>
+                    <ClipboardList size={15} color="#059669" />
+                    <span>Pharmacy Requests ({requestsCount})</span>
                   </Link>
 
                   <Link

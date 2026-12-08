@@ -12,7 +12,7 @@ import { usePharmacyStore, useInventoryStore, useUIStore } from '@/store';
 
 export default function MedicalDashboardPage() {
   const router = useRouter();
-  const { prescriptions, batches } = usePharmacyStore();
+  const { prescriptions, pharmacyRequests, batches } = usePharmacyStore();
   const { inventory } = useInventoryStore();
   const { addNotification } = useUIStore();
 
@@ -39,19 +39,79 @@ export default function MedicalDashboardPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Unified queue items combining pharmacyRequests + legacy prescriptions
+  const unifiedQueue = useMemo(() => {
+    const byCase = new Map<string, {
+      id: string;
+      caseId: string;
+      patientName: string;
+      mrdNumber: string;
+      doctorName: string;
+      date: string;
+      medicinesCount: number;
+      suppliesCount: number;
+      summary: string;
+      status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+      hasAllergy: boolean;
+    }>();
+
+    (pharmacyRequests || []).forEach(r => {
+      const meds = r.medicines || [];
+      const sups = r.procedureSupplies || [];
+      if (meds.length === 0 && sups.length === 0) return;
+      const names = [
+        ...meds.map(m => m.drugName),
+        ...sups.map(s => `${s.name} (Supply)`),
+      ];
+      byCase.set(r.caseId.toLowerCase(), {
+        id: r.id,
+        caseId: r.caseId,
+        patientName: r.patientName,
+        mrdNumber: r.mrdNumber || '—',
+        doctorName: r.doctorName || 'Dr. Raj Valaki',
+        date: r.requestedAt ? new Date(r.requestedAt).toLocaleDateString('en-GB') : '',
+        medicinesCount: meds.length,
+        suppliesCount: sups.length,
+        summary: names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2} more` : ''),
+        status: r.status,
+        hasAllergy: false,
+      });
+    });
+
+    prescriptions.forEach(p => {
+      const key = p.caseId.toLowerCase();
+      if (byCase.has(key) || !p.items?.length) return;
+      byCase.set(key, {
+        id: p.id,
+        caseId: p.caseId,
+        patientName: p.patientName,
+        mrdNumber: p.mrdNumber || '—',
+        doctorName: p.doctorName || 'Dr. Raj Valaki',
+        date: p.consultationDate || '',
+        medicinesCount: p.items.length,
+        suppliesCount: 0,
+        summary: p.items.slice(0, 2).map(i => i.drugName).join(', ') + (p.items.length > 2 ? ` +${p.items.length - 2} more` : ''),
+        status: p.status === 'DISPENSED' ? 'COMPLETED' : p.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING',
+        hasAllergy: p.allergies.length > 0,
+      });
+    });
+
+    return Array.from(byCase.values());
+  }, [pharmacyRequests, prescriptions]);
+
   // Search results
   const searchResults = useMemo(() => {
     if (!debouncedSearch || debouncedSearch.length < 2) return [];
-    return prescriptions.filter(p =>
+    return unifiedQueue.filter(p =>
       p.patientName.toLowerCase().includes(debouncedSearch) ||
       p.mrdNumber.toLowerCase().includes(debouncedSearch) ||
       p.caseId.toLowerCase().includes(debouncedSearch) ||
-      p.items.some(i => i.drugName.toLowerCase().includes(debouncedSearch))
+      p.summary.toLowerCase().includes(debouncedSearch)
     ).slice(0, 5);
-  }, [prescriptions, debouncedSearch]);
+  }, [unifiedQueue, debouncedSearch]);
 
   // KPI Calculations
-  const pendingDispensingCount = prescriptions.filter(p => p.status === 'PHARMACY_PENDING' || p.status === 'IN_PROGRESS').length;
+  const pendingDispensingCount = unifiedQueue.filter(p => p.status === 'PENDING' || p.status === 'IN_PROGRESS').length;
   const dispensedTodayCount = prescriptions
     .filter(p => p.status === 'DISPENSED')
     .reduce((sum, p) => sum + p.items.filter(i => i.isDispensed).reduce((s, i) => s + i.dispensedQty, 0), 0);
@@ -190,7 +250,7 @@ export default function MedicalDashboardPage() {
                     onClick={() => {
                       setIsSearchOpen(false);
                       setSearchTerm('');
-                      router.push('/medical/medicines-requests');
+                      router.push('/medical/requests');
                     }}
                     style={{
                       padding: '10px 12px', borderBottom: '1px solid #F1F5F9',
@@ -204,11 +264,11 @@ export default function MedicalDashboardPage() {
                         {p.patientName} ({p.caseId})
                       </div>
                       <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
-                        {p.mrdNumber} • {p.items.map(i => i.drugName).join(', ')}
+                        {p.mrdNumber} • {p.summary}
                       </div>
                     </div>
                     <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      Dispense <ArrowRight size={12} />
+                      Open <ArrowRight size={12} />
                     </span>
                   </div>
                 ))}
@@ -216,14 +276,14 @@ export default function MedicalDashboardPage() {
             )}
           </div>
 
-          {/* Quick Medicines Requests Button */}
+          {/* Quick Requests Button */}
           <Link
-            href="/medical/medicines-requests"
+            href="/medical/requests"
             className="btn btn-primary"
             style={{ height: 38, padding: '0 16px', fontSize: 12.5, background: '#059669', borderColor: '#059669', fontWeight: 800 }}
           >
             <ClipboardList size={15} />
-            <span>Medicines Requests</span>
+            <span>Requests</span>
           </Link>
         </div>
       </div>
@@ -321,16 +381,16 @@ export default function MedicalDashboardPage() {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontWeight: 900, fontSize: 15, color: '#0F172A' }}>
-                Today's Prescription Queue
+                Today&apos;s Pharmacy Requests
               </span>
               <span style={{ background: '#ECFDF5', color: '#059669', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                {prescriptions.length} Active Prescriptions
+                {unifiedQueue.length} Requests
               </span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#059669' }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
-              Live SSE Sync
+              Live Sync
             </div>
           </div>
 
@@ -340,18 +400,18 @@ export default function MedicalDashboardPage() {
               <thead>
                 <tr style={{ background: '#F8FAFC' }}>
                   <th style={{ padding: '12px 16px' }}>Patient / Case</th>
-                  <th>Prescribed Drugs</th>
+                  <th>Requested Items</th>
                   <th>Consulting Doctor</th>
                   <th>Status</th>
                   <th style={{ textAlign: 'right', paddingRight: 20 }}>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {prescriptions.slice(0, 5).map(rx => {
-                  const isPending = rx.status === 'PHARMACY_PENDING';
+                {unifiedQueue.slice(0, 5).map(rx => {
+                  const isPending = rx.status === 'PENDING';
                   const isInProg = rx.status === 'IN_PROGRESS';
-                  const isDispensed = rx.status === 'DISPENSED';
-                  const hasAllergy = rx.allergies.length > 0;
+                  const isDispensed = rx.status === 'COMPLETED';
+                  const hasAllergy = rx.hasAllergy;
 
                   return (
                     <tr key={rx.id}>
@@ -373,11 +433,13 @@ export default function MedicalDashboardPage() {
 
                       <td>
                         <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
-                          {rx.items.slice(0, 2).map(i => i.drugName).join(', ')}
-                          {rx.items.length > 2 ? ` +${rx.items.length - 2} more` : ''}
+                          {rx.summary}
                         </div>
                         <div style={{ fontSize: 11, color: '#059669' }}>
-                          {rx.items.length} items prescribed
+                          {[
+                            rx.medicinesCount > 0 ? `${rx.medicinesCount} Medicines` : '',
+                            rx.suppliesCount > 0 ? `${rx.suppliesCount} Procedure Supplies` : '',
+                          ].filter(Boolean).join(' • ')}
                         </div>
                       </td>
 
@@ -386,7 +448,7 @@ export default function MedicalDashboardPage() {
                           {rx.doctorName}
                         </div>
                         <div style={{ fontSize: 10.5, color: '#64748B' }}>
-                          {rx.consultationDate}
+                          {rx.date}
                         </div>
                       </td>
 
@@ -415,14 +477,14 @@ export default function MedicalDashboardPage() {
                             padding: '3px 8px', borderRadius: 999, fontSize: 11, fontWeight: 800,
                             background: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0'
                           }}>
-                            <CheckCircle2 size={12} /> Dispensed
+                            <CheckCircle2 size={12} /> Completed
                           </span>
                         )}
                       </td>
 
                       <td style={{ textAlign: 'right', paddingRight: 20 }}>
                         <Link
-                          href="/medical/medicines-requests"
+                          href="/medical/requests"
                           className="btn btn-sm"
                           style={{
                             background: isDispensed ? '#F1F5F9' : '#059669',
@@ -444,10 +506,10 @@ export default function MedicalDashboardPage() {
           {/* Bottom Footer Button */}
           <div style={{ padding: '12px 20px', borderTop: '1px solid #F1F5F9', background: '#F8FAFC', textAlign: 'center' }}>
             <Link
-              href="/medical/medicines-requests"
+              href="/medical/requests"
               style={{ fontSize: 12.5, fontWeight: 800, color: '#059669', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <span>VIEW ALL MEDICINES REQUESTS ➔</span>
+              <span>VIEW ALL REQUESTS ➔</span>
             </Link>
           </div>
         </div>

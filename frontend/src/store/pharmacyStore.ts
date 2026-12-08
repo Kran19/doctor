@@ -74,18 +74,62 @@ export interface PrescriptionFulfillment {
   };
 }
 
+export interface PharmacyRequestMedicineItem {
+  id: string;
+  drugName: string;
+  genericName?: string;
+  brandName?: string;
+  manufacturer?: string;
+  dosage?: string;
+  frequency?: string;
+  duration?: string;
+  quantity: number | string;
+  instructions?: string;
+  batchNo?: string;
+}
+
+export interface PharmacyRequestSupplyItem {
+  id: string;
+  name: string;
+  code?: string;
+  category?: string;
+  quantity: number;
+  unit?: string;
+  notes?: string;
+}
+
+export interface PharmacyPatientRequest {
+  id: string;
+  caseId: string;
+  patientId: string;
+  patientName: string;
+  mrdNumber: string;
+  doctorName: string;
+  medicines: PharmacyRequestMedicineItem[];
+  procedureSupplies: PharmacyRequestSupplyItem[];
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+  requestedAt: string;
+  updatedAt?: string;
+}
+
 export const INITIAL_DRUG_BATCHES: DrugBatch[] = [];
 
 export const INITIAL_STOCK_MOVEMENTS: StockMovement[] = [];
 
 export const INITIAL_PRESCRIPTIONS: PrescriptionFulfillment[] = [];
 
+export const INITIAL_PHARMACY_REQUESTS: PharmacyPatientRequest[] = [];
+
 interface PharmacyState {
   prescriptions: PrescriptionFulfillment[];
+  pharmacyRequests: PharmacyPatientRequest[];
   batches: DrugBatch[];
   movements: StockMovement[];
   getPrescriptionByCaseId: (caseId: string) => PrescriptionFulfillment | undefined;
   addPrescription: (prescription: PrescriptionFulfillment) => void;
+  upsertPharmacyRequest: (request: PharmacyPatientRequest) => void;
+  updatePharmacyRequestStatus: (caseId: string, status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED') => void;
+  mergePharmacyRequests: (remoteRequests: PharmacyPatientRequest[]) => void;
   dispensePrescription: (
     caseId: string,
     itemsToDispense: Array<{ itemId: string; dispensedQty: number }>,
@@ -101,6 +145,7 @@ export const usePharmacyStore = create<PharmacyState>()(
   persist(
     (set, get) => ({
       prescriptions: INITIAL_PRESCRIPTIONS,
+      pharmacyRequests: INITIAL_PHARMACY_REQUESTS,
       batches: INITIAL_DRUG_BATCHES,
       movements: INITIAL_STOCK_MOVEMENTS,
 
@@ -119,6 +164,59 @@ export const usePharmacyStore = create<PharmacyState>()(
           return { prescriptions: [prescription, ...s.prescriptions] };
         });
         notifyTabSync('doctor-pharmacy');
+      },
+
+      upsertPharmacyRequest: (request) => {
+        set(s => {
+          const list = s.pharmacyRequests || [];
+          const existingIdx = list.findIndex(r => r.caseId.toLowerCase() === request.caseId.toLowerCase());
+          if (existingIdx >= 0) {
+            const updated = [...list];
+            updated[existingIdx] = { ...updated[existingIdx], ...request, updatedAt: new Date().toISOString() };
+            return { pharmacyRequests: updated };
+          }
+          return { pharmacyRequests: [request, ...list] };
+        });
+        notifyTabSync('doctor-pharmacy');
+      },
+
+      updatePharmacyRequestStatus: (caseId, status) => {
+        set(s => ({
+          pharmacyRequests: (s.pharmacyRequests || []).map(r =>
+            r.caseId.toLowerCase() === caseId.toLowerCase() || r.id === caseId
+              ? { ...r, status, updatedAt: new Date().toISOString() }
+              : r
+          )
+        }));
+        notifyTabSync('doctor-pharmacy');
+      },
+
+      mergePharmacyRequests: (remoteRequests) => {
+        set(s => {
+          const byCase = new Map<string, PharmacyPatientRequest>();
+          for (const req of remoteRequests || []) {
+            if (!req?.caseId) continue;
+            byCase.set(req.caseId.toLowerCase(), req);
+          }
+          for (const localReq of s.pharmacyRequests || []) {
+            if (!localReq?.caseId) continue;
+            const key = localReq.caseId.toLowerCase();
+            if (!byCase.has(key)) {
+              byCase.set(key, localReq);
+            } else {
+              const remote = byCase.get(key)!;
+              const localTs = new Date(localReq.updatedAt || localReq.requestedAt || 0).getTime();
+              const remoteTs = new Date(remote.updatedAt || remote.requestedAt || 0).getTime();
+              if (localTs > remoteTs) {
+                byCase.set(key, { ...remote, ...localReq });
+              }
+            }
+          }
+          const merged = Array.from(byCase.values()).sort(
+            (a, b) => new Date(b.updatedAt || b.requestedAt || 0).getTime() - new Date(a.updatedAt || a.requestedAt || 0).getTime()
+          );
+          return { pharmacyRequests: merged };
+        });
       },
 
       dispensePrescription: (caseId, itemsToDispense, paymentMode) => {

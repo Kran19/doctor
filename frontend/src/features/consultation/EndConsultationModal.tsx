@@ -48,6 +48,7 @@ export default function EndConsultationModal({
                   <span>Labs: <strong>{activeSession?.investigations.length || 0}</strong></span>
                   <span>Procedures: <strong>{activeSession?.procedures.length || 0}</strong></span>
                   <span>Medicines: <strong>{activeSession?.prescriptions.length || 0}</strong></span>
+                  <span>Procedure Supplies: <strong>{activeSession?.procedurePrescriptions?.length || 0}</strong></span>
                   <span>Recall: <strong>{activeSession?.diagnosis.followUpDate || 'None'}</strong></span>
                 </div>
               </div>
@@ -83,7 +84,7 @@ export default function EndConsultationModal({
                     Send to Receptionist
                   </div>
                   <div style={{ fontSize: 12, color: '#334155', marginTop: 3, lineHeight: 1.5 }}>
-                    Sends this patient&apos;s consultation, prescription, lab, and procedure details directly to the Receptionist Billing Desk. The patient&apos;s request will be closed once the receptionist confirms payment.
+                    Sends this patient&apos;s consultation, lab, and procedure billing details to the Receptionist Billing Desk, and sends prescribed Medicines &amp; Procedure Supplies directly to Pharmacy Requests. The patient&apos;s request closes once the receptionist confirms payment.
                   </div>
                 </div>
               </div>

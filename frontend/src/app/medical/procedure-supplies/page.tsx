@@ -1,7 +1,12 @@
 'use client';
 
-import MedicalRequestsBoard from '@/features/medical/MedicalRequestsBoard';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
-export default function MedicalProcedureSuppliesPage() {
-  return <MedicalRequestsBoard mode="supplies" />;
+export default function LegacyProcedureSuppliesRedirect() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/medical/requests');
+  }, [router]);
+  return null;
 }

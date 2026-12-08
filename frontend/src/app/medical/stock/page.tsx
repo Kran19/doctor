@@ -613,11 +613,11 @@ export default function MedicalStockPage() {
           {/* Quick Dispensing Link Banner */}
           <div style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', borderRadius: 10, padding: 18, color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>Need to Dispense Medication?</div>
-              <div style={{ fontSize: '0.82rem', opacity: 0.9 }}>Check pending patient prescriptions in Medicines Requests.</div>
+              <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>Need to Fulfill Patient Requests?</div>
+              <div style={{ fontSize: '0.82rem', opacity: 0.9 }}>Check pending medicines &amp; procedure supplies in Requests.</div>
             </div>
             <Link
-              href="/medical/medicines-requests"
+              href="/medical/requests"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -631,7 +631,7 @@ export default function MedicalStockPage() {
                 textDecoration: 'none'
               }}
             >
-              Open Medicines Requests <ChevronRight size={15} />
+              Open Requests <ChevronRight size={15} />
             </Link>
           </div>
 

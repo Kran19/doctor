@@ -17,7 +17,206 @@ export interface InventoryItem {
   batches?: any[];
 }
 
+export interface PharmacyRequestRecord {
+  id: string;
+  caseId: string;
+  patientId: string;
+  patientName: string;
+  mrdNumber: string;
+  doctorName: string;
+  medicines: any[];
+  procedureSupplies: any[];
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+  requestedAt: string;
+  updatedAt: string;
+}
+
+let requestsTableEnsured = false;
+
 export class PharmacyService {
+  static async ensureRequestsTable(): Promise<void> {
+    if (requestsTableEnsured || !isPostgresAvailable()) return;
+    try {
+      await query(`
+        CREATE TABLE IF NOT EXISTS pharmacy_requests (
+          id VARCHAR(64) PRIMARY KEY,
+          case_id VARCHAR(64) UNIQUE NOT NULL,
+          patient_id VARCHAR(64),
+          patient_name VARCHAR(255) NOT NULL,
+          mrd_number VARCHAR(64),
+          doctor_name VARCHAR(255),
+          medicines JSONB DEFAULT '[]'::jsonb,
+          procedure_supplies JSONB DEFAULT '[]'::jsonb,
+          status VARCHAR(30) DEFAULT 'PENDING',
+          requested_at TIMESTAMPTZ DEFAULT NOW(),
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+      `);
+      requestsTableEnsured = true;
+    } catch (e: any) {
+      console.warn('[PharmacyService] ensureRequestsTable warning:', e.message);
+    }
+  }
+
+  private static mapRequestRow(r: any): PharmacyRequestRecord {
+    return {
+      id: r.id,
+      caseId: r.case_id || r.caseId || '',
+      patientId: r.patient_id || r.patientId || '',
+      patientName: r.patient_name || r.patientName || 'Patient',
+      mrdNumber: r.mrd_number || r.mrdNumber || '—',
+      doctorName: r.doctor_name || r.doctorName || 'Dr. Raj Valaki',
+      medicines: Array.isArray(r.medicines) ? r.medicines : [],
+      procedureSupplies: Array.isArray(r.procedure_supplies)
+        ? r.procedure_supplies
+        : (Array.isArray(r.procedureSupplies) ? r.procedureSupplies : []),
+      status: (r.status === 'IN_PROGRESS' || r.status === 'COMPLETED' ? r.status : 'PENDING'),
+      requestedAt: r.requested_at || r.requestedAt || new Date().toISOString(),
+      updatedAt: r.updated_at || r.updatedAt || new Date().toISOString(),
+    };
+  }
+
+  static async getRequests(): Promise<PharmacyRequestRecord[]> {
+    if (isPostgresAvailable()) {
+      try {
+        await this.ensureRequestsTable();
+        const res = await query(
+          'SELECT * FROM pharmacy_requests ORDER BY updated_at DESC, requested_at DESC'
+        );
+        return res.rows.map(r => this.mapRequestRow(r));
+      } catch (e: any) {
+        console.warn('[PharmacyService] Postgres getRequests fallback:', e.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    const list: any[] = store.pharmacy_requests || [];
+    return list
+      .map(r => this.mapRequestRow(r))
+      .sort((a, b) => new Date(b.updatedAt || b.requestedAt || 0).getTime() - new Date(a.updatedAt || a.requestedAt || 0).getTime());
+  }
+
+  static async upsertRequest(payload: any): Promise<PharmacyRequestRecord> {
+    const now = new Date().toISOString();
+    const caseId = String(payload.caseId || payload.case_id || '').trim();
+    if (!caseId) {
+      throw new Error('caseId is required to create a pharmacy request.');
+    }
+    const id = payload.id || `preq-${caseId}`;
+    const patientId = payload.patientId || payload.patient_id || '';
+    const patientName = payload.patientName || payload.patient_name || 'Patient';
+    const mrdNumber = payload.mrdNumber || payload.mrd_number || '—';
+    const doctorName = payload.doctorName || payload.doctor_name || 'Dr. Raj Valaki';
+    const medicines = Array.isArray(payload.medicines) ? payload.medicines : [];
+    const procedureSupplies = Array.isArray(payload.procedureSupplies)
+      ? payload.procedureSupplies
+      : (Array.isArray(payload.procedure_supplies) ? payload.procedure_supplies : []);
+    const status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' =
+      payload.status === 'IN_PROGRESS' || payload.status === 'COMPLETED' ? payload.status : 'PENDING';
+
+    if (isPostgresAvailable()) {
+      try {
+        await this.ensureRequestsTable();
+        const res = await query(
+          `INSERT INTO pharmacy_requests (
+             id, case_id, patient_id, patient_name, mrd_number, doctor_name,
+             medicines, procedure_supplies, status, requested_at, updated_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           ON CONFLICT (case_id) DO UPDATE SET
+             patient_id = COALESCE(NULLIF(EXCLUDED.patient_id, ''), pharmacy_requests.patient_id),
+             patient_name = EXCLUDED.patient_name,
+             mrd_number = COALESCE(NULLIF(EXCLUDED.mrd_number, ''), pharmacy_requests.mrd_number),
+             doctor_name = EXCLUDED.doctor_name,
+             medicines = EXCLUDED.medicines,
+             procedure_supplies = EXCLUDED.procedure_supplies,
+             status = EXCLUDED.status,
+             updated_at = EXCLUDED.updated_at
+           RETURNING *`,
+          [
+            id,
+            caseId,
+            patientId,
+            patientName,
+            mrdNumber,
+            doctorName,
+            JSON.stringify(medicines),
+            JSON.stringify(procedureSupplies),
+            status,
+            payload.requestedAt || now,
+            now,
+          ]
+        );
+        return this.mapRequestRow(res.rows[0]);
+      } catch (e: any) {
+        console.warn('[PharmacyService] Postgres upsertRequest fallback:', e.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    const list: any[] = store.pharmacy_requests || [];
+    const record: PharmacyRequestRecord = {
+      id,
+      caseId,
+      patientId,
+      patientName,
+      mrdNumber,
+      doctorName,
+      medicines,
+      procedureSupplies,
+      status,
+      requestedAt: payload.requestedAt || now,
+      updatedAt: now,
+    };
+    const idx = list.findIndex(r => (r.caseId || r.case_id) === caseId);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...record };
+    } else {
+      list.unshift(record);
+    }
+    store.pharmacy_requests = list;
+    saveFallbackStore(store);
+    return record;
+  }
+
+  static async updateRequestStatus(
+    caseId: string,
+    status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+  ): Promise<PharmacyRequestRecord | null> {
+    const now = new Date().toISOString();
+    const safeStatus: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' =
+      status === 'IN_PROGRESS' || status === 'COMPLETED' ? status : 'PENDING';
+
+    if (isPostgresAvailable()) {
+      try {
+        await this.ensureRequestsTable();
+        const res = await query(
+          `UPDATE pharmacy_requests
+           SET status = $1, updated_at = $2
+           WHERE case_id = $3 OR id = $3
+           RETURNING *`,
+          [safeStatus, now, caseId]
+        );
+        if (res.rows.length > 0) {
+          return this.mapRequestRow(res.rows[0]);
+        }
+      } catch (e: any) {
+        console.warn('[PharmacyService] Postgres updateRequestStatus fallback:', e.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    const list: any[] = store.pharmacy_requests || [];
+    const idx = list.findIndex(r => (r.caseId || r.case_id) === caseId || r.id === caseId);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], status: safeStatus, updatedAt: now };
+      store.pharmacy_requests = list;
+      saveFallbackStore(store);
+      return this.mapRequestRow(list[idx]);
+    }
+    return null;
+  }
+
   static async getInventory(search?: string): Promise<InventoryItem[]> {
     if (isPostgresAvailable()) {
       try {

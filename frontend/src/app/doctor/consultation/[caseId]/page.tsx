@@ -32,7 +32,7 @@ import PhotographyWorkspace from '@/components/lesion-photography/PhotographyWor
 import { PhotographyProvider, useLesionPhotographyStore, usePhotographySession } from '@/components/lesion-photography/PhotographyProvider';
 import { selectors as photographySelectors } from '@/store/lesion-photography';
 import EncounterWorkspace from '@/components/EncounterWorkspace';
-import { consultationApi, vitalsApi, queueApi, followupApi } from '@/services/apiClient';
+import { consultationApi, vitalsApi, queueApi, followupApi, pharmacyApi } from '@/services/apiClient';
 
 import Tab1ComplaintsVitals from '@/features/consultation/Tab1ComplaintsVitals';
 import MissingDocumentationModal from '@/features/consultation/MissingDocumentationModal';
@@ -2629,9 +2629,109 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     }
   };
 
+  // Send real Medicines + Procedure Supplies from this consultation to Pharmacy Requests (local store + PostgreSQL)
+  const sendConsultationItemsToPharmacy = () => {
+    const realPrescriptions = Array.isArray(activeSession?.prescriptions) ? activeSession.prescriptions : [];
+    const realSupplies = Array.isArray(activeSession?.procedurePrescriptions) ? activeSession.procedurePrescriptions : [];
+    if (realPrescriptions.length === 0 && realSupplies.length === 0) return;
+
+    const docDisplayName = activeSession?.doctorName || activeQueueEntry?.doctorName || 'Dr. Raj Valaki';
+    const fullPatientName = `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || activeQueueEntry?.patientName || 'Patient';
+    const nowIso = new Date().toISOString();
+
+    const mappedMedicines = realPrescriptions.map((rx: any, idx: number) => ({
+      id: rx.id || `med-${caseId}-${idx + 1}`,
+      drugName: rx.brandName || rx.drugName || rx.generic || 'Medicine',
+      genericName: rx.generic || '',
+      brandName: rx.brandName || rx.drugName || '',
+      manufacturer: rx.manufacturer || rx.company || '',
+      dosage: rx.dosage || rx.dose || '',
+      frequency: rx.frequency || rx.freq || '',
+      duration: rx.durationDays ? `${rx.durationDays}d` : (rx.day || ''),
+      quantity: rx.totalQty || 1,
+      instructions: rx.instructions || rx.note || '',
+      batchNo: rx.slotNo || rx.price || '',
+    }));
+
+    const mappedSupplies = realSupplies.map((sup: any, idx: number) => ({
+      id: sup.id || `sup-${caseId}-${idx + 1}`,
+      name: sup.itemName || sup.name || 'Procedure Supply',
+      code: sup.idCode || sup.code || '',
+      category: sup.category || '',
+      quantity: Number(sup.quantity) || 1,
+      unit: sup.unit || 'Nos',
+      notes: sup.instructions || sup.notes || '',
+    }));
+
+    const unifiedRequest = {
+      id: `preq-${caseId}`,
+      caseId,
+      patientId: patient.id,
+      patientName: fullPatientName,
+      mrdNumber: patient.mrdNumber || '—',
+      doctorName: docDisplayName,
+      medicines: mappedMedicines,
+      procedureSupplies: mappedSupplies,
+      status: 'PENDING' as const,
+      requestedAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    usePharmacyStore.getState().upsertPharmacyRequest(unifiedRequest);
+    pharmacyApi.upsertRequest(unifiedRequest).catch(() => {});
+
+    // Keep legacy pharmacy prescriptions list updated ONLY when actual medicines were prescribed (no fake defaults)
+    if (realPrescriptions.length > 0) {
+      const rxItems: PrescriptionFulfillmentItem[] = realPrescriptions.map((rx: any, idx: number) => {
+        const invMatch = (inventory || []).find(
+          d => d.id === rx.drugId || d.name?.toLowerCase() === (rx.drugName || '').toLowerCase()
+        );
+        const unitRate = Number(invMatch?.unitPrice || 0);
+        const qty = Math.max(1, parseInt(String(rx.totalQty || '1'), 10) || 1);
+        return {
+          id: `rxi-${caseId}-${idx + 1}`,
+          drugId: rx.drugId || `d-${idx + 1}`,
+          drugName: rx.brandName || rx.drugName || rx.generic || 'Medicine',
+          formulation: rx.formulation || 'Tablet',
+          dosage: rx.dosage || rx.dose || '',
+          frequency: rx.frequency || rx.freq || '',
+          durationDays: parseInt(String(rx.durationDays || '5'), 10) || 5,
+          prescribedQty: qty,
+          dispensedQty: qty,
+          unitPrice: unitRate,
+          instructions: rx.instructions || rx.note || '',
+          isDispensed: false,
+        };
+      });
+      const rxSubtotal = rxItems.reduce((sum, item) => sum + item.prescribedQty * item.unitPrice, 0);
+      const rxTax = parseFloat((rxSubtotal * 0.05).toFixed(2));
+      usePharmacyStore.getState().addPrescription({
+        id: `rx-f-${caseId}`,
+        caseId,
+        patientId: patient.id,
+        patientName: fullPatientName,
+        mrdNumber: patient.mrdNumber || '—',
+        age: patient.age,
+        gender: patient.gender,
+        mobile: patient.mobile,
+        doctorName: docDisplayName,
+        consultationDate: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        allergies: activeSession?.history?.allergies ? [activeSession.history.allergies] : [],
+        status: 'PHARMACY_PENDING',
+        items: rxItems,
+        billing: {
+          subtotal: rxSubtotal,
+          tax: rxTax,
+          totalPayable: parseFloat((rxSubtotal + rxTax).toFixed(2)),
+        },
+      });
+    }
+  };
+
   // Print directly from Advisory Modal
   const handleAdvisoryPrint = () => {
     applyDefaultConsultationIfEmpty();
+    sendConsultationItemsToPharmacy();
     setShowClinicalValidationModal(false);
     setShowPrescriptionModal(true);
   };
@@ -2783,51 +2883,8 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       }).catch(() => {});
     }).catch(() => {});
 
-    // 2. Add Prescription to Pharmacy Store
-    const currentPrescriptions = (activeSession?.prescriptions && activeSession.prescriptions.length > 0)
-      ? activeSession.prescriptions
-      : [
-          { id: 'rx-std-1', drugName: 'Paracetamol 650mg (Dolo)', dosage: '1 Tab SOS', frequency: '1-0-1', durationDays: 3, totalQty: 6, instructions: 'After meals for discomfort', stockStatus: 'IN_STOCK' as const }
-        ];
-
-    const rxItems: PrescriptionFulfillmentItem[] = currentPrescriptions.map((rx, idx) => ({
-      id: `rxi-${caseId}-${idx + 1}`,
-      drugId: `d-${idx + 1}`,
-      drugName: rx.drugName,
-      formulation: 'Tablet',
-      dosage: rx.dosage,
-      frequency: rx.frequency,
-      durationDays: parseInt(String(rx.durationDays)) || 5,
-      prescribedQty: parseInt(String(rx.totalQty)) || 1,
-      dispensedQty: parseInt(String(rx.totalQty)) || 1,
-      unitPrice: 15,
-      instructions: rx.instructions,
-      isDispensed: false
-    }));
-
-    const rxSubtotal = rxItems.reduce((sum, item) => sum + item.prescribedQty * item.unitPrice, 0);
-    const rxTax = parseFloat((rxSubtotal * 0.05).toFixed(2));
-
-    usePharmacyStore.getState().addPrescription({
-      id: `rx-f-${Date.now()}`,
-      caseId: caseId,
-      patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
-      mrdNumber: patient.mrdNumber,
-      age: patient.age,
-      gender: patient.gender,
-      mobile: patient.mobile,
-      doctorName: 'Dr. Raj Valaki',
-      consultationDate: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-      allergies: activeSession?.history?.allergies ? [activeSession.history.allergies] : [],
-      status: 'PHARMACY_PENDING',
-      items: rxItems,
-      billing: {
-        subtotal: rxSubtotal,
-        tax: rxTax,
-        totalPayable: parseFloat((rxSubtotal + rxTax).toFixed(2))
-      }
-    });
+    // 2. Send real Prescribed Medicines & Procedure Supplies to Pharmacy Requests (Store + PostgreSQL)
+    sendConsultationItemsToPharmacy();
 
     // 3. Persist Completed Consultation Record to Clinical Store & Backend DB
     const todayIso = new Date().toISOString().split('T')[0];
@@ -3717,6 +3774,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           netEstimatedBill={netEstimatedBill}
           onClose={() => setShowEndSessionModal(false)}
           onOpenPrintPreview={() => {
+            sendConsultationItemsToPharmacy();
             setShowEndSessionModal(false);
             setShowPrescriptionModal(true);
           }}

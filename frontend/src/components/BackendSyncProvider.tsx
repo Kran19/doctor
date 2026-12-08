@@ -8,6 +8,7 @@ import {
   useBillingStore,
   useAppointmentStore,
   useInventoryStore,
+  usePharmacyStore,
   useDoctorStore,
   type Patient,
   type QueueEntry,
@@ -62,10 +63,11 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           if (p.id && full) patientNameById.set(p.id, full);
         }
 
-        const [patRes, qRes, billRes, pharmRes, apptRes, docsRes, queueOrderRes] = await Promise.all([
+        const [patRes, qRes, billRes, pharmReqRes, pharmRes, apptRes, docsRes, queueOrderRes] = await Promise.all([
           patientApi.getAll().catch(() => null),
           queueApi.getAll().catch(() => null),
           billingApi.getAll().catch(() => null),
+          pharmacyApi.getRequests().catch(() => null),
           shouldSyncCatalogs ? pharmacyApi.getInventory().catch(() => null) : Promise.resolve(null),
           shouldSyncCatalogs ? appointmentApi.getAll().catch(() => null) : Promise.resolve(null),
           shouldSyncCatalogs ? fetch('/api/doctors', { cache: 'no-store' }).then(r => r.json()).catch(() => null) : Promise.resolve(null),
@@ -366,6 +368,11 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               ...(detectedEvent ? { lastEvent: detectedEvent } : {}),
             };
           });
+        }
+
+        // 3b. Sync Unified Pharmacy Requests (Medicines + Procedure Supplies from Doctor Finalization)
+        if (pharmReqRes && pharmReqRes.success && Array.isArray(pharmReqRes.data)) {
+          usePharmacyStore.getState().mergePharmacyRequests(pharmReqRes.data);
         }
 
         // 4. Sync Pharmacy Inventory

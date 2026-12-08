@@ -14,7 +14,8 @@ export type ClinicalWsEventType =
   | 'BILLING_UPDATED'
   | 'PAYMENT_RECORDED'
   | 'APPOINTMENT_UPDATED'
-  | 'PHARMACY_UPDATED';
+  | 'PHARMACY_UPDATED'
+  | 'PHARMACY_REQUEST_UPDATED';
 
 interface AliveWebSocket extends WebSocket {
   isAlive?: boolean;

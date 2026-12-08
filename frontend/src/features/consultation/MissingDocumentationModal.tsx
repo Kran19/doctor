@@ -124,7 +124,11 @@ export default function MissingDocumentationModal({
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Pill size={13} color="#059669" />
-                    <span>Prescriptions: <strong style={{ color: '#0F172A' }}>{activeSession?.prescriptions.length || 0}</strong></span>
+                    <span>Medicines: <strong style={{ color: '#0F172A' }}>{activeSession?.prescriptions.length || 0}</strong></span>
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Scissors size={13} color="#EA580C" />
+                    <span>Procedure Supplies: <strong style={{ color: '#0F172A' }}>{activeSession?.procedurePrescriptions?.length || 0}</strong></span>
                   </span>
                 </div>
               </div>

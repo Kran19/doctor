@@ -211,6 +211,17 @@ export const pharmacyApi = {
     const qs = search ? `?search=${encodeURIComponent(search)}` : '';
     return apiRequest(`/pharmacy/inventory${qs}`);
   },
+  getRequests: () => apiRequest('/pharmacy/requests'),
+  upsertRequest: (requestData: any) =>
+    apiRequest('/pharmacy/requests', {
+      method: 'POST',
+      body: JSON.stringify(requestData),
+    }),
+  updateRequestStatus: (caseId: string, status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED') =>
+    apiRequest(`/pharmacy/requests/${encodeURIComponent(caseId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
   dispense: (dispenseData: any) =>
     apiRequest('/pharmacy/dispense', {
       method: 'POST',

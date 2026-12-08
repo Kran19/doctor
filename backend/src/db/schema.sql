@@ -460,3 +460,23 @@ CREATE TABLE IF NOT EXISTS treatment_protocols (
 
 CREATE INDEX IF NOT EXISTS idx_protocols_case ON treatment_protocols(case_id);
 CREATE INDEX IF NOT EXISTS idx_protocols_patient ON treatment_protocols(patient_id);
+
+-- --------------------------------------------------------------------
+-- 20. Unified Pharmacy & Procedure Supplies Requests (Doctor -> Pharmacy)
+-- --------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pharmacy_requests (
+    id VARCHAR(64) PRIMARY KEY,
+    case_id VARCHAR(64) UNIQUE NOT NULL,
+    patient_id VARCHAR(64),
+    patient_name VARCHAR(255) NOT NULL,
+    mrd_number VARCHAR(64),
+    doctor_name VARCHAR(255),
+    medicines JSONB DEFAULT '[]'::jsonb,
+    procedure_supplies JSONB DEFAULT '[]'::jsonb,
+    status VARCHAR(30) DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED')),
+    requested_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pharmacy_requests_case ON pharmacy_requests(case_id);
+CREATE INDEX IF NOT EXISTS idx_pharmacy_requests_status ON pharmacy_requests(status);
