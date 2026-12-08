@@ -883,6 +883,7 @@ export default function BillingPage() {
       case 'INVESTIGATION': return { text: 'Lab Test', bg: '#F0F9FF', color: '#0369A1' };
       case 'PROCEDURE': return { text: 'Procedure', bg: '#FAF5FF', color: '#6D28D9' };
       case 'PHARMACY': return { text: 'Medicine', bg: '#FFF7ED', color: '#C2410C' };
+      case 'SUPPLY':
       case 'PROCEDURE_SUPPLY': return { text: 'Supply', bg: '#FEFCE8', color: '#A16207' };
       default: return { text: src || 'Service', bg: '#F1F5F9', color: '#475569' };
     }
@@ -925,7 +926,10 @@ export default function BillingPage() {
             (bill.encounterId && (q.caseNumber === bill.encounterId || q.id === bill.encounterId)) ||
             (bill.patientId && q.patientId === bill.patientId)
         );
-        const isClosed = Boolean(bill.lifecycle === 'FINALIZED' || bill.dischargedAt || matchedQ?.status === 'COMPLETED');
+        const isClosed = Boolean(
+          bill.lifecycle === 'FINALIZED' ||
+          (total.outstanding === 0 && (bill.dischargedAt || matchedQ?.status === 'COMPLETED'))
+        );
         const primaryTender = tenders[0] || { mode: 'CASH' as PaymentMode, amount: total.outstanding };
         const tenderTotal = tenders.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
         const billPayments = payments.filter(p => p.billId === bill.id);
