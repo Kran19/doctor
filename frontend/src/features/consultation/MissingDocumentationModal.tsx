@@ -262,7 +262,7 @@ export default function MissingDocumentationModal({
                   cursor: 'pointer'
                 }}
               >
-                <CheckCircle2 size={15} /> Complete
+                <CheckCircle2 size={15} /> Send to Receptionist
               </button>
             </div>
           </div>

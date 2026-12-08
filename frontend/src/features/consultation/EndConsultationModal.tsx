@@ -1,16 +1,16 @@
 'use client';
 import React from 'react';
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import { CheckCircle2, Printer, Send, X } from 'lucide-react';
 import type { ConsultationSession, Patient } from '@/store';
 
 export interface EndConsultationModalProps {
   patient: Patient;
   caseId: string;
   activeSession: ConsultationSession | null;
-  nextStage: 'BILLING' | 'PHARMACY' | 'DISCHARGE';
-  setNextStage: (stage: 'BILLING' | 'PHARMACY' | 'DISCHARGE') => void;
-  grossSubtotal: number;
-  netEstimatedBill: number;
+  nextStage?: string;
+  setNextStage?: (stage: any) => void;
+  grossSubtotal?: number;
+  netEstimatedBill?: number;
   onClose: () => void;
   onOpenPrintPreview: () => void;
   onConfirmComplete: () => void;
@@ -20,94 +20,70 @@ export default function EndConsultationModal({
   patient,
   caseId,
   activeSession,
-  nextStage,
-  setNextStage,
-  grossSubtotal,
-  netEstimatedBill,
   onClose,
   onOpenPrintPreview,
   onConfirmComplete,
 }: EndConsultationModalProps) {
   return (
         <div className="modal-overlay" onClick={() => onClose()}>
-          <div className="modal modal-lg" style={{ maxWidth: 640 }} onClick={e => e.stopPropagation()}>
+          <div className="modal modal-lg" style={{ maxWidth: 580 }} onClick={e => e.stopPropagation()}>
             <div className="modal-header" style={{ background: '#F0FDF4', borderBottom: '1px solid #BBF7D0' }}>
               <span className="modal-title" style={{ color: '#166534', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckCircle2 size={20} /> Consultation Conclusion & Handover
+                <CheckCircle2 size={20} /> Finalize &amp; Send to Receptionist
               </span>
               <button className="btn btn-ghost btn-icon" onClick={() => onClose()}>
                 <X size={16} />
               </button>
             </div>
 
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* Encounter Summary Strip */}
               <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
                   <div><strong>Patient:</strong> {patient.firstName} {patient.lastName} ({patient.mrdNumber})</div>
                   <div><strong>Case:</strong> <span style={{ fontFamily: 'monospace', fontWeight: 800 }}>{caseId}</span></div>
                 </div>
-                <div><strong>Final Diagnosis:</strong> {activeSession?.diagnosis.finalDiagnosis || activeSession?.diagnosis.provisional}</div>
-                <div style={{ display: 'flex', gap: 16, marginTop: 8, color: 'var(--text-muted)' }}>
-                  <span>🔬 Labs: <strong>{activeSession?.investigations.length} ordered</strong></span>
-                  <span>💉 Procedures: <strong>{activeSession?.procedures.length}</strong></span>
-                  <span>💊 Drugs: <strong>{activeSession?.prescriptions.length} items</strong></span>
-                  <span>📅 Recall: <strong>{activeSession?.diagnosis.followUpDate || 'None'}</strong></span>
+                <div><strong>Final Diagnosis:</strong> {activeSession?.diagnosis.finalDiagnosis || activeSession?.diagnosis.provisional || 'General OPD Consultation'}</div>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8, color: 'var(--text-muted)' }}>
+                  <span>Labs: <strong>{activeSession?.investigations.length || 0}</strong></span>
+                  <span>Procedures: <strong>{activeSession?.procedures.length || 0}</strong></span>
+                  <span>Medicines: <strong>{activeSession?.prescriptions.length || 0}</strong></span>
+                  <span>Recall: <strong>{activeSession?.diagnosis.followUpDate || 'None'}</strong></span>
                 </div>
               </div>
 
-              {/* Next Stage Selection */}
-              <div>
-                <label className="form-label" style={{ fontWeight: 800, fontSize: 13 }}>
-                  Select Next Operational Stage *
-                </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginTop: 8 }}>
-                  <div
-                    onClick={() => setNextStage('BILLING')}
-                    style={{
-                      padding: 14, borderRadius: 10, cursor: 'pointer',
-                      border: nextStage === 'BILLING' ? '2px solid #EA580C' : '1px solid #E2E8F0',
-                      background: nextStage === 'BILLING' ? '#FFF7ED' : '#FFFFFF'
-                    }}
-                  >
-                    <div style={{ fontWeight: 800, fontSize: 13, color: '#C2410C' }}>
-                      1. BILLING DESK
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Standard flow: Hands over to Front Desk. Plays 2-tone chime at Reception.
-                    </div>
+              {/* Single Handover Confirmation — Always Sent to Receptionist */}
+              <div
+                data-testid="handover-receptionist-notice"
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  border: '1.5px solid #BAE6FD',
+                  background: '#F0F9FF',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 12
+                }}
+              >
+                <div style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 9,
+                  background: '#0369A1',
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <Send size={17} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 13.5, color: '#0C4A6E' }}>
+                    Send to Receptionist
                   </div>
-
-                  <div
-                    onClick={() => setNextStage('PHARMACY')}
-                    style={{
-                      padding: 14, borderRadius: 10, cursor: 'pointer',
-                      border: nextStage === 'PHARMACY' ? '2px solid #036d92' : '1px solid #E2E8F0',
-                      background: nextStage === 'PHARMACY' ? '#E6F3F8' : '#FFFFFF'
-                    }}
-                  >
-                    <div style={{ fontWeight: 800, fontSize: 13, color: '#036d92' }}>
-                      2. PHARMACY
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Send directly to in-clinic pharmacy dispensary for medicine packing.
-                    </div>
-                  </div>
-
-                  <div
-                    onClick={() => setNextStage('DISCHARGE')}
-                    style={{
-                      padding: 14, borderRadius: 10, cursor: 'pointer',
-                      border: nextStage === 'DISCHARGE' ? '2px solid #10B981' : '1px solid #E2E8F0',
-                      background: nextStage === 'DISCHARGE' ? '#ECFDF5' : '#FFFFFF'
-                    }}
-                  >
-                    <div style={{ fontWeight: 800, fontSize: 13, color: '#059669' }}>
-                      3. DISCHARGE
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Fully settled encounter or Free of Charge (FOC) waiver.
-                    </div>
+                  <div style={{ fontSize: 12, color: '#334155', marginTop: 3, lineHeight: 1.5 }}>
+                    Sends this patient&apos;s consultation, prescription, lab, and procedure details directly to the Receptionist Billing Desk. The patient&apos;s request will be closed once the receptionist confirms payment.
                   </div>
                 </div>
               </div>
@@ -124,15 +100,16 @@ export default function EndConsultationModal({
                   onClick={onOpenPrintPreview}
                   style={{ borderColor: '#036d92', color: '#036d92', padding: '9px 18px', fontWeight: 700, fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
-                  <Printer size={15} /> Print
+                  <Printer size={15} /> Print Rx
                 </button>
                 <button
                   type="button"
+                  data-testid="confirm-send-to-receptionist-btn"
                   className="btn btn-success"
                   onClick={onConfirmComplete}
                   style={{ padding: '9px 22px', fontWeight: 800, fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
-                  <CheckCircle2 size={15} /> Complete
+                  <Send size={15} /> Send to Receptionist
                 </button>
               </div>
             </div>

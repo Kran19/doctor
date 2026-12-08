@@ -250,13 +250,14 @@ export function settleAndFinalize(billId: string, tenders: Tender[], requestId: 
       lifecycle: 'FINALIZED',
       status: 'PAID',
       finalizedAt: new Date().toISOString(),
+      dischargedAt: new Date().toISOString(),
       invoiceNumber: bill.invoiceNumber || `INV-${new Date().getFullYear()}-${generateClientId().slice(-8).toUpperCase()}`,
       clinicSnapshot,
       patientSnapshot: patientObj ? { ...patientObj } : bill.patientSnapshot,
     };
     useBillingStore.setState({ bills: useBillingStore.getState().bills.map(b => b.id === billId ? finalBill : b) });
 
-    // Update queue entry billing status & checkout completion
+    // Update queue entry billing status & close patient request
     const queueState = useQueueStore.getState();
     const matchingQueue = queueState.queue.find(
       q => (bill.encounterId && q.caseNumber === bill.encounterId) || (bill.patientId && q.patientId === bill.patientId)
@@ -264,11 +265,11 @@ export function settleAndFinalize(billId: string, tenders: Tender[], requestId: 
     if (matchingQueue) {
       queueState.updateQueueEntry(matchingQueue.id, {
         billingStatus: 'PAID',
-        ...(matchingQueue.status === 'BILLING_PENDING' ? { status: 'COMPLETED', stage: 'COMPLETED' } : {}),
+        status: 'COMPLETED',
+        stage: 'COMPLETED',
+        closedAt: new Date().toISOString(),
       });
-      if (matchingQueue.status === 'BILLING_PENDING') {
-        queueApi.updateStatus(matchingQueue.id, 'COMPLETED').catch(() => {});
-      }
+      queueApi.updateStatus(matchingQueue.id, 'COMPLETED').catch(() => {});
     }
 
     // Persist finalized PAID invoice to PostgreSQL so all Reception/Doctor devices stay in sync

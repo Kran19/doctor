@@ -2666,8 +2666,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
   const handleConfirmEndSession = (openPrintPreview: boolean = true, redirectToDashboard: boolean = false) => {
     finalizeConsultation();
 
-    // 1. Sync bill to useBillingStore so Reception has exact line items!
-    // FOC only removes doctor consultation fees; procedures & investigations remain payable
+    // 1. Sync full itemized bill (Consultation + Labs + Procedures + Prescribed Medicines) to Receptionist Billing
     const todayDateStr = new Date().toISOString().split('T')[0];
     const docDisplayName = activeSession?.doctorName || activeQueueEntry?.doctorName || 'Dr. Raj Valaki';
     const consultationFee = activeSession?.billing.isFoc ? 0 : (activeSession?.billing.consultationFee || 500);
@@ -2675,24 +2674,44 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       id: `inv-${inv.testId}`,
       name: `Lab: ${inv.testName}`,
       sourceType: 'INVESTIGATION' as const,
-      unitPrice: inv.price,
+      unitPrice: Number(inv.price) || 0,
       quantity: 1,
       discount: 0,
-      total: inv.price
+      total: Number(inv.price) || 0
     }));
     const procItems = (activeSession?.procedures || []).map(p => ({
       id: `proc-${p.id}`,
       name: p.sessionsCount ? `Proc: ${p.procedureName} (${p.sessionsCount})` : `Proc: ${p.procedureName}`,
       sourceType: 'PROCEDURE' as const,
-      unitPrice: p.price || p.rate || 0,
+      unitPrice: Number(p.price || p.rate) || 0,
       quantity: 1,
       discount: 0,
-      total: p.price || p.rate || 0
+      total: Number(p.price || p.rate) || 0
     }));
+    const rxBillItems = (activeSession?.prescriptions || []).map((rx, idx) => {
+      const invMatch = (inventory || []).find(
+        d => d.id === rx.drugId || d.name?.toLowerCase() === (rx.drugName || '').toLowerCase()
+      );
+      const parsedPrice = Number(rx.price);
+      const unitRate = (!isNaN(parsedPrice) && parsedPrice > 0)
+        ? parsedPrice
+        : Number(invMatch?.unitPrice || 0);
+      const qty = Math.max(1, parseInt(String(rx.totalQty || '1'), 10) || 1);
+      return {
+        id: `rx-bill-${rx.id || idx}`,
+        name: `Rx: ${rx.drugName || rx.brandName || 'Medicine'}`,
+        sourceType: 'PHARMACY' as const,
+        unitPrice: unitRate,
+        quantity: qty,
+        discount: 0,
+        total: unitRate * qty
+      };
+    });
     const allBillItems = [
       { id: 'cons-1', name: 'Doctor Consultation Fee', sourceType: 'CONSULTATION' as const, unitPrice: consultationFee, quantity: 1, discount: 0, total: consultationFee },
       ...invItems,
-      ...procItems
+      ...procItems,
+      ...rxBillItems
     ];
     const grossTotal = allBillItems.reduce((s, i) => s + i.total, 0);
     const doctorDiscount = Math.round(grossTotal * ((activeSession?.billing.discountPercent || 0) / 100));
@@ -2705,15 +2724,23 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       netTotal === 0 ? 'FOC' : balanceDue === 0 ? 'PAID' : alreadyPaidAtCheckIn > 0 ? 'PARTIAL' : 'PENDING';
 
     const existingCaseBill = useBillingStore.getState().bills.find(b => b.encounterId === caseId);
+    const billIdForSync = existingCaseBill?.id || `bill-${caseId}`;
+    const invoiceNumForSync = existingCaseBill?.invoiceNumber || `INV-${new Date().getFullYear()}-${caseId.replace(/[^A-Z0-9]/gi, '').slice(-8).toUpperCase()}`;
+    const collectedForSync = existingCaseBill
+      ? Math.max(existingCaseBill.collectedAmount || 0, alreadyPaidAtCheckIn)
+      : alreadyPaidAtCheckIn;
+    const balanceForSync = Math.max(0, netTotal - collectedForSync);
+
     if (existingCaseBill) {
       useBillingStore.getState().updateBill(existingCaseBill.id, {
         doctorName: docDisplayName,
         date: todayDateStr,
         netAmount: netTotal,
         discountAmount: doctorDiscount,
-        collectedAmount: Math.max(existingCaseBill.collectedAmount || 0, alreadyPaidAtCheckIn),
-        balance: Math.max(0, netTotal - Math.max(existingCaseBill.collectedAmount || 0, alreadyPaidAtCheckIn)),
+        collectedAmount: collectedForSync,
+        balance: balanceForSync,
         status: billStatus,
+        lifecycle: 'DRAFT',
         items: allBillItems
       });
     } else {
@@ -2726,13 +2753,35 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         date: todayDateStr,
         netAmount: netTotal,
         discountAmount: doctorDiscount,
-        collectedAmount: alreadyPaidAtCheckIn,
-        balance: balanceDue,
+        collectedAmount: collectedForSync,
+        balance: balanceForSync,
         status: billStatus,
-        paymentMode: alreadyPaidAtCheckIn > 0 ? 'CASH' : 'UPI',
+        lifecycle: 'DRAFT',
+        paymentMode: collectedForSync > 0 ? 'CASH' : 'UPI',
         items: allBillItems
       });
     }
+
+    // Persist pending bill with all itemized prices to PostgreSQL so Receptionist sees all charges live
+    import('@/services/apiClient').then(({ billingApi }) => {
+      billingApi.create({
+        id: billIdForSync,
+        invoice_number: invoiceNumForSync,
+        case_id: caseId,
+        patient_id: patient.id,
+        patient_name: `${patient.firstName} ${patient.lastName}`.trim(),
+        doctor_name: docDisplayName,
+        gross_amount: grossTotal,
+        discount_amount: doctorDiscount,
+        tax_amount: 0,
+        net_amount: netTotal,
+        paid_amount: collectedForSync,
+        balance_amount: balanceForSync,
+        payment_status: balanceForSync > 0 ? (collectedForSync > 0 ? 'PARTIAL' : 'PENDING') : 'PENDING',
+        payment_mode: collectedForSync > 0 ? 'CASH' : 'UPI',
+        items: allBillItems
+      }).catch(() => {});
+    }).catch(() => {});
 
     // 2. Add Prescription to Pharmacy Store
     const currentPrescriptions = (activeSession?.prescriptions && activeSession.prescriptions.length > 0)
@@ -2807,10 +2856,8 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       followUpDate: activeSession?.diagnosis.followUpDate
     });
 
-    const effectiveNextStage =
-      (nextStage === 'BILLING' || nextStage === 'PHARMACY')
-        ? nextStage
-        : (balanceDue > 0 ? 'BILLING' : 'COMPLETED');
+    // Always hand over directly to Receptionist Billing Desk — request closes only after Receptionist confirms payment
+    const effectiveNextStage = 'BILLING';
 
     consultationApi.complete(caseId, {
       patient_id: patient.id,
@@ -2833,7 +2880,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       prescriptions: activeSession?.prescriptions || [],
       procedures: activeSession?.procedures || [],
       investigations: activeSession?.investigations || [],
-      queue_status: effectiveNextStage === 'COMPLETED' ? 'COMPLETED' : 'BILLING_PENDING',
+      queue_status: 'BILLING_PENDING',
     })
       .then(() => consultationApi.getByPatientId(patient.id))
       .then((res: any) => {
@@ -2851,9 +2898,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
 
     addNotification({
       type: 'success',
-      message: effectiveNextStage === 'COMPLETED'
-        ? `Consultation completed for ${patient.firstName} ${patient.lastName} (Case ${caseId}).`
-        : `Consultation finalized for ${patient.firstName} ${patient.lastName} (Case ${caseId}) — sent to Reception Billing (₹${balanceDue.toLocaleString('en-IN')} due).`
+      message: `Consultation finalized for ${patient.firstName} ${patient.lastName} (Case ${caseId}) — sent to Receptionist for billing & payment confirmation.`
     });
 
     setShowEndSessionModal(false);

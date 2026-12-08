@@ -17,9 +17,9 @@ import {
   useInventoryStore, useProcedureCatalogStore,
   type PaymentMode, type BillRecord
 } from '@/store';
-import { consultationApi } from '@/services/apiClient';
+import { billingApi, consultationApi, queueApi } from '@/services/apiClient';
 import {
-  adjustBill, discharge, generateBill, settleAndFinalize,
+  adjustBill, generateBill, settleAndFinalize,
   totals, generateClientId, type Tender
 } from '@/store/workflow';
 import Pagination from '@/components/Pagination';
@@ -703,6 +703,7 @@ export default function BillingPage() {
         paymentMode: payMode as PaymentMode,
         lifecycle: isNowFinalized ? 'FINALIZED' : (currentBill.lifecycle || 'DRAFT'),
         finalizedAt: isNowFinalized ? (currentBill.finalizedAt || new Date().toISOString()) : currentBill.finalizedAt,
+        dischargedAt: isNowFinalized ? (currentBill.dischargedAt || new Date().toISOString()) : currentBill.dischargedAt,
         invoiceNumber: invoiceNum,
         clinicSnapshot: isNowFinalized ? (currentBill.clinicSnapshot || { ...adminSettings }) : currentBill.clinicSnapshot,
         patientSnapshot: isNowFinalized
@@ -723,7 +724,7 @@ export default function BillingPage() {
           {
             id: generateClientId(),
             billId: currentBill.id,
-            action: `Payment Collected (${payMode})`,
+            action: isNowFinalized ? `Payment Confirmed & Request Closed (${payMode})` : `Payment Collected (${payMode})`,
             reason: `Cashier settlement of ₹${payAmount.toFixed(2)}. Ref: ${refNumber}`,
             user: currentUser?.name || 'Reception Cashier',
             date: new Date().toISOString(),
@@ -740,15 +741,42 @@ export default function BillingPage() {
       if (matchingQueue) {
         queueState.updateQueueEntry(matchingQueue.id, {
           billingStatus: isNowFinalized ? 'PAID' : 'PARTIAL',
-          ...(isNowFinalized && matchingQueue.status === 'BILLING_PENDING'
-            ? { status: 'COMPLETED', stage: 'COMPLETED' }
+          ...(isNowFinalized
+            ? { status: 'COMPLETED', stage: 'COMPLETED', closedAt: new Date().toISOString() }
             : {}),
         });
+        if (isNowFinalized) {
+          queueApi.updateStatus(matchingQueue.id, 'COMPLETED').catch(() => {});
+        }
+      }
+
+      if (isNowFinalized) {
+        billingApi.create({
+          id: updatedBill.id,
+          invoice_number: invoiceNum,
+          case_id: updatedBill.encounterId || '',
+          patient_id: updatedBill.patientId,
+          patient_name: updatedBill.patientName,
+          doctor_name: updatedBill.doctorName,
+          gross_amount: currentTotals.gross,
+          discount_amount: currentTotals.discount,
+          tax_amount: 0,
+          net_amount: updatedBill.netAmount,
+          paid_amount: newPaid,
+          balance_amount: 0,
+          payment_status: 'PAID',
+          payment_mode: payMode,
+          items: updatedBill.items || [],
+        }).catch(() => {});
       }
 
       setSettleResult({ invoiceNum, amount: payAmount, mode: payMode });
       setSettleDone(true);
-      setNotice(`Payment of ₹${payAmount.toFixed(2)} collected via ${payMode}. Invoice ${invoiceNum} updated.`);
+      setNotice(
+        isNowFinalized
+          ? `Payment confirmed (₹${payAmount.toFixed(2)} via ${payMode}). Invoice ${invoiceNum} finalized and patient request closed.`
+          : `Partial payment of ₹${payAmount.toFixed(2)} collected via ${payMode}. Balance remaining: ₹${newBalance.toFixed(2)}.`
+      );
     });
   };
 
@@ -757,9 +785,16 @@ export default function BillingPage() {
     lock.current = true;
     setBusy(true);
     act(() => {
-      settleAndFinalize(bill.id, tenders.filter(t => t.amount !== 0), request.current);
-      setNotice('Payment saved and invoice finalized.');
+      const finalized = settleAndFinalize(bill.id, tenders.filter(t => t.amount !== 0), request.current);
+      setNotice('Payment confirmed, invoice finalized, and patient request closed.');
       setTenders([{ mode: 'CASH', amount: 0 }]);
+      setDischargeAlert({
+        billId: finalized.id,
+        patientName: finalized.patientName,
+        caseId: finalized.encounterId || '—',
+        invoiceNumber: finalized.invoiceNumber || finalized.encounterId || 'INV',
+        paidAmount: finalized.collectedAmount || finalized.netAmount || 0,
+      });
     });
     lock.current = false;
     setBusy(false);
@@ -952,7 +987,7 @@ export default function BillingPage() {
                     <button
                       type="button"
                       onClick={openDischargeSuccess}
-                      title="View discharge confirmation"
+                      title="View payment & closure confirmation"
                       style={{
                         padding: '5px 11px',
                         borderRadius: 999,
@@ -968,37 +1003,11 @@ export default function BillingPage() {
                         transition: 'all 0.15s ease'
                       }}
                     >
-                      <CheckCircle2 size={13} /> Discharged &amp; Closed
+                      <CheckCircle2 size={13} /> Paid &amp; Request Closed
                     </button>
                   );
                 }
-                return (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      act(() => {
-                        discharge(bill.encounterId || bill.id);
-                        openDischargeSuccess();
-                      })
-                    }
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: 999,
-                      border: '1px solid #10B981',
-                      background: '#059669',
-                      color: '#FFFFFF',
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      boxShadow: '0 2px 6px rgba(5, 150, 105, 0.22)'
-                    }}
-                  >
-                    <UserCheck size={13} /> Discharged &amp; Closed
-                  </button>
-                );
+                return null;
               })()}
             </div>
           </div>
@@ -1428,12 +1437,13 @@ export default function BillingPage() {
 
                   <button
                     type="button"
+                    data-testid="confirm-payment-close-btn"
                     disabled={busy}
                     onClick={settleMultiSplit}
                     className="btn btn-primary"
                     style={{ width: '100%', fontWeight: 800, padding: '10px 14px', justifyContent: 'center' }}
                   >
-                    {busy ? 'Processing...' : 'Settle & Finalize Invoice'}
+                    {busy ? 'Processing...' : 'Confirm Payment & Close Request'}
                   </button>
 
                   {/* Collapsible Discount / FOC Toggle */}
@@ -2100,15 +2110,15 @@ export default function BillingPage() {
               borderRadius: 999,
               marginBottom: 8
             }}>
-              Discharged &amp; Closed
+              Payment Confirmed &amp; Request Closed
             </div>
 
             <h2 style={{ margin: '0 0 6px', fontSize: 21, fontWeight: 900, color: '#0F172A' }}>
-              Successfully Completed!
+              Request Closed!
             </h2>
 
             <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-              <strong style={{ color: '#0F172A' }}>{dischargeAlert.patientName}</strong> has been discharged and the visit encounter is now closed.
+              Payment for <strong style={{ color: '#0F172A' }}>{dischargeAlert.patientName}</strong> has been confirmed and the patient&apos;s request is now closed.
             </p>
 
             <div style={{
