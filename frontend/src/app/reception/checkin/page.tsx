@@ -160,8 +160,7 @@ function CheckInContent() {
 
   // Billing Options
   const [feeAmount, setFeeAmount] = useState<number>(selectedDoctor?.consultationFee || 500);
-  const [billingChoice, setBillingChoice] = useState<'PAY_NOW' | 'PAY_LATER' | 'FOC'>('PAY_NOW');
-  const [focReason, setFocReason] = useState('Doctor Courtesy');
+  const [billingChoice, setBillingChoice] = useState<'PAY_NOW' | 'PAY_LATER'>('PAY_NOW');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentProvider, setPaymentProvider] = useState('');
@@ -226,7 +225,6 @@ function CheckInContent() {
 
       let finalBilling: BillingStatus = 'PENDING';
       if (billingChoice === 'PAY_NOW' || feeAmount === 0) finalBilling = 'PAID';
-      if (billingChoice === 'FOC') finalBilling = 'FOC';
 
       const tenders: Tender[] = (billingChoice === 'PAY_NOW' && feeAmount > 0) ? [{
         amount: feeAmount,
@@ -268,7 +266,7 @@ function CheckInContent() {
           ? [complaintRemarks.trim()]
           : (visitPurpose && !['CONSULTATION', 'FOLLOW-UP', 'PROCEDURE', 'EMERGENCY', 'ROUTINE CHECKUP'].includes(upperPurpose) ? [visitPurpose.trim()] : []),
         complaintNotes: complaintRemarks?.trim() || (visitPurpose ? `Purpose: ${visitPurpose.trim()}` : undefined),
-        isFoc: billingChoice === 'FOC',
+        isFoc: false,
         consultationFee: feeAmount
       };
 
@@ -904,7 +902,7 @@ function CheckInContent() {
                 <span>•</span>
                 <span>Billing:</span>
                 <span style={{ background: '#FFFBEB', color: '#D97706', padding: '1px 6px', borderRadius: 4, fontWeight: 600, fontSize: 11 }}>
-                  {billingChoice === 'PAY_NOW' ? `₹${feeAmount}` : billingChoice === 'FOC' ? 'FOC' : 'N/A'}
+                  {billingChoice === 'PAY_NOW' ? `₹${feeAmount}` : 'N/A'}
                 </span>
               </div>
 
@@ -1321,7 +1319,7 @@ function CheckInContent() {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
                   Settlement Preference *
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
                   <div
                     onClick={() => setBillingChoice('PAY_NOW')}
                     style={{
@@ -1354,23 +1352,6 @@ function CheckInContent() {
                       Pay Later
                     </div>
                     <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Post-Visit Settle</div>
-                  </div>
-
-                  <div
-                    onClick={() => setBillingChoice('FOC')}
-                    style={{
-                      padding: '12px 8px',
-                      borderRadius: 10,
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      border: billingChoice === 'FOC' ? '2px solid #8B5CF6' : '1px solid #E2E8F0',
-                      background: billingChoice === 'FOC' ? '#EDE9FE' : '#FFFFFF'
-                    }}
-                  >
-                    <div style={{ fontWeight: 800, fontSize: 13, color: billingChoice === 'FOC' ? '#8B5CF6' : '#0F172A' }}>
-                      FOC
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Doctor Waiver</div>
                   </div>
                 </div>
               </div>
@@ -1421,25 +1402,6 @@ function CheckInContent() {
                       </div>
                     </div>
                   )}
-                </div>
-              )}
-
-              {/* FOC Reason */}
-              {billingChoice === 'FOC' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                    FOC Reason
-                  </label>
-                  <select
-                    value={focReason}
-                    onChange={e => setFocReason(e.target.value)}
-                    style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
-                  >
-                    <option value="Doctor Courtesy">Doctor Courtesy / Personal Referral</option>
-                    <option value="Review within 3 days">Follow-up Review within 3 Days</option>
-                    <option value="Hospital Staff Relative">Hospital Staff / Relative</option>
-                    <option value="Charity / Indigent Patient">Charity / Indigent Scheme</option>
-                  </select>
                 </div>
               )}
             </div>

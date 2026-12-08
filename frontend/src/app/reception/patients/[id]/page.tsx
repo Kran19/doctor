@@ -1908,6 +1908,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'consent') && (
         <Module5ConsentSection
+          patientId={patient.id}
           viewMode={viewMode}
           consentRecorded={consentRecorded}
           consentFormPatientData={consentFormPatientData}

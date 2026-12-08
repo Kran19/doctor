@@ -6,7 +6,7 @@ import {
   LayoutGrid, UserPlus, Search, SquareCheckBig, Users, CalendarPlus,
   Wallet, Maximize2, Minimize2, ChevronDown,
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
-  X, Bell, Menu, RefreshCw, Printer, CreditCard, Banknote, Smartphone
+  X, Bell, Menu, RefreshCw, Printer, CreditCard, Banknote, Smartphone, FileUp
 } from 'lucide-react';
 import { useUIStore, useQueueStore, useBillingStore, playChimeTone, resetAllStoresToDefault, type PaymentMode } from '@/store';
 import { generateBill, settleAndFinalize, generateClientId, totals } from '@/store/workflow';
@@ -28,6 +28,7 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
 ];
 
 const SECONDARY_NAV_ITEMS: NavItem[] = [
+  { label: 'Consent Upload', drawerLabel: 'Upload Consent Forms', href: '/reception/consent-upload', icon: FileUp },
   { label: 'Search', drawerLabel: 'Search Patient Records', href: '/reception/search', icon: Search },
   { label: 'Billing', drawerLabel: 'Billing & Cash Desk', href: '/reception/billing', icon: Wallet },
 ];
@@ -650,6 +651,20 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
                   >
                     <Wallet size={15} color="#64748B" />
                     <span>Billing History & Audit</span>
+                  </Link>
+
+                  <Link
+                    href="/reception/consent-upload"
+                    onClick={() => setShowUserDropdown(false)}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10,
+                      padding: '8px 12px', borderRadius: 6, fontSize: 12.5,
+                      fontWeight: 600, color: '#334155', textDecoration: 'none'
+                    }}
+                    className="hover:bg-slate-50"
+                  >
+                    <FileUp size={15} color="#EA580C" />
+                    <span>Upload Consent Forms</span>
                   </Link>
 
                   <Link

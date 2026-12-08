@@ -44,6 +44,8 @@ next-env.d.ts
 
 # runtime data, logs & test reports
 data/medflow_db/fallback_state.json
+data/consent-uploads/
+frontend/data/consent-uploads/
 debug.log
 playwright-report/
 test-results/
