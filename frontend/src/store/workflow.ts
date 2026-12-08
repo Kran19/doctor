@@ -39,6 +39,22 @@ function item(sourceType: string, sourceId: string, name: string, price: number,
   const total = money(safePrice) * safeQty / 100;
   return { id: `${sourceType}:${sourceId}`, sourceType, sourceId, name, unitPrice: money(safePrice) / 100, quantity: safeQty, discount: 0, taxableAmount: total, tax: 0, total };
 }
+const PHARMACY_SOURCE_TYPES = new Set(['PHARMACY', 'TOPICAL', 'SUPPLY', 'PROCEDURE_SUPPLY']);
+
+export function isPharmacyRequestCompleted(encounterId?: string): boolean {
+  if (!encounterId) return false;
+  const key = encounterId.trim().toLowerCase();
+  const pharmState = usePharmacyStore.getState();
+  const req = (pharmState.pharmacyRequests || []).find(
+    r => (r.caseId || '').trim().toLowerCase() === key
+  );
+  if (req) return req.status === 'COMPLETED';
+  const legacyRx = (pharmState.prescriptions || []).find(
+    p => (p.caseId || '').trim().toLowerCase() === key
+  );
+  return legacyRx?.status === 'DISPENSED';
+}
+
 export function generateBill(encounterId: string): BillRecord {
   const q = useQueueStore.getState().queue.find(q => q.caseNumber === encounterId);
   const state = useBillingStore.getState();
@@ -50,21 +66,33 @@ export function generateBill(encounterId: string): BillRecord {
     consultState.sessions[encounterId] ||
     (consultState.activeSession?.caseId === encounterId ? consultState.activeSession : undefined);
 
-  const targetPatientId = q?.patientId || existing?.patientId || session?.patientId || '';
+  const pharmState = usePharmacyStore.getState();
+  const matchedPharmReq = (pharmState.pharmacyRequests || []).find(
+    r => (r.caseId || '').trim().toLowerCase() === encounterId.trim().toLowerCase()
+  );
+  const pharmacyCompleted = isPharmacyRequestCompleted(encounterId);
+
+  const targetPatientId = q?.patientId || existing?.patientId || session?.patientId || matchedPharmReq?.patientId || '';
   const patient = targetPatientId ? usePatientStore.getState().getPatientById(targetPatientId) : undefined;
   const patientName = patient
     ? `${patient.firstName} ${patient.lastName}`.trim()
-    : (q?.patientName || session?.patientName || existing?.patientName || 'Patient');
-  const mrdNumber = patient?.mrdNumber || session?.mrdNumber || existing?.mrdNumber || '—';
-  const doctorName = q?.doctorName || session?.doctorName || existing?.doctorName || 'Consulting Doctor';
+    : (q?.patientName || session?.patientName || existing?.patientName || matchedPharmReq?.patientName || 'Patient');
+  const mrdNumber = patient?.mrdNumber || session?.mrdNumber || existing?.mrdNumber || matchedPharmReq?.mrdNumber || '—';
+  const doctorName = q?.doctorName || session?.doctorName || existing?.doctorName || matchedPharmReq?.doctorName || 'Consulting Doctor';
 
   const adminState = useAdminStore.getState();
   const inventory = useInventoryStore.getState().inventory || [];
   const procCatalog = useProcedureCatalogStore.getState().catalog || [];
   const adminProcs = (adminState as any).procedures || [];
 
-  const fee = q?.consultationFee ?? session?.billing?.consultationFee ?? adminState.settings?.consultationFee ?? 500;
-  const items: BillItem[] = [item('CONSULTATION', encounterId, 'Consultation', fee, 1)];
+  const existingConsultItem = (existing?.items || []).find(i => i.sourceType === 'CONSULTATION');
+  const fee =
+    existingConsultItem?.unitPrice ??
+    q?.consultationFee ??
+    session?.billing?.consultationFee ??
+    adminState.settings?.consultationFee ??
+    500;
+  const items: BillItem[] = [item('CONSULTATION', encounterId, existingConsultItem?.name || 'Consultation', fee, 1)];
 
   // 1. Lab Investigations (from session.investigations + useLabOrderStore)
   const seenLabNames = new Set<string>();
@@ -91,6 +119,7 @@ export function generateBill(encounterId: string): BillRecord {
 
   // 2. Clinical Procedures & Treatment Protocol (all recorded procedures, plus consumables)
   const seenProcIds = new Set<string>();
+  const seenProcNames = new Set<string>();
   (session?.procedures || []).forEach((p, idx) => {
     if (!p?.procedureName) return;
     const pid = p.id || `proc-${idx}`;
@@ -104,6 +133,7 @@ export function generateBill(encounterId: string): BillRecord {
     const label = p.sessionNumber
       ? `${p.procedureName} (Session ${p.sessionNumber}${p.sessionsCount ? `/${p.sessionsCount}` : ''})`
       : p.procedureName;
+    seenProcNames.add(label.trim().toLowerCase());
     items.push(item('PROCEDURE', pid, label, procRate, 1));
     (p.consumables || []).forEach((c, ci) => {
       items.push(item('CONSUMABLE', `${pid}:${c.id || ci}`, c.name, Number(c.unitPrice || 0), Number(c.quantity || 1)));
@@ -117,53 +147,76 @@ export function generateBill(encounterId: string): BillRecord {
         ? (tp.ratePerSession || tp.afterDiscountPrice || tp.actualPrice || 0)
         : (tp.afterDiscountPrice || tp.total || tp.actualPrice || 0)
     );
+    seenProcNames.add(tp.procedureName.trim().toLowerCase());
     items.push(item('PROCEDURE', tp.id || `proto-${encounterId}`, tp.procedureName, tpPrice, 1));
   }
 
-  // 3. Procedure Supplies (Tab 3: Procedure Supplies)
-  ((session as any)?.procedurePrescriptions || []).forEach((sup: any, idx: number) => {
-    const supName = sup.itemName || sup.name;
-    if (!supName) return;
-    const matchAdminProc = adminProcs.find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
-    const matchCatalogProc = procCatalog.find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
-    const matchDrug = inventory.find(d => d.id === sup.drugId || d.name?.toLowerCase() === supName.toLowerCase());
-    const unitRate = Number(
-      sup.unitPrice ??
-      sup.price ??
-      matchAdminProc?.price ??
-      matchCatalogProc?.price ??
-      matchDrug?.unitPrice ??
-      0
-    );
-    items.push(item('SUPPLY', sup.id || `sup-${idx}`, supName, unitRate, Number(sup.quantity || 1)));
+  // Preserve non-pharmacy items synced from PostgreSQL (e.g. when Reception/Pharmacy runs in a separate browser without local consultation session)
+  (existing?.items || []).forEach((exItem, idx) => {
+    const src = (exItem.sourceType || '').toUpperCase();
+    if (src === 'CONSULTATION' || PHARMACY_SOURCE_TYPES.has(src)) return;
+    const cleanName = (exItem.name || '').replace(/^(Lab|Proc):\s*/i, '').trim().toLowerCase();
+    if (src === 'INVESTIGATION' && seenLabNames.has(cleanName)) return;
+    if (src === 'PROCEDURE' && (seenProcNames.has(cleanName) || seenProcNames.has((exItem.name || '').trim().toLowerCase()))) return;
+    if (src === 'INVESTIGATION') seenLabNames.add(cleanName);
+    if (src === 'PROCEDURE') seenProcNames.add(cleanName);
+    items.push(item(src || 'SERVICE', exItem.sourceId || exItem.id || `ex-${idx}`, exItem.name, Number(exItem.unitPrice || 0), Number(exItem.quantity || 1)));
   });
 
-  // 4. Prescribed Medicines (Tab 3: Medicines + Pharmacy Store)
-  const seenMedNames = new Set<string>();
-  (session?.prescriptions || []).forEach((p: any, idx: number) => {
-    const medName = p.brandName || p.drugName || p.generic || '';
-    if (!medName) return;
-    const key = medName.trim().toLowerCase();
-    seenMedNames.add(key);
-    const invMatch = inventory.find(d => d.id === p.drugId || d.name?.toLowerCase() === key || d.brandName?.toLowerCase() === key);
-    const unitRate = Number(p.price || invMatch?.unitPrice || 0);
-    const qty = Math.max(1, Math.round(Number(p.totalQty || 1)));
-    items.push(item(p.topical ? 'TOPICAL' : 'PHARMACY', p.id || `rx-${idx}`, medName, unitRate, qty));
-  });
+  // 3 & 4. Procedure Supplies & Prescribed Medicines — ONLY calculated into billing after Pharmacy marks the request Completed
+  if (pharmacyCompleted) {
+    const seenSupplyNames = new Set<string>();
+    const addSupplyItem = (sup: any, idx: number, prefix: string) => {
+      const supName = (sup.itemName || sup.name || '').trim();
+      if (!supName) return;
+      const key = supName.toLowerCase();
+      if (seenSupplyNames.has(key)) return;
+      seenSupplyNames.add(key);
+      const matchAdminProc = adminProcs.find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === key);
+      const matchCatalogProc = procCatalog.find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === key);
+      const matchDrug = inventory.find(d => d.id === sup.drugId || d.name?.toLowerCase() === key);
+      const unitRate = Number(
+        sup.unitPrice ??
+        sup.price ??
+        matchAdminProc?.price ??
+        matchCatalogProc?.price ??
+        matchDrug?.unitPrice ??
+        0
+      );
+      items.push(item('SUPPLY', sup.id || `${prefix}-${idx}`, supName, unitRate, Number(sup.quantity || 1)));
+    };
 
-  const pharmacyPrescriptions = usePharmacyStore.getState().prescriptions || [];
-  pharmacyPrescriptions
-    .filter(prx => prx.caseId === encounterId)
-    .forEach(prx => {
-      (prx.items || []).forEach((it, idx) => {
-        const key = (it.drugName || '').trim().toLowerCase();
-        if (!key || seenMedNames.has(key)) return;
-        seenMedNames.add(key);
-        const invMatch = inventory.find(d => d.id === it.drugId || d.name?.toLowerCase() === key);
-        const unitRate = Number(it.unitPrice || invMatch?.unitPrice || 0);
-        items.push(item('PHARMACY', `${prx.id}-${idx}`, it.drugName, unitRate, Math.max(1, Math.round(Number(it.prescribedQty || 1)))));
+    (matchedPharmReq?.procedureSupplies || []).forEach((sup, idx) => addSupplyItem(sup, idx, 'preq-sup'));
+    ((session as any)?.procedurePrescriptions || []).forEach((sup: any, idx: number) => addSupplyItem(sup, idx, 'sup'));
+
+    const seenMedNames = new Set<string>();
+    const addMedItem = (p: any, idx: number, prefix: string) => {
+      const medName = (p.brandName || p.drugName || p.generic || '').trim();
+      if (!medName) return;
+      const key = medName.toLowerCase();
+      if (seenMedNames.has(key)) return;
+      seenMedNames.add(key);
+      const invMatch = inventory.find(d => d.id === p.drugId || d.name?.toLowerCase() === key || d.brandName?.toLowerCase() === key);
+      const parsedExplicit = Number(p.unitPrice);
+      const parsedLegacy = Number(p.price);
+      const unitRate =
+        (Number.isFinite(parsedExplicit) && parsedExplicit > 0)
+          ? parsedExplicit
+          : Number(invMatch?.unitPrice || 0) || (Number.isFinite(parsedLegacy) && parsedLegacy > 0 ? parsedLegacy : 0);
+      const qty = Math.max(1, Math.round(Number(p.quantity ?? p.totalQty ?? p.prescribedQty ?? 1)));
+      items.push(item(p.topical ? 'TOPICAL' : 'PHARMACY', p.id || `${prefix}-${idx}`, medName, unitRate, qty));
+    };
+
+    (matchedPharmReq?.medicines || []).forEach((m, idx) => addMedItem(m, idx, 'preq-rx'));
+    (session?.prescriptions || []).forEach((p: any, idx: number) => addMedItem(p, idx, 'rx'));
+
+    const pharmacyPrescriptions = pharmState.prescriptions || [];
+    pharmacyPrescriptions
+      .filter(prx => prx.caseId?.toLowerCase() === encounterId.toLowerCase())
+      .forEach(prx => {
+        (prx.items || []).forEach((it, idx) => addMedItem(it, idx, prx.id));
       });
-    });
+  }
 
   const bill = derived({
     ...(existing || {}),
@@ -184,6 +237,31 @@ export function generateBill(encounterId: string): BillRecord {
   });
   useBillingStore.setState({ bills: [...state.bills.filter(b => b.id !== bill.id), bill] });
   return bill;
+}
+
+export function syncBillAfterPharmacyCompletion(encounterId: string): BillRecord | null {
+  if (!encounterId) return null;
+  const updated = generateBill(encounterId);
+  if (!updated || updated.lifecycle === 'FINALIZED' || !updated.patientId) return updated;
+  const t = totals(updated);
+  billingApi.create({
+    id: updated.id,
+    invoice_number: updated.invoiceNumber || `INV-${new Date().getFullYear()}-${encounterId.replace(/[^A-Z0-9]/gi, '').slice(-8).toUpperCase()}`,
+    case_id: encounterId,
+    patient_id: updated.patientId,
+    patient_name: updated.patientName,
+    doctor_name: updated.doctorName,
+    gross_amount: t.gross,
+    discount_amount: t.discount,
+    tax_amount: 0,
+    net_amount: t.net,
+    paid_amount: t.paid,
+    balance_amount: t.outstanding,
+    payment_status: t.outstanding > 0 ? (t.paid > 0 ? 'PARTIAL' : 'PENDING') : 'PAID',
+    payment_mode: updated.paymentMode || 'CASH',
+    items: updated.items || [],
+  }).catch(() => {});
+  return updated;
 }
 export function receivePayment(billId: string, tenders: Tender[], requestId: string): BillRecord {
   return atomic(() => {

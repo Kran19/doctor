@@ -18,6 +18,7 @@ import {
   type PharmacyRequestSupplyItem,
 } from '@/store';
 import { pharmacyApi } from '@/services/apiClient';
+import { syncBillAfterPharmacyCompletion } from '@/store/workflow';
 
 type RequestStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 
@@ -308,11 +309,18 @@ export default function MedicalRequestsBoard() {
       ),
     }));
 
+    // Once Pharmacy marks Completed, recalculate & push updated bill (including Medicines & Procedure Supplies) to Receptionist Billing
+    if (nextStatus === 'COMPLETED') {
+      try {
+        syncBillAfterPharmacyCompletion(req.caseId);
+      } catch {}
+    }
+
     addNotification({
       type: nextStatus === 'COMPLETED' ? 'success' : 'info',
-      message: `Request for ${req.patientName} (${req.caseId}) marked ${
-        nextStatus === 'COMPLETED' ? 'Completed ✓' : nextStatus === 'IN_PROGRESS' ? 'In Progress' : 'Pending'
-      }.`,
+      message: nextStatus === 'COMPLETED'
+        ? `Request for ${req.patientName} (${req.caseId}) marked Completed ✓ and added to Receptionist Billing.`
+        : `Request for ${req.patientName} (${req.caseId}) marked ${nextStatus === 'IN_PROGRESS' ? 'In Progress' : 'Pending'}.`,
     });
   };
 

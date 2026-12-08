@@ -76,6 +76,7 @@ export interface PrescriptionFulfillment {
 
 export interface PharmacyRequestMedicineItem {
   id: string;
+  drugId?: string;
   drugName: string;
   genericName?: string;
   brandName?: string;
@@ -84,6 +85,7 @@ export interface PharmacyRequestMedicineItem {
   frequency?: string;
   duration?: string;
   quantity: number | string;
+  unitPrice?: number;
   instructions?: string;
   batchNo?: string;
 }
@@ -95,6 +97,7 @@ export interface PharmacyRequestSupplyItem {
   category?: string;
   quantity: number;
   unit?: string;
+  unitPrice?: number;
   notes?: string;
 }
 

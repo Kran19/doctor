@@ -373,6 +373,24 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
         // 3b. Sync Unified Pharmacy Requests (Medicines + Procedure Supplies from Doctor Finalization)
         if (pharmReqRes && pharmReqRes.success && Array.isArray(pharmReqRes.data)) {
           usePharmacyStore.getState().mergePharmacyRequests(pharmReqRes.data);
+
+          // Ensure unfinalized DRAFT bills exclude uncompleted pharmacy items and include newly completed ones
+          const reqs = usePharmacyStore.getState().pharmacyRequests || [];
+          const reqByCase = new Map<string, string>();
+          reqs.forEach(r => {
+            if (r?.caseId) reqByCase.set(r.caseId.toLowerCase(), r.status);
+          });
+          if (reqByCase.size > 0) {
+            const { generateBill } = await import('@/store/workflow');
+            const currentBills = useBillingStore.getState().bills || [];
+            currentBills.forEach(b => {
+              if (b.lifecycle !== 'FINALIZED' && b.encounterId && reqByCase.has(b.encounterId.toLowerCase())) {
+                try {
+                  generateBill(b.encounterId);
+                } catch {}
+              }
+            });
+          }
         }
 
         // 4. Sync Pharmacy Inventory

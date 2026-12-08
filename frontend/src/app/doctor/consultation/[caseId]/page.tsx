@@ -33,6 +33,7 @@ import { PhotographyProvider, useLesionPhotographyStore, usePhotographySession }
 import { selectors as photographySelectors } from '@/store/lesion-photography';
 import EncounterWorkspace from '@/components/EncounterWorkspace';
 import { consultationApi, vitalsApi, queueApi, followupApi, pharmacyApi } from '@/services/apiClient';
+import { isPharmacyRequestCompleted } from '@/store/workflow';
 
 import Tab1ComplaintsVitals from '@/features/consultation/Tab1ComplaintsVitals';
 import MissingDocumentationModal from '@/features/consultation/MissingDocumentationModal';
@@ -2639,29 +2640,69 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     const fullPatientName = `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || activeQueueEntry?.patientName || 'Patient';
     const nowIso = new Date().toISOString();
 
-    const mappedMedicines = realPrescriptions.map((rx: any, idx: number) => ({
-      id: rx.id || `med-${caseId}-${idx + 1}`,
-      drugName: rx.brandName || rx.drugName || rx.generic || 'Medicine',
-      genericName: rx.generic || '',
-      brandName: rx.brandName || rx.drugName || '',
-      manufacturer: rx.manufacturer || rx.company || '',
-      dosage: rx.dosage || rx.dose || '',
-      frequency: rx.frequency || rx.freq || '',
-      duration: rx.durationDays ? `${rx.durationDays}d` : (rx.day || ''),
-      quantity: rx.totalQty || 1,
-      instructions: rx.instructions || rx.note || '',
-      batchNo: rx.slotNo || rx.price || '',
-    }));
+    const mappedMedicines = realPrescriptions.map((rx: any, idx: number) => {
+      const medName = (rx.brandName || rx.drugName || rx.generic || 'Medicine').trim();
+      const invMatch = (inventory || []).find(
+        d => d.id === rx.drugId || d.name?.toLowerCase() === medName.toLowerCase() || d.brandName?.toLowerCase() === medName.toLowerCase()
+      );
+      const explicitRate = Number(rx.unitPrice);
+      const legacyPrice = Number(rx.price);
+      const unitPrice =
+        (Number.isFinite(explicitRate) && explicitRate > 0)
+          ? explicitRate
+          : Number(invMatch?.unitPrice || 0) || (Number.isFinite(legacyPrice) && legacyPrice > 0 ? legacyPrice : 0);
+      return {
+        id: rx.id || `med-${caseId}-${idx + 1}`,
+        drugId: rx.drugId || invMatch?.id,
+        drugName: medName,
+        genericName: rx.generic || '',
+        brandName: rx.brandName || rx.drugName || '',
+        manufacturer: rx.manufacturer || rx.company || '',
+        dosage: rx.dosage || rx.dose || '',
+        frequency: rx.frequency || rx.freq || '',
+        duration: rx.durationDays ? `${rx.durationDays}d` : (rx.day || ''),
+        quantity: rx.totalQty || 1,
+        unitPrice,
+        instructions: rx.instructions || rx.note || '',
+        batchNo: rx.slotNo || rx.price || '',
+      };
+    });
 
-    const mappedSupplies = realSupplies.map((sup: any, idx: number) => ({
-      id: sup.id || `sup-${caseId}-${idx + 1}`,
-      name: sup.itemName || sup.name || 'Procedure Supply',
-      code: sup.idCode || sup.code || '',
-      category: sup.category || '',
-      quantity: Number(sup.quantity) || 1,
-      unit: sup.unit || 'Nos',
-      notes: sup.instructions || sup.notes || '',
-    }));
+    const mappedSupplies = realSupplies.map((sup: any, idx: number) => {
+      const supName = (sup.itemName || sup.name || 'Procedure Supply').trim();
+      const matchAdminProc = ((useAdminStore.getState() as any).procedures || []).find(
+        (p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase()
+      );
+      const matchCatalogProc = (procCatalog || []).find(
+        (p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase()
+      );
+      const matchDrug = (inventory || []).find(
+        d => d.id === sup.drugId || d.name?.toLowerCase() === supName.toLowerCase()
+      );
+      const unitPrice = Number(
+        sup.unitPrice ??
+        sup.price ??
+        matchAdminProc?.price ??
+        matchCatalogProc?.price ??
+        matchDrug?.unitPrice ??
+        0
+      );
+      return {
+        id: sup.id || `sup-${caseId}-${idx + 1}`,
+        name: supName,
+        code: sup.idCode || sup.code || '',
+        category: sup.category || '',
+        quantity: Number(sup.quantity) || 1,
+        unit: sup.unit || 'Nos',
+        unitPrice,
+        notes: sup.instructions || sup.notes || '',
+      };
+    });
+
+    const existingPharmReq = (usePharmacyStore.getState().pharmacyRequests || []).find(
+      r => (r.caseId || '').toLowerCase() === caseId.toLowerCase()
+    );
+    const preservedStatus = existingPharmReq?.status === 'COMPLETED' ? ('COMPLETED' as const) : ('PENDING' as const);
 
     const unifiedRequest = {
       id: `preq-${caseId}`,
@@ -2672,8 +2713,8 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       doctorName: docDisplayName,
       medicines: mappedMedicines,
       procedureSupplies: mappedSupplies,
-      status: 'PENDING' as const,
-      requestedAt: nowIso,
+      status: preservedStatus,
+      requestedAt: existingPharmReq?.requestedAt || nowIso,
       updatedAt: nowIso,
     };
 
@@ -2788,29 +2829,54 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
       discount: 0,
       total: Number(p.price || p.rate) || 0
     }));
-    const rxBillItems = (activeSession?.prescriptions || []).map((rx, idx) => {
-      const invMatch = (inventory || []).find(
-        d => d.id === rx.drugId || d.name?.toLowerCase() === (rx.drugName || '').toLowerCase()
-      );
-      const parsedPrice = Number(rx.price);
-      const unitRate = (!isNaN(parsedPrice) && parsedPrice > 0)
-        ? parsedPrice
-        : Number(invMatch?.unitPrice || 0);
-      const qty = Math.max(1, parseInt(String(rx.totalQty || '1'), 10) || 1);
-      return {
-        id: `rx-bill-${rx.id || idx}`,
-        name: `Rx: ${rx.drugName || rx.brandName || 'Medicine'}`,
-        sourceType: 'PHARMACY' as const,
-        unitPrice: unitRate,
-        quantity: qty,
-        discount: 0,
-        total: unitRate * qty
-      };
-    });
+    // Only calculate Medicines & Procedure Supplies into Receptionist Billing if Pharmacy has already marked the request Completed
+    const pharmacyCompleted = isPharmacyRequestCompleted(caseId);
+    const rxBillItems = pharmacyCompleted
+      ? (activeSession?.prescriptions || []).map((rx: any, idx: number) => {
+          const invMatch = (inventory || []).find(
+            d => d.id === rx.drugId || d.name?.toLowerCase() === (rx.drugName || '').toLowerCase()
+          );
+          const parsedExplicit = Number(rx.unitPrice);
+          const parsedLegacy = Number(rx.price);
+          const unitRate =
+            (Number.isFinite(parsedExplicit) && parsedExplicit > 0)
+              ? parsedExplicit
+              : Number(invMatch?.unitPrice || 0) || (Number.isFinite(parsedLegacy) && parsedLegacy > 0 ? parsedLegacy : 0);
+          const qty = Math.max(1, parseInt(String(rx.totalQty || '1'), 10) || 1);
+          return {
+            id: `rx-bill-${rx.id || idx}`,
+            name: `Rx: ${rx.drugName || rx.brandName || 'Medicine'}`,
+            sourceType: 'PHARMACY' as const,
+            unitPrice: unitRate,
+            quantity: qty,
+            discount: 0,
+            total: unitRate * qty
+          };
+        })
+      : [];
+    const supplyBillItems = pharmacyCompleted
+      ? (activeSession?.procedurePrescriptions || []).map((sup: any, idx: number) => {
+          const supName = sup.itemName || sup.name || 'Procedure Supply';
+          const matchDrug = (inventory || []).find(d => d.id === sup.drugId || d.name?.toLowerCase() === supName.toLowerCase());
+          const matchCatalogProc = (procCatalog || []).find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
+          const unitRate = Number(sup.unitPrice ?? sup.price ?? matchCatalogProc?.price ?? matchDrug?.unitPrice ?? 0);
+          const qty = Math.max(1, Number(sup.quantity || 1));
+          return {
+            id: `sup-bill-${sup.id || idx}`,
+            name: supName,
+            sourceType: 'SUPPLY' as const,
+            unitPrice: unitRate,
+            quantity: qty,
+            discount: 0,
+            total: unitRate * qty
+          };
+        })
+      : [];
     const allBillItems = [
       { id: 'cons-1', name: 'Doctor Consultation Fee', sourceType: 'CONSULTATION' as const, unitPrice: consultationFee, quantity: 1, discount: 0, total: consultationFee },
       ...invItems,
       ...procItems,
+      ...supplyBillItems,
       ...rxBillItems
     ];
     const grossTotal = allBillItems.reduce((s, i) => s + i.total, 0);

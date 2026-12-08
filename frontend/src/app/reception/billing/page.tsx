@@ -19,7 +19,7 @@ import {
 } from '@/store';
 import { billingApi, consultationApi, queueApi } from '@/services/apiClient';
 import {
-  adjustBill, generateBill, settleAndFinalize,
+  adjustBill, generateBill, settleAndFinalize, isPharmacyRequestCompleted,
   totals, generateClientId, type Tender
 } from '@/store/workflow';
 import Pagination from '@/components/Pagination';
@@ -52,7 +52,7 @@ export default function BillingPage() {
   const { currentUser } = useUIStore();
   const { sessions, activeSession } = useConsultationStore();
   const { orders: labOrders } = useLabOrderStore();
-  const { prescriptions: pharmacyPrescriptions } = usePharmacyStore();
+  const { prescriptions: pharmacyPrescriptions, pharmacyRequests } = usePharmacyStore();
   const { inventory } = useInventoryStore();
   const { catalog: procCatalog } = useProcedureCatalogStore();
   const { doctors } = useDoctorStore();
@@ -150,11 +150,13 @@ export default function BillingPage() {
     };
   }, [bill?.id, bill?.encounterId]);
 
-  // Keep draft bill charges synced automatically when doctor adds labs, procedures, supplies, or medicines
+  // Keep draft bill charges synced automatically when doctor adds labs/procedures or Pharmacy marks a request Completed
   useEffect(() => {
     if (!bill?.encounterId || bill.lifecycle === 'FINALIZED') return;
     try {
-      generateBill(bill.encounterId);
+      const updated = generateBill(bill.encounterId);
+      const nextOut = totals(updated).outstanding;
+      setTenders(prev => (prev.length === 1 ? [{ ...prev[0], amount: nextOut }] : prev));
     } catch {}
   }, [
     bill?.encounterId,
@@ -163,6 +165,7 @@ export default function BillingPage() {
     activeSession,
     labOrders,
     pharmacyPrescriptions,
+    pharmacyRequests,
   ]);
 
   // Auto-open details when arriving with ?caseId=... (e.g. from Doctor Finalize handover popup)
@@ -452,18 +455,23 @@ export default function BillingPage() {
       }
     });
 
-    // 3. Procedure Supplies (Tab 3: Procedure Supplies + SUPPLY bill items)
+    const matchedPharmReq = (pharmacyRequests || []).find(
+      r => bill.encounterId && r.caseId?.toLowerCase() === bill.encounterId.toLowerCase()
+    );
+    const pharmacyCompleted = isPharmacyRequestCompleted(bill.encounterId);
+
+    // 3. Procedure Supplies (Pharmacy request + Tab 3 Procedure Supplies + SUPPLY bill items)
     const supplies: Array<{ id: string; name: string; code?: string; category?: string; quantity: number; unit: string; unitPrice: number; total: number }> = [];
-    (session?.procedurePrescriptions || []).forEach((sup: any, idx: number) => {
-      const supName = sup.itemName || sup.name;
-      if (!supName) return;
+    const pushSupply = (sup: any, idx: number, prefix: string) => {
+      const supName = (sup.itemName || sup.name || '').trim();
+      if (!supName || supplies.some(x => x.name.toLowerCase() === supName.toLowerCase())) return;
       const matchAdmin = (adminProcedures || []).find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
       const matchCat = (procCatalog || []).find((p: any) => p.id === sup.procedureId || p.name?.toLowerCase() === supName.toLowerCase());
       const matchInv = (inventory || []).find(d => d.id === sup.drugId || d.name?.toLowerCase() === supName.toLowerCase());
       const qty = Math.max(1, Number(sup.quantity || 1));
       const rate = Number(sup.unitPrice ?? sup.price ?? matchAdmin?.price ?? matchCat?.price ?? matchInv?.unitPrice ?? 0);
       supplies.push({
-        id: sup.id || `sup-${idx}`,
+        id: sup.id || `${prefix}-${idx}`,
         name: supName,
         code: sup.idCode || sup.code,
         category: sup.category || 'Procedure Supply',
@@ -472,7 +480,9 @@ export default function BillingPage() {
         unitPrice: rate,
         total: rate * qty,
       });
-    });
+    };
+    (matchedPharmReq?.procedureSupplies || []).forEach((sup: any, idx: number) => pushSupply(sup, idx, 'preq-sup'));
+    (session?.procedurePrescriptions || []).forEach((sup: any, idx: number) => pushSupply(sup, idx, 'sup'));
     bill.items.filter(i => i.sourceType === 'SUPPLY' || i.sourceType === 'CONSUMABLE').forEach(i => {
       if (!supplies.some(x => x.name.toLowerCase() === i.name.toLowerCase())) {
         supplies.push({
@@ -487,46 +497,38 @@ export default function BillingPage() {
       }
     });
 
-    // 4. Medicines / Prescriptions (real session + pharmacy store + bill items)
+    // 4. Medicines / Prescriptions (Pharmacy request + real session + pharmacy store + bill items)
     const medicines: Array<{ id: string; drugName: string; genericName?: string; dosage: string; frequency: string; duration: string; totalQty: number | string; instructions: string; dispensed: boolean; price: number }> = [];
-    (session?.prescriptions || []).forEach((rx: any, idx: number) => {
-      const medName = rx.brandName || rx.drugName || rx.generic || '';
-      if (!medName) return;
-      const invMatch = (inventory || []).find(d => d.id === rx.drugId || d.name?.toLowerCase() === medName.toLowerCase());
-      const rate = Number(rx.price || invMatch?.unitPrice || 0);
+    const pushMedicine = (rx: any, idx: number, prefix: string, dispensedFlag: boolean) => {
+      const medName = (rx.brandName || rx.drugName || rx.generic || '').trim();
+      if (!medName || medicines.some(x => x.drugName.toLowerCase() === medName.toLowerCase())) return;
+      const invMatch = (inventory || []).find(d => d.id === rx.drugId || d.name?.toLowerCase() === medName.toLowerCase() || d.brandName?.toLowerCase() === medName.toLowerCase());
+      const parsedExplicit = Number(rx.unitPrice);
+      const parsedLegacy = Number(rx.price);
+      const rate =
+        (Number.isFinite(parsedExplicit) && parsedExplicit > 0)
+          ? parsedExplicit
+          : Number(invMatch?.unitPrice || 0) || (Number.isFinite(parsedLegacy) && parsedLegacy > 0 ? parsedLegacy : 0);
+      const qty = Math.max(1, Number(rx.quantity ?? rx.totalQty ?? rx.prescribedQty ?? 1));
       medicines.push({
-        id: rx.id || `rx-${idx}`,
+        id: rx.id || `${prefix}-${idx}`,
         drugName: medName,
         genericName: rx.genericName || rx.generic,
         dosage: rx.dosage || rx.dose || '—',
         frequency: rx.frequency || rx.freq || '—',
-        duration: rx.durationDays ? `${rx.durationDays}d` : (rx.day || '—'),
-        totalQty: rx.totalQty || 1,
+        duration: rx.duration || (rx.durationDays ? `${rx.durationDays}d` : (rx.day || '—')),
+        totalQty: qty,
         instructions: rx.instructions || rx.timing || rx.note || '—',
-        dispensed: Boolean(rx.dispensed),
-        price: rate * Math.max(1, Number(rx.totalQty || 1)),
+        dispensed: dispensedFlag,
+        price: rate * qty,
       });
-    });
+    };
+    (matchedPharmReq?.medicines || []).forEach((rx: any, idx: number) => pushMedicine(rx, idx, 'preq-rx', pharmacyCompleted));
+    (session?.prescriptions || []).forEach((rx: any, idx: number) => pushMedicine(rx, idx, 'rx', pharmacyCompleted || Boolean(rx.dispensed)));
     pharmacyPrescriptions
       .filter(prx => (bill.encounterId && prx.caseId === bill.encounterId) || (qEntry && prx.caseId === qEntry.caseNumber))
       .forEach(prx => {
-        (prx.items || []).forEach((it, idx) => {
-          if (!medicines.some(x => x.drugName.toLowerCase() === it.drugName.toLowerCase())) {
-            const invMatch = (inventory || []).find(d => d.id === it.drugId || d.name?.toLowerCase() === it.drugName.toLowerCase());
-            const rate = Number(it.unitPrice || invMatch?.unitPrice || 0);
-            medicines.push({
-              id: `${prx.id}-${idx}`,
-              drugName: it.drugName,
-              dosage: it.dosage || '—',
-              frequency: it.frequency || '—',
-              duration: it.durationDays ? `${it.durationDays}d` : '—',
-              totalQty: it.prescribedQty || 1,
-              instructions: it.instructions || '—',
-              dispensed: prx.status === 'DISPENSED',
-              price: rate * Math.max(1, Number(it.prescribedQty || 1)),
-            });
-          }
-        });
+        (prx.items || []).forEach((it, idx) => pushMedicine(it, idx, prx.id, prx.status === 'DISPENSED'));
       });
     bill.items.filter(i => i.sourceType === 'PHARMACY' || i.sourceType === 'TOPICAL').forEach(i => {
       if (!medicines.some(x => x.drugName.toLowerCase() === i.name.toLowerCase())) {
@@ -580,8 +582,9 @@ export default function BillingPage() {
       procedures,
       supplies,
       medicines,
+      pharmacyCompleted,
     };
-  }, [bill, sessions, activeSession, remoteSession, remoteProtocol, queue, doctors, labOrders, pharmacyPrescriptions, inventory, procCatalog, adminProcedures]);
+  }, [bill, sessions, activeSession, remoteSession, remoteProtocol, queue, doctors, labOrders, pharmacyPrescriptions, pharmacyRequests, inventory, procCatalog, adminProcedures]);
 
   const handleBackToRoster = () => {
     if (typeof window !== 'undefined' && window.location.search) {
@@ -1290,6 +1293,29 @@ export default function BillingPage() {
                             </div>
                           </div>
                         </div>
+                        {/* Subtle Notice when Pharmacy Items Exist but Are Not Yet Marked Completed */}
+                        {encounterDetails && !encounterDetails.pharmacyCompleted && (suppliesCount > 0 || medsCount > 0) && (
+                          <div style={{
+                            padding: '10px 14px',
+                            background: '#FFFBEB',
+                            borderTop: '1px solid #FDE68A',
+                            color: '#92400E',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8
+                          }}>
+                            <AlertCircle size={14} color="#D97706" style={{ flexShrink: 0 }} />
+                            <span>
+                              {[
+                                medsCount > 0 ? `${medsCount} Medicine${medsCount === 1 ? '' : 's'}` : '',
+                                suppliesCount > 0 ? `${suppliesCount} Procedure Suppl${suppliesCount === 1 ? 'y' : 'ies'}` : '',
+                              ].filter(Boolean).join(' & ')}{' '}
+                              pending at Pharmacy — excluded from bill total until marked Completed.
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1363,12 +1389,24 @@ export default function BillingPage() {
                     </div>
                   )}
 
-                  {/* 4. Procedure Supplies (Hidden on Invoice tab when 0 items) */}
-                  {encounterDetails && ((detailsTab === 'ALL' && suppliesCount > 0) || detailsTab === 'SUPPLIES') && (
+                  {/* 4. Procedure Supplies (Hidden on Invoice tab until Pharmacy completes) */}
+                  {encounterDetails && ((detailsTab === 'ALL' && suppliesCount > 0 && encounterDetails.pharmacyCompleted) || detailsTab === 'SUPPLIES') && (
                     <div>
-                      <h3 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <Scissors size={15} color="#B45309" /> Procedure Supplies ({suppliesCount})
-                      </h3>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                        <h3 style={{ margin: 0, fontSize: 13, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <Scissors size={15} color="#B45309" /> Procedure Supplies ({suppliesCount})
+                        </h3>
+                        {suppliesCount > 0 && (
+                          <span style={{
+                            fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 999,
+                            background: encounterDetails.pharmacyCompleted ? '#ECFDF5' : '#FFFBEB',
+                            color: encounterDetails.pharmacyCompleted ? '#047857' : '#B45309',
+                            border: `1px solid ${encounterDetails.pharmacyCompleted ? '#A7F3D0' : '#FDE68A'}`
+                          }}>
+                            {encounterDetails.pharmacyCompleted ? 'Billed · Pharmacy Completed' : 'Not Billed · Pending Pharmacy'}
+                          </span>
+                        )}
+                      </div>
                       {suppliesCount === 0 ? (
                         <div style={{ padding: '16px', background: '#F8FAFC', borderRadius: 10, color: '#64748B', fontSize: 13, textAlign: 'center' }}>
                           No procedure supplies requested for this visit.
@@ -1400,12 +1438,24 @@ export default function BillingPage() {
                     </div>
                   )}
 
-                  {/* 5. Prescribed Medicines (Hidden on Invoice tab when 0 items) */}
-                  {encounterDetails && ((detailsTab === 'ALL' && medsCount > 0) || detailsTab === 'MEDICINES') && (
+                  {/* 5. Prescribed Medicines (Hidden on Invoice tab until Pharmacy completes) */}
+                  {encounterDetails && ((detailsTab === 'ALL' && medsCount > 0 && encounterDetails.pharmacyCompleted) || detailsTab === 'MEDICINES') && (
                     <div>
-                      <h3 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <Pill size={15} color="#C2410C" /> Prescribed Medicines ({medsCount})
-                      </h3>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                        <h3 style={{ margin: 0, fontSize: 13, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <Pill size={15} color="#C2410C" /> Prescribed Medicines ({medsCount})
+                        </h3>
+                        {medsCount > 0 && (
+                          <span style={{
+                            fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 999,
+                            background: encounterDetails.pharmacyCompleted ? '#ECFDF5' : '#FFFBEB',
+                            color: encounterDetails.pharmacyCompleted ? '#047857' : '#B45309',
+                            border: `1px solid ${encounterDetails.pharmacyCompleted ? '#A7F3D0' : '#FDE68A'}`
+                          }}>
+                            {encounterDetails.pharmacyCompleted ? 'Billed · Pharmacy Completed' : 'Not Billed · Pending Pharmacy'}
+                          </span>
+                        )}
+                      </div>
                       {medsCount === 0 ? (
                         <div style={{ padding: '16px', background: '#F8FAFC', borderRadius: 10, color: '#64748B', fontSize: 13, textAlign: 'center' }}>
                           No medicines prescribed for this visit.
