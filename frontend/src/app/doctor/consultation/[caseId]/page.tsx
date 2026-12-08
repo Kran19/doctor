@@ -32,8 +32,8 @@ import PhotographyWorkspace from '@/components/lesion-photography/PhotographyWor
 import { PhotographyProvider, useLesionPhotographyStore, usePhotographySession } from '@/components/lesion-photography/PhotographyProvider';
 import { selectors as photographySelectors } from '@/store/lesion-photography';
 import EncounterWorkspace from '@/components/EncounterWorkspace';
-import { consultationApi, vitalsApi, queueApi, followupApi, pharmacyApi } from '@/services/apiClient';
-import { isPharmacyRequestCompleted } from '@/store/workflow';
+import { consultationApi, vitalsApi, queueApi, followupApi, pharmacyApi, patientApi } from '@/services/apiClient';
+import { isPharmacyRequestCompleted, syncBillAfterFocDeclared } from '@/store/workflow';
 
 import Tab1ComplaintsVitals from '@/features/consultation/Tab1ComplaintsVitals';
 import MissingDocumentationModal from '@/features/consultation/MissingDocumentationModal';
@@ -2319,8 +2319,34 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
   const heightM = (parseFloat(activeSession?.vitals.height || '168') || 0) / 100;
   const calculatedBMI = (weightKg > 0 && heightM > 0) ? (weightKg / (heightM * heightM)).toFixed(1) : '—';
 
+  // Permanent Patient FOC status (once declared FOC, remains permanently on patient and deducts consultation fee)
+  const isFocPatient = Boolean(patient?.isFoc || activeQueueEntry?.isFoc || activeSession?.billing?.isFoc);
+
+  useEffect(() => {
+    if (patient?.isFoc && activeSession && !activeSession.billing?.isFoc) {
+      updateBilling({ isFoc: true });
+    }
+  }, [patient?.isFoc, activeSession?.caseId, activeSession?.billing?.isFoc]);
+
+  const handleDeclarePatientFoc = () => {
+    if (isFocPatient) return;
+    updatePatient(patient.id, { isFoc: true });
+    updateBilling({ isFoc: true });
+    if (activeQueueEntry?.id) {
+      useQueueStore.getState().updateQueueEntry(activeQueueEntry.id, { isFoc: true, consultationFee: 0 });
+    }
+    patientApi.update(patient.id, { is_foc: true }).catch(() => {});
+    try {
+      syncBillAfterFocDeclared(caseId);
+    } catch {}
+    addNotification({
+      type: 'success',
+      message: `${patient.firstName} ${patient.lastName} permanently marked as FOC — consultation fee deducted from billing.`
+    });
+  };
+
   // Live Billing Accumulator Calculations (FOC ONLY removes doctor consultation fees)
-  const baseConsultationFee = activeSession?.billing.isFoc ? 0 : (activeSession?.billing.consultationFee || 500);
+  const baseConsultationFee = isFocPatient ? 0 : (activeSession?.billing.consultationFee || 500);
 
   // Multi-session procedure fee calculation: Session-Wise vs Full Package
   const procedureBillingMode = activeSession?.billing.procedureBillingMode || activeSession?.treatmentProtocol?.billingMode || 'session_wise';
@@ -2810,7 +2836,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
     // 1. Sync full itemized bill (Consultation + Labs + Procedures + Prescribed Medicines) to Receptionist Billing
     const todayDateStr = new Date().toISOString().split('T')[0];
     const docDisplayName = activeSession?.doctorName || activeQueueEntry?.doctorName || 'Dr. Raj Valaki';
-    const consultationFee = activeSession?.billing.isFoc ? 0 : (activeSession?.billing.consultationFee || 500);
+    const consultationFee = isFocPatient ? 0 : (activeSession?.billing.consultationFee || 500);
     const invItems = (activeSession?.investigations || []).map(inv => ({
       id: `inv-${inv.testId}`,
       name: `Lab: ${inv.testName}`,
@@ -2873,7 +2899,7 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
         })
       : [];
     const allBillItems = [
-      { id: 'cons-1', name: 'Doctor Consultation Fee', sourceType: 'CONSULTATION' as const, unitPrice: consultationFee, quantity: 1, discount: 0, total: consultationFee },
+      { id: 'cons-1', name: isFocPatient ? 'Consultation (FOC — Waived)' : 'Doctor Consultation Fee', sourceType: 'CONSULTATION' as const, unitPrice: consultationFee, quantity: 1, discount: 0, total: consultationFee },
       ...invItems,
       ...procItems,
       ...supplyBillItems,
@@ -3095,6 +3121,23 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
               <span style={{ color: '#475569', fontWeight: 600, fontFamily: 'monospace', fontSize: 12 }}>
                 {patient.mrdNumber}
               </span>
+              {isFocPatient && (
+                <span
+                  data-testid="doctor-patient-foc-badge"
+                  style={{
+                    background: '#FEF3C7',
+                    color: '#B45309',
+                    border: '1px solid #F59E0B',
+                    fontWeight: 900,
+                    fontSize: 11,
+                    letterSpacing: '0.04em',
+                    padding: '2px 8px',
+                    borderRadius: 999
+                  }}
+                >
+                  FOC
+                </span>
+              )}
             </div>
             <div style={{ fontSize: 12, color: '#64748B', display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
               <span>{patient.age} Yrs</span>
@@ -3135,8 +3178,43 @@ function DoctorConsultationContent({ caseId }: { caseId: string }) {
           }} />
         </div>
 
-        {/* Right: Sidebar Toggle */}
+        {/* Right: FOC Checkbox & Sidebar Toggle */}
         <div className="consultation-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <label
+            data-testid="consider-foc-label"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: isFocPatient ? '1.5px solid #F59E0B' : '1px solid #CBD5E1',
+              background: isFocPatient ? '#FFFBEB' : '#FFFFFF',
+              color: isFocPatient ? '#B45309' : '#334155',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: isFocPatient ? 'default' : 'pointer',
+              userSelect: 'none'
+            }}
+            title={isFocPatient ? 'Permanently declared as FOC — consultation fee deducted from billing' : 'Check to declare patient permanently as FOC and deduct consultation fee'}
+          >
+            <input
+              type="checkbox"
+              data-testid="consider-foc-checkbox"
+              checked={isFocPatient}
+              disabled={isFocPatient}
+              onChange={(e) => {
+                if (e.target.checked) handleDeclarePatientFoc();
+              }}
+              style={{
+                width: 15,
+                height: 15,
+                accentColor: '#D97706',
+                cursor: isFocPatient ? 'default' : 'pointer'
+              }}
+            />
+            <span>{isFocPatient ? 'FOC (Permanent)' : 'Consider as FOC'}</span>
+          </label>
           <button
             onClick={() => setShowSidePanel(!showSidePanel)}
             className="btn btn-sm"

@@ -266,8 +266,8 @@ function CheckInContent() {
           ? [complaintRemarks.trim()]
           : (visitPurpose && !['CONSULTATION', 'FOLLOW-UP', 'PROCEDURE', 'EMERGENCY', 'ROUTINE CHECKUP'].includes(upperPurpose) ? [visitPurpose.trim()] : []),
         complaintNotes: complaintRemarks?.trim() || (visitPurpose ? `Purpose: ${visitPurpose.trim()}` : undefined),
-        isFoc: false,
-        consultationFee: feeAmount
+        isFoc: Boolean(selectedPatient.isFoc),
+        consultationFee: selectedPatient.isFoc ? 0 : feeAmount
       };
 
       const freshRequestId = generateClientId();

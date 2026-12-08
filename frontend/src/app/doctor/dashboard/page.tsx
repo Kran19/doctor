@@ -689,6 +689,14 @@ export default function DoctorDashboardPage() {
                             <span style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14 }}>
                               {entry.patientName}
                             </span>
+                            {(entry.isFoc || entry.billingStatus === 'FOC' || patients.find(p => p.id === entry.patientId)?.isFoc) && (
+                              <span style={{
+                                fontSize: 10, fontWeight: 900, padding: '1px 7px', borderRadius: 999,
+                                background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B'
+                              }}>
+                                FOC
+                              </span>
+                            )}
                             {priorDone > 0 ? (
                               <>
                                 <span style={{

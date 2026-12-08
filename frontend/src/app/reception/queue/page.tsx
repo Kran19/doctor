@@ -932,19 +932,30 @@ export default function OPDQueuePage() {
 
                       {/* PATIENT NAME */}
                       <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
-                        <Link
-                          href={`/reception/patients/${item.patientId}`}
-                          style={{
-                            fontWeight: 800,
-                            fontSize: 12.5,
-                            color: '#0F172A',
-                            letterSpacing: '0.01em',
-                            textTransform: 'uppercase',
-                            textDecoration: 'none'
-                          }}
-                        >
-                          {item.patientName}
-                        </Link>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Link
+                            href={`/reception/patients/${item.patientId}`}
+                            style={{
+                              fontWeight: 800,
+                              fontSize: 12.5,
+                              color: '#0F172A',
+                              letterSpacing: '0.01em',
+                              textTransform: 'uppercase',
+                              textDecoration: 'none'
+                            }}
+                          >
+                            {item.patientName}
+                          </Link>
+                          {(item.isFoc || item.billingStatus === 'FOC' || patients.find(p => p.id === item.patientId)?.isFoc) && (
+                            <span style={{
+                              fontSize: 9.5, fontWeight: 900, letterSpacing: '0.04em',
+                              background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B',
+                              padding: '1px 6px', borderRadius: 999
+                            }}>
+                              FOC
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* VISIT FOR */}

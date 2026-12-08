@@ -58,9 +58,11 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
         const shouldSyncCatalogs = isFirstRun || fullSync;
 
         const patientNameById = new Map<string, string>();
+        const patientFocById = new Map<string, boolean>();
         for (const p of usePatientStore.getState().patients || []) {
           const full = `${p.firstName || ''} ${p.lastName || ''}`.trim();
           if (p.id && full) patientNameById.set(p.id, full);
+          if (p.id && p.isFoc) patientFocById.set(p.id, true);
         }
 
         const [patRes, qRes, billRes, pharmReqRes, pharmRes, apptRes, docsRes, queueOrderRes] = await Promise.all([
@@ -84,6 +86,8 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
             const firstName = p.firstName || p.first_name || parts[0] || 'Patient';
             const lastName = p.lastName ?? p.last_name ?? (parts.length > 1 ? parts.slice(1).join(' ') : '');
             if (p.id && fullName) patientNameById.set(p.id, fullName);
+            const remoteFoc = Boolean(p.isFoc || p.is_foc);
+            if (p.id && remoteFoc) patientFocById.set(p.id, true);
             return {
               id: p.id,
               mrdNumber: p.mrdNumber || p.mrd_number || `MRD-${p.id}`,
@@ -106,6 +110,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               specialNotes: Array.isArray(p.specialNotes)
                 ? p.specialNotes
                 : (Array.isArray(p.special_notes) ? p.special_notes : []),
+              isFoc: remoteFoc,
               createdAt: p.createdAt || p.created_at || new Date().toISOString().split('T')[0],
             };
           });
@@ -125,7 +130,9 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
                   address: remote.address || localP.address,
                   emergencyContact: remote.emergencyContact || localP.emergencyContact,
                   tags: (remote.tags && remote.tags.length > 0) ? remote.tags : localP.tags,
+                  isFoc: Boolean(remote.isFoc || localP.isFoc),
                 });
+                if (remote.isFoc || localP.isFoc) patientFocById.set(localP.id, true);
               }
             }
             const merged = Array.from(byId.values());
@@ -158,7 +165,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               balance: balAmt,
               discountAmount: Number(inv.discountAmount ?? inv.discount_amount) || 0,
               status: payStatus,
-              lifecycle: payStatus === 'PAID' || payStatus === 'FOC' ? 'FINALIZED' : 'DRAFT',
+              lifecycle: payStatus === 'PAID' ? 'FINALIZED' : 'DRAFT',
               paymentMode: inv.payment_mode || inv.paymentMode || 'CASH',
               items: Array.isArray(inv.items)
                 ? inv.items.map((it: any, idx: number) => ({
@@ -318,6 +325,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
                   : (existing?.billingStatus === 'PAID'
                       ? 'PAID'
                       : (item.billingStatus || item.billing_status || existing?.billingStatus || 'PENDING')),
+                isFoc: Boolean(patientFocById.get(pid) || item.isFoc || existing?.isFoc),
                 status: nextStatus,
                 bookingChannel: item.bookingChannel || existing?.bookingChannel || 'WALK_IN',
                 arrivalStatus: item.arrivalStatus || existing?.arrivalStatus || 'ARRIVED',
@@ -380,11 +388,15 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
           reqs.forEach(r => {
             if (r?.caseId) reqByCase.set(r.caseId.toLowerCase(), r.status);
           });
-          if (reqByCase.size > 0) {
+          if (reqByCase.size > 0 || patientFocById.size > 0) {
             const { generateBill } = await import('@/store/workflow');
             const currentBills = useBillingStore.getState().bills || [];
             currentBills.forEach(b => {
-              if (b.lifecycle !== 'FINALIZED' && b.encounterId && reqByCase.has(b.encounterId.toLowerCase())) {
+              if (
+                b.lifecycle !== 'FINALIZED' &&
+                b.encounterId &&
+                (reqByCase.has(b.encounterId.toLowerCase()) || (b.patientId && patientFocById.get(b.patientId)))
+              ) {
                 try {
                   generateBill(b.encounterId);
                 } catch {}

@@ -1291,6 +1291,23 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                 >
                   {cleanMrd(patient.mrdNumber)}
                 </span>
+                {patient.isFoc && (
+                  <span
+                    data-testid="profile-patient-foc-badge"
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 900,
+                      letterSpacing: '0.04em',
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: '#FEF3C7',
+                      color: '#B45309',
+                      border: '1px solid #F59E0B'
+                    }}
+                  >
+                    FOC
+                  </span>
+                )}
                 <span
                   style={{
                     fontSize: 11,

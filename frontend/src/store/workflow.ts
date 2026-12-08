@@ -41,6 +41,27 @@ function item(sourceType: string, sourceId: string, name: string, price: number,
 }
 const PHARMACY_SOURCE_TYPES = new Set(['PHARMACY', 'TOPICAL', 'SUPPLY', 'PROCEDURE_SUPPLY']);
 
+export function isPatientFoc(patientId?: string, encounterId?: string): boolean {
+  if (patientId) {
+    const p = usePatientStore.getState().getPatientById(patientId);
+    if (p?.isFoc || (Array.isArray(p?.tags) && p.tags.includes('FOC'))) return true;
+  }
+  if (encounterId) {
+    const consultState = useConsultationStore.getState();
+    const sess =
+      consultState.sessions[encounterId] ||
+      (consultState.activeSession?.caseId === encounterId ? consultState.activeSession : undefined);
+    if (sess?.billing?.isFoc) return true;
+    const q = useQueueStore.getState().queue.find(entry => entry.caseNumber === encounterId);
+    if (q?.isFoc) return true;
+    if (q?.patientId) {
+      const qp = usePatientStore.getState().getPatientById(q.patientId);
+      if (qp?.isFoc) return true;
+    }
+  }
+  return false;
+}
+
 export function isPharmacyRequestCompleted(encounterId?: string): boolean {
   if (!encounterId) return false;
   const key = encounterId.trim().toLowerCase();
@@ -86,13 +107,18 @@ export function generateBill(encounterId: string): BillRecord {
   const adminProcs = (adminState as any).procedures || [];
 
   const existingConsultItem = (existing?.items || []).find(i => i.sourceType === 'CONSULTATION');
-  const fee =
-    existingConsultItem?.unitPrice ??
+  const focWaived = isPatientFoc(targetPatientId, encounterId);
+  const standardFee =
+    (existingConsultItem?.unitPrice && existingConsultItem.unitPrice > 0 ? existingConsultItem.unitPrice : undefined) ??
     q?.consultationFee ??
     session?.billing?.consultationFee ??
     adminState.settings?.consultationFee ??
     500;
-  const items: BillItem[] = [item('CONSULTATION', encounterId, existingConsultItem?.name || 'Consultation', fee, 1)];
+  const fee = focWaived ? 0 : standardFee;
+  const consultLabel = focWaived
+    ? 'Consultation (FOC — Waived)'
+    : (existingConsultItem?.name && !/FOC/i.test(existingConsultItem.name) ? existingConsultItem.name : 'Consultation');
+  const items: BillItem[] = [item('CONSULTATION', encounterId, consultLabel, fee, 1)];
 
   // 1. Lab Investigations (from session.investigations + useLabOrderStore)
   const seenLabNames = new Set<string>();
@@ -257,11 +283,15 @@ export function syncBillAfterPharmacyCompletion(encounterId: string): BillRecord
     net_amount: t.net,
     paid_amount: t.paid,
     balance_amount: t.outstanding,
-    payment_status: t.outstanding > 0 ? (t.paid > 0 ? 'PARTIAL' : 'PENDING') : 'PAID',
+    payment_status: t.outstanding > 0 ? (t.paid > 0 ? 'PARTIAL' : 'PENDING') : 'PENDING',
     payment_mode: updated.paymentMode || 'CASH',
     items: updated.items || [],
   }).catch(() => {});
   return updated;
+}
+
+export function syncBillAfterFocDeclared(encounterId: string): BillRecord | null {
+  return syncBillAfterPharmacyCompletion(encounterId);
 }
 export function receivePayment(billId: string, tenders: Tender[], requestId: string): BillRecord {
   return atomic(() => {

@@ -8,7 +8,7 @@ import {
   Activity, User, LogOut, Tv, ArrowUpRight, CheckCircle2, Shield,
   X, Bell, Menu, RefreshCw, Printer, CreditCard, Banknote, Smartphone, FileUp
 } from 'lucide-react';
-import { useUIStore, useQueueStore, useBillingStore, playChimeTone, resetAllStoresToDefault, type PaymentMode } from '@/store';
+import { useUIStore, useQueueStore, useBillingStore, usePatientStore, playChimeTone, resetAllStoresToDefault, type PaymentMode } from '@/store';
 import { generateBill, settleAndFinalize, generateClientId, totals } from '@/store/workflow';
 
 interface NavItem {
@@ -41,6 +41,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const { currentUser, notifications } = useUIStore();
   const { queue, lastEvent } = useQueueStore();
   const { bills } = useBillingStore();
+  const { patients } = usePatientStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -51,6 +52,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
     caseId: string;
     billId?: string;
     patientName: string;
+    isFoc?: boolean;
     token: string;
     doctorName: string;
     netAmount: number;
@@ -87,8 +89,12 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
   const buildHandoverPayload = (cId: string, fallbackName?: string, fallbackToken?: string, fallbackDoctor?: string) => {
     const qEntry = queue.find(q => q.caseNumber === cId);
     const matchedBill = bills.find(b => b.encounterId === cId || (qEntry?.patientId && b.patientId === qEntry.patientId && b.balance > 0));
+    const pat = (qEntry?.patientId || matchedBill?.patientId)
+      ? patients.find(p => p.id === (qEntry?.patientId || matchedBill?.patientId))
+      : undefined;
+    const isFoc = Boolean(pat?.isFoc || qEntry?.isFoc);
     const billTotals = matchedBill ? totals(matchedBill) : null;
-    const netAmount = billTotals ? billTotals.net : (matchedBill?.netAmount ?? qEntry?.consultationFee ?? 500);
+    const netAmount = billTotals ? billTotals.net : (matchedBill?.netAmount ?? (isFoc ? 0 : (qEntry?.consultationFee ?? 500)));
     const balanceDue = billTotals ? billTotals.outstanding : (matchedBill ? matchedBill.balance : netAmount);
     const items = (matchedBill?.items || []).map(it => ({
       name: it.name,
@@ -99,6 +105,7 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
       caseId: cId,
       billId: matchedBill?.id,
       patientName: qEntry?.patientName || matchedBill?.patientName || fallbackName || 'Patient',
+      isFoc,
       token: qEntry?.tokenDisplay || fallbackToken || 'OPD',
       doctorName: qEntry?.doctorName || matchedBill?.doctorName || fallbackDoctor || 'Consulting Doctor',
       netAmount,
@@ -807,8 +814,13 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
                 marginBottom: 16
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <span style={{ fontSize: 16, fontWeight: 900, color: '#0F172A' }}>
+                  <span style={{ fontSize: 16, fontWeight: 900, color: '#0F172A', display: 'inline-flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                     {handoverModal.patientName}
+                    {handoverModal.isFoc && (
+                      <span style={{ fontSize: 10.5, fontWeight: 900, background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', padding: '1px 7px', borderRadius: 999 }}>
+                        FOC
+                      </span>
+                    )}
                   </span>
                   <span style={{
                     fontFamily: 'monospace', fontSize: 11.5, fontWeight: 800,

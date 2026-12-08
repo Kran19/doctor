@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS patients (
     chronic_conditions JSONB DEFAULT '[]'::jsonb,
     medical_history TEXT,
     special_notes JSONB DEFAULT '[]'::jsonb,
+    is_foc BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );

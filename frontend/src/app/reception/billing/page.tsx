@@ -19,7 +19,7 @@ import {
 } from '@/store';
 import { billingApi, consultationApi, queueApi } from '@/services/apiClient';
 import {
-  adjustBill, generateBill, settleAndFinalize, isPharmacyRequestCompleted,
+  adjustBill, generateBill, settleAndFinalize, isPharmacyRequestCompleted, isPatientFoc,
   totals, generateClientId, type Tender
 } from '@/store/workflow';
 import Pagination from '@/components/Pagination';
@@ -42,12 +42,14 @@ interface UnifiedListRow {
   outstanding: number;
   status: 'PENDING' | 'PARTIAL' | 'FINALIZED' | 'DRAFT';
   isFromDoctorHandover: boolean;
+  isFoc?: boolean;
   queueId?: string;
   bill?: BillRecord;
 }
 
 export default function BillingPage() {
   const { bills, payments, audit } = useBillingStore();
+  const { patients } = usePatientStore();
   const { queue } = useQueueStore();
   const { currentUser } = useUIStore();
   const { sessions, activeSession } = useConsultationStore();
@@ -166,6 +168,7 @@ export default function BillingPage() {
     labOrders,
     pharmacyPrescriptions,
     pharmacyRequests,
+    patients,
   ]);
 
   // Auto-open details when arriving with ?caseId=... (e.g. from Doctor Finalize handover popup)
@@ -246,11 +249,13 @@ export default function BillingPage() {
             outstanding: t.outstanding,
             status: matchedBill.lifecycle === 'FINALIZED' ? 'FINALIZED' : t.outstanding > 0 ? (t.paid > 0 ? 'PARTIAL' : 'PENDING') : 'DRAFT',
             isFromDoctorHandover: true,
+            isFoc: isPatientFoc(matchedBill.patientId || q.patientId, matchedBill.encounterId || q.caseNumber),
             queueId: q.id,
             bill: matchedBill,
           });
         } else {
-          const fee = Number(q.consultationFee || 500);
+          const focRow = isPatientFoc(q.patientId, q.caseNumber);
+          const fee = focRow ? 0 : Number(q.consultationFee || 500);
           rows.push({
             rowKey: `queue-${q.id}`,
             caseId: q.caseNumber,
@@ -266,6 +271,7 @@ export default function BillingPage() {
             outstanding: fee,
             status: 'PENDING',
             isFromDoctorHandover: true,
+            isFoc: focRow,
             queueId: q.id,
           });
         }
@@ -292,13 +298,14 @@ export default function BillingPage() {
         outstanding: t.outstanding,
         status: b.lifecycle === 'FINALIZED' ? 'FINALIZED' : t.outstanding > 0 ? (t.paid > 0 ? 'PARTIAL' : 'PENDING') : 'DRAFT',
         isFromDoctorHandover: Boolean(q?.status === 'BILLING_PENDING'),
+        isFoc: isPatientFoc(b.patientId, b.encounterId),
         queueId: q?.id,
         bill: b,
       });
     });
 
     return rows;
-  }, [bills, queue]);
+  }, [bills, queue, patients]);
 
   // Filtered rows
   const filteredRows = useMemo(() => {
@@ -1119,6 +1126,23 @@ export default function BillingPage() {
                             {matchedQ.tokenDisplay}
                           </span>
                         )}
+                        {isPatientFoc(bill.patientId, bill.encounterId) && (
+                          <span
+                            data-testid="billing-patient-foc-badge"
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 900,
+                              letterSpacing: '0.04em',
+                              color: '#B45309',
+                              background: '#FEF3C7',
+                              border: '1px solid #F59E0B',
+                              padding: '2px 8px',
+                              borderRadius: 999
+                            }}
+                          >
+                            FOC
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                         <span>Case <strong style={{ fontFamily: 'monospace', color: '#334155' }}>{bill.encounterId || '—'}</strong></span>
@@ -1228,18 +1252,33 @@ export default function BillingPage() {
                                   <tr key={i.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                                     <td style={{ padding: '12px 14px' }}>
                                       <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{i.name}</div>
-                                      <span style={{
-                                        display: 'inline-block',
-                                        marginTop: 4,
-                                        fontSize: 10.5,
-                                        fontWeight: 700,
-                                        color: badge.color,
-                                        background: badge.bg,
-                                        padding: '1px 7px',
-                                        borderRadius: 5
-                                      }}>
-                                        {badge.text}
-                                      </span>
+                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                                        <span style={{
+                                          display: 'inline-block',
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          color: badge.color,
+                                          background: badge.bg,
+                                          padding: '1px 7px',
+                                          borderRadius: 5
+                                        }}>
+                                          {badge.text}
+                                        </span>
+                                        {i.sourceType === 'CONSULTATION' && i.total === 0 && (isPatientFoc(bill.patientId, bill.encounterId) || /FOC/i.test(i.name)) && (
+                                          <span style={{
+                                            display: 'inline-block',
+                                            fontSize: 10,
+                                            fontWeight: 800,
+                                            color: '#B45309',
+                                            background: '#FEF3C7',
+                                            border: '1px solid #FDE68A',
+                                            padding: '1px 7px',
+                                            borderRadius: 5
+                                          }}>
+                                            FOC · Consultation Deducted
+                                          </span>
+                                        )}
+                                      </div>
                                     </td>
                                     <td style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 600, color: '#334155' }}>
                                       {i.quantity}
@@ -2178,6 +2217,11 @@ export default function BillingPage() {
                               <div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                   <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{row.patientName}</strong>
+                                  {row.isFoc && (
+                                    <span style={{ fontSize: 9.5, fontWeight: 900, background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', padding: '1px 6px', borderRadius: 999 }}>
+                                      FOC
+                                    </span>
+                                  )}
                                   {row.isFromDoctorHandover && hasDue && (
                                     <span style={{ fontSize: 9.5, fontWeight: 800, background: '#EA580C', color: '#FFFFFF', padding: '1px 6px', borderRadius: 4 }}>
                                       FROM DOCTOR

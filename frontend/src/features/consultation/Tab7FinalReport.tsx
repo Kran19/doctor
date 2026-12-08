@@ -104,6 +104,11 @@ export default function Tab7FinalReport({
                             <span className="badge" style={{ background: '#E0F2FE', color: '#0369A1', fontWeight: 800, fontFamily: 'monospace', fontSize: 10.5 }}>
                               {patient.mrdNumber || '—'}
                             </span>
+                            {(patient.isFoc || activeSession?.billing?.isFoc) && (
+                              <span className="badge" style={{ background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', fontWeight: 900, fontSize: 10.5 }}>
+                                FOC
+                              </span>
+                            )}
                             {(patient.bloodGroup || profileForm.bloodGroup) && (
                               <span className="badge" style={{ background: '#FEF2F2', color: '#B91C1C', fontWeight: 800, fontSize: 10.5 }}>
                                 {patient.bloodGroup || profileForm.bloodGroup}

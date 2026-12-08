@@ -618,8 +618,13 @@ export default function DashboardPage() {
                       <tr key={entry.id}>
                         <td>
                           <div>
-                            <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14 }}>
-                              {entry.patientName}
+                            <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span>{entry.patientName}</span>
+                              {(pat?.isFoc || entry.isFoc || entry.billingStatus === 'FOC') && (
+                                <span style={{ fontSize: 10, fontWeight: 900, background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', padding: '1px 6px', borderRadius: 999 }}>
+                                  FOC
+                                </span>
+                              )}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', gap: 8 }}>
                               <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#036d92' }}>Token: {entry.tokenDisplay}</span>
@@ -764,8 +769,13 @@ export default function DashboardPage() {
                       <tr key={item.id}>
                         <td>
                           <div>
-                            <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14 }}>
-                              {item.patientName}
+                            <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span>{item.patientName}</span>
+                              {pat?.isFoc && (
+                                <span style={{ fontSize: 10, fontWeight: 900, background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', padding: '1px 6px', borderRadius: 999 }}>
+                                  FOC
+                                </span>
+                              )}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               MRD: {pat?.mrdNumber || 'MRD-Pending'} {item.tokenDisplay && `• Token: ${item.tokenDisplay}`}

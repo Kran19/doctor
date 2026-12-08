@@ -198,8 +198,13 @@ export default function PatientSearchPage() {
                             {initials}
                           </div>
                           <div>
-                            <div style={{ fontWeight: 700, color: 'var(--primary)', fontSize: 14 }}>
-                              {patient.firstName} {patient.middleName ? patient.middleName + ' ' : ''}{patient.lastName}
+                            <div style={{ fontWeight: 700, color: 'var(--primary)', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span>{patient.firstName} {patient.middleName ? patient.middleName + ' ' : ''}{patient.lastName}</span>
+                              {patient.isFoc && (
+                                <span style={{ fontSize: 10, fontWeight: 900, background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', padding: '1px 6px', borderRadius: 999 }}>
+                                  FOC
+                                </span>
+                              )}
                             </div>
                             <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
                               <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)', fontFamily: 'monospace' }}>

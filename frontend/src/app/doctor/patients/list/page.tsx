@@ -128,8 +128,13 @@ export default function DoctorPatientListPage() {
 
                     <td>
                       <Link href={`/doctor/patients/${p.id}/history`} style={{ textDecoration: 'none' }}>
-                        <div style={{ fontWeight: 700, color: 'var(--primary)', cursor: 'pointer' }}>
-                          {p.firstName} {p.middleName ? p.middleName + ' ' : ''}{p.lastName}
+                        <div style={{ fontWeight: 700, color: 'var(--primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span>{p.firstName} {p.middleName ? p.middleName + ' ' : ''}{p.lastName}</span>
+                          {p.isFoc && (
+                            <span style={{ fontSize: 10, fontWeight: 900, background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', padding: '1px 6px', borderRadius: 999 }}>
+                              FOC
+                            </span>
+                          )}
                         </div>
                       </Link>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>

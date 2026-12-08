@@ -40,7 +40,14 @@ export default function EndConsultationModal({
               {/* Encounter Summary Strip */}
               <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-                  <div><strong>Patient:</strong> {patient.firstName} {patient.lastName} ({patient.mrdNumber})</div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <strong>Patient:</strong> {patient.firstName} {patient.lastName} ({patient.mrdNumber})
+                    {(patient.isFoc || activeSession?.billing?.isFoc) && (
+                      <span style={{ background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B', fontWeight: 900, fontSize: 10.5, padding: '1px 7px', borderRadius: 999 }}>
+                        FOC
+                      </span>
+                    )}
+                  </div>
                   <div><strong>Case:</strong> <span style={{ fontFamily: 'monospace', fontWeight: 800 }}>{caseId}</span></div>
                 </div>
                 <div><strong>Final Diagnosis:</strong> {activeSession?.diagnosis.finalDiagnosis || activeSession?.diagnosis.provisional || 'General OPD Consultation'}</div>

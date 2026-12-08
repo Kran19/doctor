@@ -53,6 +53,7 @@ export interface Patient {
   category?: string;
   tags?: string[];
   specialNotes?: string[];
+  isFoc?: boolean;
   createdAt: string;
   lastVisit?: string;
   isNew?: boolean;

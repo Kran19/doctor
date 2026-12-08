@@ -22,14 +22,29 @@ export interface Patient {
   chronic_conditions?: string[];
   medical_history?: string;
   special_notes?: string[];
+  is_foc?: boolean;
+  isFoc?: boolean;
   created_at?: string;
   updated_at?: string;
 }
 
+let focColumnEnsured = false;
+
 export class PatientService {
+  static async ensureFocColumn(): Promise<void> {
+    if (focColumnEnsured || !isPostgresAvailable()) return;
+    try {
+      await query('ALTER TABLE patients ADD COLUMN IF NOT EXISTS is_foc BOOLEAN DEFAULT FALSE;');
+      focColumnEnsured = true;
+    } catch (e: any) {
+      console.warn('[PatientService] ensureFocColumn warning:', e.message);
+    }
+  }
+
   static async getAll(search?: string): Promise<Patient[]> {
     if (isPostgresAvailable()) {
       try {
+        await this.ensureFocColumn();
         let sql = 'SELECT * FROM patients';
         const params: any[] = [];
         if (search && search.trim()) {
@@ -60,6 +75,7 @@ export class PatientService {
   static async getById(id: string): Promise<Patient | null> {
     if (isPostgresAvailable()) {
       try {
+        await this.ensureFocColumn();
         const res = await query('SELECT * FROM patients WHERE id = $1', [id]);
         if (res.rows.length > 0) return res.rows[0];
       } catch (e) {}
@@ -113,21 +129,23 @@ export class PatientService {
       chronic_conditions: Array.isArray(data.chronic_conditions) ? data.chronic_conditions : [],
       medical_history: data.medical_history || '',
       special_notes: Array.isArray(data.special_notes) ? data.special_notes : [],
+      is_foc: Boolean(data.is_foc || data.isFoc),
       created_at: now,
       updated_at: now,
     };
 
     if (isPostgresAvailable()) {
       try {
+        await this.ensureFocColumn();
         const sql = `
           INSERT INTO patients (
             id, mrd_number, first_name, last_name, name, age, gender, phone, email,
             blood_group, address, city, state, pincode, emergency_contact_name,
             emergency_contact_phone, emergency_contact_relation, allergies,
-            chronic_conditions, medical_history, special_notes, created_at, updated_at
+            chronic_conditions, medical_history, special_notes, is_foc, created_at, updated_at
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-            $16, $17, $18, $19, $20, $21, $22, $23
+            $16, $17, $18, $19, $20, $21, $22, $23, $24
           ) RETURNING *;
         `;
         const values = [
@@ -137,7 +155,7 @@ export class PatientService {
           newPatient.pincode, newPatient.emergency_contact_name, newPatient.emergency_contact_phone,
           newPatient.emergency_contact_relation, JSON.stringify(newPatient.allergies),
           JSON.stringify(newPatient.chronic_conditions), newPatient.medical_history,
-          JSON.stringify(newPatient.special_notes), newPatient.created_at, newPatient.updated_at
+          JSON.stringify(newPatient.special_notes), Boolean(newPatient.is_foc), newPatient.created_at, newPatient.updated_at
         ];
         const res = await query(sql, values);
         return res.rows[0];
@@ -154,11 +172,15 @@ export class PatientService {
 
   static async update(id: string, updates: Partial<Patient>): Promise<Patient | null> {
     const now = new Date().toISOString();
+    const requestedFoc = Boolean(updates.is_foc || updates.isFoc);
     if (isPostgresAvailable()) {
       try {
+        await this.ensureFocColumn();
         const existing = await this.getById(id);
         if (!existing) return null;
-        const merged = { ...existing, ...updates, updated_at: now };
+        // Once a patient is declared FOC, keep is_foc permanently true
+        const permanentFoc = Boolean(existing.is_foc || requestedFoc);
+        const merged = { ...existing, ...updates, is_foc: permanentFoc, updated_at: now };
         const sql = `
           UPDATE patients SET
             first_name = $1, last_name = $2, name = $3, age = $4, gender = $5,
@@ -166,8 +188,8 @@ export class PatientService {
             state = $11, pincode = $12, emergency_contact_name = $13,
             emergency_contact_phone = $14, emergency_contact_relation = $15,
             allergies = $16, chronic_conditions = $17, medical_history = $18,
-            special_notes = $19, updated_at = $20
-          WHERE id = $21 RETURNING *;
+            special_notes = $19, is_foc = $20, updated_at = $21
+          WHERE id = $22 RETURNING *;
         `;
         const values = [
           merged.first_name, merged.last_name, merged.name, merged.age, merged.gender,
@@ -176,7 +198,7 @@ export class PatientService {
           merged.emergency_contact_phone, merged.emergency_contact_relation,
           JSON.stringify(merged.allergies || []), JSON.stringify(merged.chronic_conditions || []),
           merged.medical_history || '', JSON.stringify(merged.special_notes || []),
-          now, id
+          permanentFoc, now, id
         ];
         const res = await query(sql, values);
         return res.rows[0];
@@ -188,7 +210,8 @@ export class PatientService {
     const store = getFallbackStore();
     const idx = (store.patients || []).findIndex((p: any) => p.id === id);
     if (idx === -1) return null;
-    store.patients[idx] = { ...store.patients[idx], ...updates, updated_at: now };
+    const permanentFoc = Boolean(store.patients[idx].is_foc || store.patients[idx].isFoc || requestedFoc);
+    store.patients[idx] = { ...store.patients[idx], ...updates, is_foc: permanentFoc, updated_at: now };
     saveFallbackStore(store);
     return store.patients[idx];
   }
