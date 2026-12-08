@@ -825,6 +825,24 @@ export default function ReceptionLayout({ children }: { children: React.ReactNod
                 </div>
               </div>
 
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                borderRadius: 10,
+                padding: '12px 16px',
+                marginBottom: 16
+              }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  Final Amount
+                </span>
+                <span style={{ fontSize: 22, fontWeight: 900, color: '#0F172A' }}>
+                  ₹{(handoverModal.balanceDue > 0 ? handoverModal.balanceDue : handoverModal.netAmount).toLocaleString('en-IN')}
+                </span>
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
