@@ -583,6 +583,13 @@ export default function BillingPage() {
     };
   }, [bill, sessions, activeSession, remoteSession, remoteProtocol, queue, doctors, labOrders, pharmacyPrescriptions, inventory, procCatalog, adminProcedures]);
 
+  const handleBackToRoster = () => {
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, '', '/reception/billing');
+    }
+    setSelectedBillId('');
+  };
+
   // Open row details (auto-generating / syncing draft bill from live doctor consultation)
   const handleOpenRowDetails = (row: UnifiedListRow) => {
     setError('');
@@ -939,7 +946,7 @@ export default function BillingPage() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => setSelectedBillId('')}
+                  onClick={handleBackToRoster}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -1586,7 +1593,7 @@ export default function BillingPage() {
                           </button>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 6 }}>
                           {([
                             { key: 'CASH', label: 'Cash', Icon: Banknote },
                             { key: 'UPI', label: 'UPI', Icon: QrCode },
@@ -1606,6 +1613,8 @@ export default function BillingPage() {
                                   )
                                 }
                                 style={{
+                                  flex: '1 1 0',
+                                  minWidth: 0,
                                   padding: '9px 6px',
                                   borderRadius: 9,
                                   border: active ? '1.5px solid #0F172A' : '1px solid #E2E8F0',
@@ -1756,7 +1765,7 @@ export default function BillingPage() {
                           fontVariantNumeric: 'tabular-nums'
                         }}
                       >
-                        <CheckCircle2 size={16} />
+                        <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
                         {busy
                           ? 'Processing...'
                           : tenderTotal > 0
@@ -2296,7 +2305,7 @@ export default function BillingPage() {
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 16 }}>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
                     {[
                       { key: 'UPI', label: 'UPI / QR', icon: <Smartphone size={15} /> },
                       { key: 'CASH', label: 'Cash', icon: <Banknote size={15} /> },
@@ -2309,6 +2318,7 @@ export default function BillingPage() {
                         onClick={() => setSettleMethod(m.key as any)}
                         className={`btn ${settleMethod === m.key ? 'btn-primary' : 'btn-ghost'}`}
                         style={{
+                          flex: '1 1 0', minWidth: 0,
                           display: 'flex', flexDirection: 'column', alignItems: 'center',
                           padding: '9px 4px', gap: 5, fontSize: 12, fontWeight: 700,
                           border: settleMethod === m.key ? '1.5px solid var(--primary)' : '1px solid #CBD5E1'
@@ -2539,7 +2549,7 @@ export default function BillingPage() {
                 type="button"
                 onClick={() => {
                   setDischargeAlert(null);
-                  setSelectedBillId('');
+                  handleBackToRoster();
                 }}
                 className="btn btn-primary"
                 style={{
