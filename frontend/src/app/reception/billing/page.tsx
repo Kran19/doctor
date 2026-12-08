@@ -1593,12 +1593,10 @@ export default function BillingPage() {
                           </button>
                         </div>
 
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 8 }}>
                           {([
                             { key: 'CASH', label: 'Cash', Icon: Banknote },
                             { key: 'UPI', label: 'UPI', Icon: QrCode },
-                            { key: 'CARD', label: 'Card', Icon: CreditCard },
-                            { key: 'BANK_TRANSFER', label: 'Bank', Icon: Building2 },
                           ] as const).map(({ key, label, Icon }) => {
                             const active = primaryTender.mode === key;
                             return (
@@ -1615,22 +1613,22 @@ export default function BillingPage() {
                                 style={{
                                   flex: '1 1 0',
                                   minWidth: 0,
-                                  padding: '9px 6px',
+                                  padding: '10px 12px',
                                   borderRadius: 9,
                                   border: active ? '1.5px solid #0F172A' : '1px solid #E2E8F0',
                                   background: active ? '#0F172A' : '#FFFFFF',
                                   color: active ? '#FFFFFF' : '#334155',
                                   fontWeight: 700,
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   cursor: 'pointer',
                                   display: 'flex',
-                                  flexDirection: 'column',
                                   alignItems: 'center',
-                                  gap: 4,
+                                  justifyContent: 'center',
+                                  gap: 7,
                                   transition: 'all 0.15s ease'
                                 }}
                               >
-                                <Icon size={15} />
+                                <Icon size={16} />
                                 <span>{label}</span>
                               </button>
                             );
@@ -1687,7 +1685,7 @@ export default function BillingPage() {
                                   className="form-select"
                                   style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 700 }}
                                 >
-                                  {(['CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'REMOTE_PAYMENT'] as PaymentMode[]).map(m => (
+                                  {(['CASH', 'UPI'] as PaymentMode[]).map(m => (
                                     <option key={m} value={m}>{m}</option>
                                   ))}
                                 </select>
@@ -2309,8 +2307,6 @@ export default function BillingPage() {
                     {[
                       { key: 'UPI', label: 'UPI / QR', icon: <Smartphone size={15} /> },
                       { key: 'CASH', label: 'Cash', icon: <Banknote size={15} /> },
-                      { key: 'CARD', label: 'Card', icon: <CreditCard size={15} /> },
-                      { key: 'BANK_TRANSFER', label: 'Bank', icon: <Building2 size={15} /> },
                     ].map(m => (
                       <button
                         key={m.key}
