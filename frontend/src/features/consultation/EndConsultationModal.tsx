@@ -111,31 +111,6 @@ export default function EndConsultationModal({
                   </div>
                 </div>
               </div>
-
-              {/* Financial Summary Preview */}
-              <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                <div style={{ fontWeight: 800, fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 6 }}>
-                  Financial Balance to Transfer to Reception
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-                  <span>Gross Clinical Services:</span>
-                  <span style={{ fontWeight: 700 }}>₹{grossSubtotal}</span>
-                </div>
-                {activeSession?.billing.discountPercent ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--success)', marginBottom: 4 }}>
-                    <span>Doctor Discount ({activeSession.billing.discountPercent}%):</span>
-                    <span>-₹{Math.round(grossSubtotal * (activeSession.billing.discountPercent / 100))}</span>
-                  </div>
-                ) : null}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>
-                  <span>Advance Check-In Consultation Fee Paid:</span>
-                  <span>-₹500</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 16, fontWeight: 900, color: '#036d92', borderTop: '1px solid #E2E8F0', paddingTop: 8 }}>
-                  <span>Estimated Net Due at Reception:</span>
-                  <span>₹{Math.max(0, netEstimatedBill - 500)}</span>
-                </div>
-              </div>
             </div>
 
             <div className="modal-footer" style={{ background: '#F8FAFC', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>

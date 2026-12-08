@@ -425,7 +425,6 @@ export default function ProcedurePrintCenterModal({
                         <th style={{ padding: '8px 5px', border: '1px solid #CBD5E1' }}>Spot</th>
                         <th style={{ padding: '8px 5px', border: '1px solid #CBD5E1' }}>Shots</th>
                         <th style={{ padding: '8px 5px', border: '1px solid #CBD5E1' }}>Status</th>
-                        <th style={{ padding: '8px 5px', border: '1px solid #CBD5E1' }}>Rate</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -442,7 +441,6 @@ export default function ProcedurePrintCenterModal({
                           <td style={{ padding: '7px 5px', border: '1px solid #CBD5E1' }}>{item.spotSize ?? 2.2}</td>
                           <td style={{ padding: '7px 5px', border: '1px solid #CBD5E1' }}>{item.shotsFired ?? (item.status === 'Done' ? '100' : '—')}</td>
                           <td style={{ padding: '7px 5px', fontWeight: 800, color: item.status === 'Done' ? '#15803D' : '#0284C7', border: '1px solid #CBD5E1' }}>{item.status}</td>
-                          <td style={{ padding: '7px 5px', fontWeight: 800, border: '1px solid #CBD5E1' }}>₹{item.rate || item.price || 2000}</td>
                         </tr>
                       ))}
                     </tbody>

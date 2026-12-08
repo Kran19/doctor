@@ -311,7 +311,6 @@ export default function Tab7FinalReport({
                               <th style={{ padding: '7px 10px', fontWeight: 800, textAlign: 'center' }}>TOTAL QTY</th>
                               <th style={{ padding: '7px 10px', fontWeight: 800 }}>CLINICAL INSTRUCTIONS / TIMING</th>
                               <th style={{ padding: '7px 10px', fontWeight: 800, textAlign: 'center' }}>STATUS</th>
-                              <th style={{ padding: '7px 10px', fontWeight: 800, textAlign: 'right' }}>PRICE</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -365,9 +364,6 @@ export default function Tab7FinalReport({
                                     }}>
                                       ✓ Prescribed
                                     </span>
-                                  </td>
-                                  <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
-                                    ₹{rx.price || '120'}
                                   </td>
                                 </tr>
                               );
@@ -537,7 +533,6 @@ export default function Tab7FinalReport({
                               <th style={{ padding: '7px 10px', fontWeight: 800 }}>CATEGORY</th>
                               <th style={{ padding: '7px 10px', fontWeight: 800 }}>CLINICAL INDICATION / NOTES</th>
                               <th style={{ padding: '7px 10px', fontWeight: 800, textAlign: 'center' }}>STATUS</th>
-                              <th style={{ padding: '7px 10px', fontWeight: 800, textAlign: 'right' }}>TEST FEE</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -579,9 +574,6 @@ export default function Tab7FinalReport({
                                     }}>
                                       {isDone ? '✓ Completed' : '⚡ Ordered'}
                                     </span>
-                                  </td>
-                                  <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
-                                    ₹{inv.price || 350}
                                   </td>
                                 </tr>
                               );
@@ -750,42 +742,8 @@ export default function Tab7FinalReport({
                           <span style={{ color: '#64748B' }}>Therapist:</span>
                           <span>{uniqueProcedures[0]?.therapist || 'Dr Valaki'}</span>
 
-                          <span style={{ color: '#64748B' }}>Protocol Total:</span>
-                          <span style={{ fontWeight: 800, color: '#059669' }}>
-                            ₹{fullPackageProceduresTotal} ({uniqueProcedures.length} Sessions @ ₹{Math.round(fullPackageProceduresTotal / (uniqueProcedures.length || 1))}/sess)
-                          </span>
-
-                          <span style={{ color: '#64748B' }}>Payment Mode:</span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{
-                              fontWeight: 800,
-                              color: isSessionWise ? '#0369A1' : '#059669',
-                              fontSize: 11.5,
-                              background: isSessionWise ? '#E0F2FE' : '#DCFCE7',
-                              padding: '2px 8px',
-                              borderRadius: 4
-                            }}>
-                              {isSessionWise
-                                ? `⚡ Session-Wise: ₹${sessionWiseProceduresTotal} today (Session 1)`
-                                : `📦 Full Package: ₹${fullPackageProceduresTotal} upfront`}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateBilling({ procedureBillingMode: isSessionWise ? 'full_package' : 'session_wise' })}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: '#0284C7',
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                padding: 0,
-                                textDecoration: 'underline'
-                              }}
-                            >
-                              Switch to {isSessionWise ? 'Full Package (₹9000)' : 'Session-Wise (₹3000)'}
-                            </button>
-                          </div>
+                          <span style={{ color: '#64748B' }}>Total Sessions:</span>
+                          <strong>{uniqueProcedures.length} Sessions</strong>
                         </div>
                       </div>
 
@@ -871,7 +829,6 @@ export default function Tab7FinalReport({
                               <th style={{ padding: '6px 10px', fontWeight: 800 }}>Status</th>
                               <th style={{ padding: '6px 10px', fontWeight: 800 }}>Therapist</th>
                               <th style={{ padding: '6px 10px', fontWeight: 800 }}>Clinical Parameters / Remarks</th>
-                              <th style={{ padding: '6px 10px', fontWeight: 800, textAlign: 'right' }}>Session Fee</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -970,9 +927,6 @@ export default function Tab7FinalReport({
                                       ? `Skin: ${proc.skinType || 2} • Power: ${proc.power || 10}J • Wave: ${proc.waveLength || '100 hz'} • Shots: ${proc.shotsFired || 100}`
                                       : `Interval: ${proc.intervalDays || 20}d • ${proc.bodyPart || 'FACE'}`)}
                                   </td>
-                                  <td style={{ padding: '7px 10px', fontWeight: 800, textAlign: 'right', color: '#0F172A' }}>
-                                    ₹{proc.rate || proc.price || Math.round(proceduresTotal / (uniqueProcedures.length || 1))}
-                                  </td>
                                 </tr>
                               );
                             })}
@@ -983,197 +937,14 @@ export default function Tab7FinalReport({
                   </div>
                 )}
 
-                {/* Billing Summary & FOC controls */}
-                <div style={{
-                  padding: 16, background: '#FFFFFF', borderRadius: 8,
-                  border: '2px solid #036d92', marginBottom: 24
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-                    <span style={{ fontWeight: 800, fontSize: 14, color: '#036d92' }}>
-                      Encounter Financial Settlement Summary
-                    </span>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer', background: activeSession?.billing.isFoc ? '#ECFDF5' : '#F8FAFC', padding: '4px 10px', borderRadius: 6, border: activeSession?.billing.isFoc ? '1px solid #10B981' : '1px solid #CBD5E1' }}>
-                      <input
-                        type="checkbox"
-                        checked={activeSession?.billing.isFoc || false}
-                        onChange={e => updateBilling({ isFoc: e.target.checked })}
-                        style={{ accentColor: '#036d92', width: 15, height: 15 }}
-                      />
-                      <span style={{ color: activeSession?.billing.isFoc ? '#065F46' : '#1E293B' }}>
-                        Mark Consultation Free of Charge (FOC)
-                      </span>
-                    </label>
-                  </div>
-
-                  {activeSession?.billing.isFoc && (
-                    <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '6px 12px', borderRadius: 6, fontSize: 11.5, color: '#065F46', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <CheckCircle2 size={13} color="#059669" />
-                      <span><strong>FOC Applied:</strong> Doctor consultation fee waived (₹0). Procedure and laboratory investigation fees remain active and payable.</span>
-                    </div>
-                  )}
-
-                  {/* Procedure Fee Collection Mode Switcher */}
-                  {uniqueProcedures.length > 0 && (
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      background: isSessionWise ? '#F0F9FF' : '#F0FDF4',
-                      border: isSessionWise ? '1.5px solid #BAE6FD' : '1.5px solid #BBF7D0',
-                      borderRadius: 8,
-                      padding: '8px 12px',
-                      marginBottom: 12,
-                      flexWrap: 'wrap',
-                      gap: 8
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 12, fontWeight: 800, color: isSessionWise ? '#0369A1' : '#15803D' }}>
-                          ⚡ Procedure Fee Collection Mode:
-                        </span>
-                        <span style={{ fontSize: 11, color: '#475569' }}>
-                          {isSessionWise
-                            ? `Billing only Session 1 done today (₹${sessionWiseProceduresTotal}). Remaining balance due in future visits.`
-                            : `Billing full ${uniqueProcedures.length}-session protocol package upfront today (₹${fullPackageProceduresTotal}).`}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => updateBilling({ procedureBillingMode: 'session_wise' })}
-                          style={{
-                            border: isSessionWise ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
-                            padding: '4px 12px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                            background: isSessionWise ? '#0284C7' : '#FFFFFF',
-                            color: isSessionWise ? '#FFFFFF' : '#0369A1',
-                            boxShadow: isSessionWise ? '0 1px 4px rgba(2, 132, 199, 0.35)' : 'none'
-                          }}
-                        >
-                          ⚡ Session-Wise (Today: ₹{sessionWiseProceduresTotal})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateBilling({ procedureBillingMode: 'full_package' })}
-                          style={{
-                            border: !isSessionWise ? '1.5px solid #059669' : '1px solid #CBD5E1',
-                            padding: '4px 12px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                            background: !isSessionWise ? '#059669' : '#FFFFFF',
-                            color: !isSessionWise ? '#FFFFFF' : '#047857',
-                            boxShadow: !isSessionWise ? '0 1px 4px rgba(5, 150, 105, 0.35)' : 'none'
-                          }}
-                        >
-                          📦 Full Package (All {uniqueProcedures.length}: ₹{fullPackageProceduresTotal})
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Itemized Line Items */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#475569', marginBottom: 6 }}>
-                    <span>Doctor Consultation Fee:</span>
-                    <span style={{ fontWeight: 700 }}>
-                      {activeSession?.billing.isFoc ? (
-                        <>
-                          <span style={{ textDecoration: 'line-through', color: '#94A3B8', marginRight: 6 }}>₹{activeSession?.billing.consultationFee || 500}</span>
-                          <span style={{ color: '#059669', fontWeight: 800 }}>₹0 (FOC Waived)</span>
-                        </>
-                      ) : (
-                        `₹${activeSession?.billing.consultationFee || 500}`
-                      )}
-                    </span>
-                  </div>
-
-                  {(activeSession?.procedures && activeSession.procedures.length > 0) && (
-                    <div style={{
-                      marginBottom: 8,
-                      padding: '6px 10px',
-                      borderRadius: 6,
-                      background: isSessionWise ? '#F0F9FF' : '#F8FAFC',
-                      border: isSessionWise ? '1px solid #BAE6FD' : '1px solid #E2E8F0'
-                    }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#1E293B', alignItems: 'center' }}>
-                        <div>
-                          <span style={{ fontWeight: 800 }}>
-                            Clinical Procedures ({isSessionWise ? `Session 1 Done of ${uniqueProcedures.length}` : `All ${uniqueProcedures.length} Sessions Upfront`}):
-                          </span>
-                          <span style={{
-                            marginLeft: 8,
-                            fontSize: 10.5,
-                            fontWeight: 800,
-                            padding: '2px 7px',
-                            borderRadius: 12,
-                            background: isSessionWise ? '#E0F2FE' : '#DCFCE7',
-                            color: isSessionWise ? '#0369A1' : '#166534'
-                          }}>
-                            {isSessionWise ? '⚡ Session-Wise' : '📦 Full Package'}
-                          </span>
-                        </div>
-                        <strong style={{ fontSize: 13, color: '#0F172A' }}>₹{proceduresTotal}</strong>
-                      </div>
-                      <div style={{ fontSize: 11, color: isSessionWise ? '#0369A1' : '#059669', marginTop: 3 }}>
-                        {isSessionWise
-                          ? `✓ Collected for Session 1 executed today • Remaining ${uniqueProcedures.length - 1} sessions (₹${proceduresFutureBalance}) will be collected at future visits`
-                          : `✓ Full protocol package prepaid upfront • All ${uniqueProcedures.length} sessions fully covered`}
-                      </div>
-                    </div>
-                  )}
-
-                  {(activeSession?.investigations && activeSession.investigations.length > 0) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#475569', marginBottom: 6 }}>
-                      <span>Lab Investigations ({activeSession.investigations.length}):</span>
-                      <strong>₹{investigationsTotal}</strong>
-                    </div>
-                  )}
-
-                  {pharmacyTotal > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#475569', marginBottom: 6 }}>
-                      <span>Prescribed Pharmacy:</span>
-                      <strong>₹{pharmacyTotal}</strong>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, borderTop: '1px dashed #CBD5E1', borderBottom: '1px solid #E2E8F0', padding: '8px 0', marginBottom: 8, marginTop: 4 }}>
-                    <span style={{ fontWeight: 700 }}>Gross Clinical Subtotal:</span>
-                    <strong>₹{grossSubtotal}</strong>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, borderBottom: '1px solid #E2E8F0', paddingBottom: 8, marginBottom: 8 }}>
-                    <span>Doctor Authorized Discount:</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        style={{ width: 60, padding: '4px 6px', fontSize: 12, textAlign: 'right' }}
-                        className="form-input"
-                        value={activeSession?.billing.discountPercent || 0}
-                        onChange={e => updateBilling({ discountPercent: parseInt(e.target.value) || 0 })}
-                      />
-                      <span>% (₹{discountAmount})</span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 18, fontWeight: 900, color: '#036d92' }}>
-                    <span>Net Bill Receivable at Reception:</span>
-                    <span>₹{netEstimatedBill}</span>
-                  </div>
-                </div>
-
                 {/* Final Action Button */}
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginTop: 18 }}>
                   <button
                     onClick={handleFinalizeSession}
                     className="btn btn-success btn-lg"
                     style={{ padding: '12px 36px', fontSize: 15 }}
                   >
-                    <CheckCircle2 size={18} /> Finalize Consultation & Generate Prescription Print Preview
+                    <CheckCircle2 size={18} /> Finalize Consultation &amp; Generate Prescription Print Preview
                   </button>
                 </div>
               </div>

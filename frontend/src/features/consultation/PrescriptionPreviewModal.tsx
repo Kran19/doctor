@@ -63,16 +63,20 @@ export default function PrescriptionPreviewModal({
                     </div>
 
                     {/* Patient Header */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.2fr', background: '#F8FAFC', padding: 10, borderRadius: 6, marginBottom: 16, fontSize: rxBaseFontSize }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1.25fr', gap: 12, background: '#F8FAFC', padding: 10, borderRadius: 6, marginBottom: 14, fontSize: rxBaseFontSize }}>
                       <div>
                         <div><strong>Patient:</strong> {patient.firstName} {patient.lastName} ({patient.age}Y / {patient.gender})</div>
                         <div><strong>MRD:</strong> {patient.mrdNumber} | Mobile: {patient.mobile}</div>
                         <div style={{ marginTop: 2, fontSize: rxBaseFontSize - 1 }}>
                           <strong>Category:</strong> <span className="badge" style={{ fontSize: 9.5, padding: '1px 6px', background: '#E0F2FE', color: '#0369A1', fontWeight: 700 }}>{activeSession?.diagnosis?.patientCategory || (patient as any).category || 'General OPD'}</span>
-                          <span style={{ marginLeft: 6, color: '#64748B' }}>[Rx Font: {rxFontSize} ({rxBaseFontSize}px)]</span>
                         </div>
                       </div>
                       <div>
+                        {activeSession?.complaints?.presentComplaint && (
+                          <div style={{ marginBottom: 2 }}>
+                            <strong>Chief Complaint:</strong> {activeSession.complaints.presentComplaint}
+                          </div>
+                        )}
                         {activeSession?.diagnosis?.visibility?.diagnosis !== false && (
                           <div>
                             <strong>Diagnosis:</strong> {activeSession?.diagnosis.finalDiagnosis || activeSession?.diagnosis.primaryDiagnosis || (caseId === 'C004-001-22092026' ? 'Tinea corporis' : 'Diagnosis Pending')}
@@ -88,7 +92,12 @@ export default function PrescriptionPreviewModal({
                             )}
                           </div>
                         )}
-                        <div style={{ marginTop: 2 }}><strong>Vitals:</strong> BP {activeSession?.vitals.bpSystolic}/{activeSession?.vitals.bpDiastolic} mmHg | Pulse {activeSession?.vitals.pulse} bpm</div>
+                        <div style={{ marginTop: 2 }}>
+                          <strong>Vitals:</strong> BP {activeSession?.vitals.bpSystolic || '120'}/{activeSession?.vitals.bpDiastolic || '80'} mmHg | Pulse {activeSession?.vitals.pulse || '72'} bpm
+                          {activeSession?.vitals.temperature ? ` | Temp ${activeSession.vitals.temperature}°F` : ''}
+                          {activeSession?.vitals.spo2 ? ` | SpO2 ${activeSession.vitals.spo2}%` : ''}
+                          {activeSession?.vitals.weight ? ` | Wt ${activeSession.vitals.weight} kg` : ''}
+                        </div>
                       </div>
                     </div>
 
@@ -97,63 +106,88 @@ export default function PrescriptionPreviewModal({
                       ℞
                     </div>
 
-                    {/* Medicines List with Exact 10-Column Prescription Layout & Visibility Flags */}
-                    <table style={{ width: '100%', fontSize: rxTableFontSize, marginBottom: 18, borderCollapse: 'collapse' }}>
+                    {/* Medicines List — Clinical Prescription Details Only (No Price / No Billing) */}
+                    <table data-testid="rx-print-medicines-table" style={{ width: '100%', fontSize: rxTableFontSize, marginBottom: 18, borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ borderBottom: '1.5px solid #036d92', background: '#F8FAFC', textAlign: 'left', fontSize: rxTableFontSize - 0.5, textTransform: 'uppercase' }}>
-                          <th style={{ padding: '6px 4px', width: 30, textAlign: 'center' }}>No</th>
-                          <th style={{ padding: '6px 4px' }}>Content / Generic</th>
+                          <th style={{ padding: '6px 4px', width: 28, textAlign: 'center' }}>No</th>
+                          <th style={{ padding: '6px 4px' }}>Drug</th>
+                          <th style={{ padding: '6px 4px' }}>Combination</th>
+                          <th style={{ padding: '6px 4px' }}>Brand</th>
                           <th style={{ padding: '6px 4px' }}>Brand Name</th>
-                          <th style={{ padding: '6px 4px' }}>Company</th>
                           <th style={{ padding: '6px 4px' }}>Dose</th>
                           <th style={{ padding: '6px 4px' }}>Frequency</th>
                           <th style={{ padding: '6px 4px' }}>Days</th>
                           <th style={{ padding: '6px 4px', textAlign: 'center' }}>Total</th>
                           <th style={{ padding: '6px 4px' }}>Instructions</th>
-                          <th style={{ padding: '6px 4px' }}>Price</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {uniquePrescriptions.map((p, idx) => {
-                          const vis = p.visibility || {
-                            generic: true, brandName: true, manufacturer: true, dosage: true,
-                            frequency: true, durationDays: true, totalQty: true, instructions: true, slotNo: true, price: true
-                          };
-                          return (
-                            <tr key={p.id || `print-rx-${idx}`} style={{ borderBottom: '1px solid #E2E8F0' }}>
-                              <td style={{ padding: '6px 4px', textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
-                              <td style={{ padding: '6px 4px', fontWeight: 600 }}>
-                                {vis.generic !== false ? (p.genericName || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px', fontWeight: 700, color: '#036d92' }}>
-                                {vis.brandName !== false ? (p.brandName || p.drugName || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px' }}>
-                                {vis.manufacturer !== false ? (p.manufacturer || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px' }}>
-                                {vis.dosage !== false ? p.dosage : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px' }}>
-                                {vis.frequency !== false ? <span className="badge badge-purple" style={{ fontSize: 10 }}>{p.frequency}</span> : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px' }}>
-                                {vis.durationDays !== false ? p.durationDays : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px', textAlign: 'center', fontWeight: 700 }}>
-                                {vis.totalQty !== false ? p.totalQty : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px', color: '#475569' }}>
-                                {vis.instructions !== false ? p.instructions : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                              <td style={{ padding: '6px 4px', fontWeight: 700 }}>
-                                {(vis.price !== false && vis.slotNo !== false) ? (p.price || p.slotNo || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {uniquePrescriptions.length === 0 ? (
+                          <tr>
+                            <td colSpan={10} style={{ padding: '12px 6px', textAlign: 'center', color: '#64748B', fontStyle: 'italic', borderBottom: '1px solid #E2E8F0' }}>
+                              No medicines prescribed.
+                            </td>
+                          </tr>
+                        ) : (
+                          uniquePrescriptions.map((p, idx) => {
+                            const vis = p.visibility || {
+                              generic: true, brandName: true, manufacturer: true, dosage: true,
+                              frequency: true, durationDays: true, totalQty: true, instructions: true
+                            };
+                            return (
+                              <tr key={p.id || `print-rx-${idx}`} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                                <td style={{ padding: '6px 4px', textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
+                                <td style={{ padding: '6px 4px', fontWeight: 700, color: '#0F172A' }}>
+                                  {p.drugName || p.brandName || '-'}
+                                </td>
+                                <td style={{ padding: '6px 4px', fontWeight: 600 }}>
+                                  {vis.generic !== false ? (p.genericName || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px' }}>
+                                  {vis.manufacturer !== false ? (p.manufacturer || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px', fontWeight: 700, color: '#036d92' }}>
+                                  {vis.brandName !== false ? (p.brandName || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px' }}>
+                                  {vis.dosage !== false ? (p.dosage || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px' }}>
+                                  {vis.frequency !== false ? <span className="badge badge-purple" style={{ fontSize: 10 }}>{p.frequency || '-'}</span> : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px' }}>
+                                  {vis.durationDays !== false ? (p.durationDays || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px', textAlign: 'center', fontWeight: 700 }}>
+                                  {vis.totalQty !== false ? (p.totalQty || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                                <td style={{ padding: '6px 4px', color: '#475569' }}>
+                                  {vis.instructions !== false ? (p.instructions || '-') : <span style={{ color: '#CBD5E1' }}>-</span>}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
+
+                    {/* Ordered Lab Investigations (Clinical Details Only — No Fees) */}
+                    {activeSession?.investigations && activeSession.investigations.length > 0 && (
+                      <div style={{ marginTop: 10, marginBottom: 16, borderTop: '1px dashed #CBD5E1', paddingTop: 10 }}>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: '#0C4A6E', textTransform: 'uppercase', marginBottom: 6 }}>
+                          Advised Lab Investigations ({activeSession.investigations.length})
+                        </div>
+                        <ul style={{ margin: 0, paddingLeft: 18, fontSize: rxTableFontSize, color: '#1E293B', lineHeight: 1.55 }}>
+                          {activeSession.investigations.map((inv: any, iIdx: number) => (
+                            <li key={inv.testId || inv.id || iIdx}>
+                              <strong>{inv.testName}</strong>
+                              {inv.notes ? <span style={{ color: '#475569' }}> — {inv.notes}</span> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     {/* Procedure Consumables & Supplies Prescription (Optional: ONLY shown if added AND Print on Rx = ✓) */}
                     {printableProcedurePrescriptions.length > 0 && (
