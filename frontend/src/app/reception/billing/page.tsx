@@ -26,6 +26,23 @@ import Pagination from '@/components/Pagination';
 
 const UPI_ID = 'medflow@upi';
 
+const formatINR = (val: number) => {
+  const num = Number(val) || 0;
+  const hasDecimals = Math.abs(num % 1) > 0.001;
+  return `₹${num.toLocaleString('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const SOURCE_BADGE: Record<string, { label: string; bg: string; color: string }> = {
+  CONSULTATION: { label: 'Consultation', bg: '#EFF6FF', color: '#1D4ED8' },
+  INVESTIGATION: { label: 'Lab Test', bg: '#F0F9FF', color: '#0369A1' },
+  PROCEDURE: { label: 'Procedure', bg: '#F5F3FF', color: '#6D28D9' },
+  SUPPLY: { label: 'Supply', bg: '#FFFBEB', color: '#B45309' },
+  PHARMACY: { label: 'Medicine', bg: '#FFF7ED', color: '#C2410C' },
+};
+
 interface UnifiedListRow {
   rowKey: string;
   billId?: string;
@@ -61,7 +78,7 @@ export default function BillingPage() {
   const [selectedBillId, setSelectedBillId] = useState<string>('');
   const [remoteSession, setRemoteSession] = useState<any>(null);
   const [remoteProtocol, setRemoteProtocol] = useState<any>(null);
-  const [detailsTab, setDetailsTab] = useState<'ALL' | 'CHARGES' | 'LABS' | 'PROCEDURES' | 'SUPPLIES' | 'MEDICINES' | 'CLINICAL'>('ALL');
+  const [detailsTab, setDetailsTab] = useState<'CHARGES' | 'LABS' | 'PROCEDURES' | 'SUPPLIES' | 'MEDICINES' | 'CLINICAL'>('CHARGES');
   const [showDiscountBox, setShowDiscountBox] = useState(false);
 
   const [error, setError] = useState('');
@@ -595,7 +612,7 @@ export default function BillingPage() {
         } catch {}
       }
       setSelectedBillId(targetBill.id);
-      setDetailsTab('ALL');
+      setDetailsTab('CHARGES');
       setShowDiscountBox(false);
       request.current = generateClientId();
       setTenders([{ mode: 'CASH', amount: totals(targetBill).outstanding }]);
@@ -606,7 +623,7 @@ export default function BillingPage() {
       const created = generateBill(row.caseId);
       if (created) {
         setSelectedBillId(created.id);
-        setDetailsTab('ALL');
+        setDetailsTab('CHARGES');
         setShowDiscountBox(false);
         request.current = generateClientId();
         setTenders([{ mode: 'CASH', amount: totals(created).outstanding }]);
@@ -624,7 +641,7 @@ export default function BillingPage() {
       }
       if (b) {
         setSelectedBillId(b.id);
-        setDetailsTab('ALL');
+        setDetailsTab('CHARGES');
         setShowDiscountBox(false);
         request.current = generateClientId();
         setTenders([{ mode: 'CASH', amount: totals(b).outstanding }]);
@@ -884,51 +901,28 @@ export default function BillingPage() {
       )}
 
       {/* ====================================================================
-          VIEW 2: FULL DETAILS PAGE (when any billing row is clicked)
+          VIEW 2: MODERN BILLING & CHECKOUT DETAIL WORKSPACE
          ==================================================================== */}
       {bill && total ? (
-        <div>
-          {/* Top Sticky Action Header */}
+        <div data-testid="billing-detail-view">
+          {/* Top Breadcrumb & Utility Bar */}
           <div style={{
-            background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14,
-            padding: '16px 20px', marginBottom: 18,
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            flexWrap: 'wrap', gap: 14, boxShadow: '0 2px 8px rgba(15,23,42,0.04)'
+            flexWrap: 'wrap', gap: 10, marginBottom: 14
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => setSelectedBillId('')}
                 className="btn btn-outline btn-sm"
-                style={{ fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8 }}
+                style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8, background: '#FFFFFF', borderColor: '#E2E8F0', color: '#0F172A' }}
               >
-                <ArrowLeft size={15} /> Back to Billing List
+                <ArrowLeft size={14} /> All Bills
               </button>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 42, height: 42, borderRadius: 10, background: '#EEF2FF', color: '#4338CA',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 17
-                }}>
-                  {bill.patientName.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <h1 style={{ margin: 0, fontSize: 19, fontWeight: 900, color: '#0F172A' }}>
-                      {bill.patientName}
-                    </h1>
-                    <span style={{ fontSize: 11.5, fontFamily: 'monospace', fontWeight: 700, color: '#4338CA', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6 }}>
-                      {bill.mrdNumber || 'MRD'}
-                    </span>
-                    <span className={`badge ${bill.lifecycle === 'FINALIZED' ? 'badge-success' : total.outstanding > 0 ? 'badge-danger' : 'badge-warning'}`} style={{ fontSize: 11, fontWeight: 800 }}>
-                      {bill.lifecycle === 'FINALIZED' ? 'FINALIZED' : total.outstanding > 0 ? 'PENDING PAYMENT' : 'DRAFT'}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    Invoice: <strong style={{ fontFamily: 'monospace', color: '#334155' }}>{bill.invoiceNumber || 'Draft'}</strong> • Case: <strong style={{ fontFamily: 'monospace', color: '#334155' }}>{bill.encounterId || '—'}</strong> • Date: {bill.date} • {bill.doctorName || '—'}
-                  </div>
-                </div>
-              </div>
+              <ChevronRight size={14} color="#94A3B8" />
+              <span style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 700, color: '#0F172A' }}>
+                {bill.invoiceNumber || bill.encounterId || 'Draft Invoice'}
+              </span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -940,231 +934,365 @@ export default function BillingPage() {
                       const refreshed = generateBill(bill.encounterId!);
                       setSelectedBillId(refreshed.id);
                       setTenders([{ mode: 'CASH', amount: totals(refreshed).outstanding }]);
-                      setNotice('Synced latest labs, procedures, supplies, and medicines from doctor consultation.');
+                      setNotice('Synced latest charges from doctor consultation.');
                     })
                   }
                   className="btn btn-outline btn-sm"
-                  style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, background: '#FFFFFF', borderColor: '#E2E8F0' }}
                 >
-                  <RefreshCw size={13} /> Sync Consultation
-                </button>
-              )}
-              {total.outstanding > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenSettleModal(bill)}
-                  className="btn btn-primary"
-                  style={{ background: '#16A34A', borderColor: '#16A34A', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  <QrCode size={15} /> Collect ₹{total.outstanding.toFixed(2)}
+                  <RefreshCw size={13} /> Sync Charges
                 </button>
               )}
               <Link
                 href={`/reception/billing/invoice/${bill.id}`}
                 className="btn btn-outline btn-sm"
-                style={{ fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                style={{ fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, background: '#FFFFFF', borderColor: '#E2E8F0', color: '#0F172A' }}
               >
                 <Printer size={14} /> Print Invoice
               </Link>
-              {(bill.lifecycle === 'FINALIZED' || total.outstanding === 0) && (() => {
-                const matchedQ = queue.find(
-                  q =>
-                    (bill.encounterId && (q.caseNumber === bill.encounterId || q.id === bill.encounterId)) ||
-                    (bill.patientId && q.patientId === bill.patientId)
-                );
-                const alreadyDischarged = Boolean(bill.dischargedAt || matchedQ?.status === 'COMPLETED' || matchedQ?.closedAt);
-                const openDischargeSuccess = () =>
-                  setDischargeAlert({
-                    billId: bill.id,
-                    patientName: bill.patientName,
-                    caseId: bill.encounterId || '—',
-                    invoiceNumber: bill.invoiceNumber || bill.encounterId || 'INV',
-                    paidAmount: total.paid > 0 ? total.paid : total.net,
-                  });
+            </div>
+          </div>
 
-                if (alreadyDischarged) {
+          {/* Unified Patient & Financial Hero Banner */}
+          <div
+            data-testid="billing-hero-card"
+            style={{
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: 16,
+              boxShadow: '0 4px 18px rgba(15, 23, 42, 0.04)',
+              marginBottom: 20,
+              overflow: 'hidden'
+            }}
+          >
+            <div style={{
+              padding: '20px 24px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 18
+            }}>
+              {/* Patient Identity */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 15, minWidth: 0 }}>
+                <div style={{
+                  width: 52, height: 52, borderRadius: 14,
+                  background: 'linear-gradient(135deg, #0F172A 0%, #0369A1 100%)',
+                  color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontWeight: 900, fontSize: 19, flexShrink: 0,
+                  boxShadow: '0 4px 12px rgba(3, 105, 161, 0.2)'
+                }}>
+                  {bill.patientName.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'P'}
+                </div>
+
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h1 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0F172A', letterSpacing: '-0.015em' }}>
+                      {bill.patientName}
+                    </h1>
+                    {bill.mrdNumber && (
+                      <span style={{
+                        fontSize: 11.5, fontFamily: 'monospace', fontWeight: 700,
+                        color: '#0369A1', background: '#F0F9FF', border: '1px solid #BAE6FD',
+                        padding: '2px 8px', borderRadius: 6
+                      }}>
+                        {bill.mrdNumber}
+                      </span>
+                    )}
+                    <span style={{
+                      fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999,
+                      background: bill.lifecycle === 'FINALIZED' ? '#ECFDF5' : total.outstanding > 0 ? '#FEF2F2' : '#FFFBEB',
+                      color: bill.lifecycle === 'FINALIZED' ? '#047857' : total.outstanding > 0 ? '#B91C1C' : '#B45309',
+                      border: `1px solid ${bill.lifecycle === 'FINALIZED' ? '#A7F3D0' : total.outstanding > 0 ? '#FECACA' : '#FDE68A'}`
+                    }}>
+                      {bill.lifecycle === 'FINALIZED' ? 'Paid & Request Closed' : total.outstanding > 0 ? 'Payment Pending' : 'Ready to Confirm'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 6, fontSize: 12.5, color: '#64748B' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Stethoscope size={13} color="#0369A1" />
+                      <strong style={{ color: '#334155' }}>{bill.doctorName || 'Consulting Physician'}</strong>
+                    </span>
+                    <span style={{ color: '#CBD5E1' }}>•</span>
+                    <span>Case <strong style={{ fontFamily: 'monospace', color: '#334155' }}>{bill.encounterId || '—'}</strong></span>
+                    <span style={{ color: '#CBD5E1' }}>•</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Calendar size={12.5} /> {bill.date}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hero Balance Due Block */}
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap',
+                background: total.outstanding > 0 ? '#FFF7ED' : '#ECFDF5',
+                border: `1px solid ${total.outstanding > 0 ? '#FED7AA' : '#A7F3D0'}`,
+                borderRadius: 12, padding: '12px 18px'
+              }}>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: total.outstanding > 0 ? '#C2410C' : '#047857' }}>
+                    {total.outstanding > 0 ? 'Balance Payable' : 'Total Settled'}
+                  </div>
+                  <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', color: total.outstanding > 0 ? '#9A3412' : '#065F46', marginTop: 2 }}>
+                    {formatINR(total.outstanding > 0 ? total.outstanding : total.paid || total.net)}
+                  </div>
+                </div>
+
+                {total.outstanding > 0 && bill.lifecycle !== 'FINALIZED' && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenSettleModal(bill)}
+                    className="btn btn-primary"
+                    style={{
+                      background: '#059669', borderColor: '#059669', fontWeight: 800,
+                      padding: '10px 16px', borderRadius: 10, fontSize: 13,
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      boxShadow: '0 4px 12px rgba(5, 150, 105, 0.25)'
+                    }}
+                  >
+                    <QrCode size={15} /> Quick UPI / Cash
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Clean 4-Metric Financial Summary Bar */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              borderTop: '1px solid #F1F5F9',
+              background: '#F8FAFC',
+              padding: '12px 24px',
+              gap: 14
+            }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Gross Charges</div>
+                <div style={{ fontSize: 15.5, fontWeight: 800, color: '#0F172A', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>{formatINR(total.gross)}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Discount / FOC</div>
+                <div style={{ fontSize: 15.5, fontWeight: 800, color: total.discount + total.foc > 0 ? '#D97706' : '#64748B', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                  {total.discount + total.foc > 0 ? `-${formatINR(total.discount + total.foc)}` : '₹0'}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Paid So Far</div>
+                <div style={{ fontSize: 15.5, fontWeight: 800, color: '#059669', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>{formatINR(total.paid)}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Balance Due</div>
+                <div style={{ fontSize: 15.5, fontWeight: 900, color: total.outstanding > 0 ? '#DC2626' : '#059669', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                  {formatINR(total.outstanding)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 2-Column Checkout Workspace */}
+          <div className="billing-checkout-grid">
+            {/* LEFT COLUMN: Clean Tabbed Invoice & Clinical Details */}
+            <div style={{
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: 16,
+              overflow: 'hidden',
+              boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)'
+            }}>
+              {/* Segmented Tab Header */}
+              <div style={{
+                display: 'flex', gap: 4, padding: '10px 14px',
+                background: '#F8FAFC', borderBottom: '1px solid #E2E8F0',
+                overflowX: 'auto'
+              }}>
+                {[
+                  { key: 'CHARGES', label: 'Itemized Bill', icon: <FileText size={13.5} />, count: bill.items.length },
+                  { key: 'MEDICINES', label: 'Medicines', icon: <Pill size={13.5} />, count: encounterDetails?.medicines.length || 0 },
+                  { key: 'LABS', label: 'Lab Tests', icon: <TestTube2 size={13.5} />, count: encounterDetails?.labs.length || 0 },
+                  { key: 'PROCEDURES', label: 'Procedures', icon: <Syringe size={13.5} />, count: encounterDetails?.procedures.length || 0 },
+                  { key: 'SUPPLIES', label: 'Supplies', icon: <Scissors size={13.5} />, count: encounterDetails?.supplies.length || 0 },
+                  { key: 'CLINICAL', label: 'Clinical Notes', icon: <Stethoscope size={13.5} />, count: null },
+                ].map(t => {
+                  const active = detailsTab === t.key;
                   return (
                     <button
+                      key={t.key}
                       type="button"
-                      onClick={openDischargeSuccess}
-                      title="View payment & closure confirmation"
+                      data-testid={`billing-detail-tab-${t.key.toLowerCase()}`}
+                      onClick={() => setDetailsTab(t.key as any)}
                       style={{
-                        padding: '5px 11px',
-                        borderRadius: 999,
-                        border: '1px solid #A7F3D0',
-                        background: '#ECFDF5',
-                        color: '#047857',
-                        fontSize: 11.5,
-                        fontWeight: 700,
+                        border: 'none',
+                        padding: '7px 12px',
+                        borderRadius: 8,
+                        fontSize: 12.5,
+                        fontWeight: active ? 700 : 600,
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 5,
+                        gap: 6,
+                        background: active ? '#0F172A' : 'transparent',
+                        color: active ? '#FFFFFF' : '#475569',
                         transition: 'all 0.15s ease'
                       }}
                     >
-                      <CheckCircle2 size={13} /> Paid &amp; Request Closed
+                      {t.icon}
+                      <span>{t.label}</span>
+                      {t.count !== null && (
+                        <span style={{
+                          background: active ? 'rgba(255,255,255,0.2)' : '#E2E8F0',
+                          color: active ? '#FFFFFF' : '#334155',
+                          padding: '1px 6px', borderRadius: 999, fontSize: 10.5, fontWeight: 800
+                        }}>
+                          {t.count}
+                        </span>
+                      )}
                     </button>
                   );
-                }
-                return null;
-              })()}
-            </div>
-          </div>
-
-          {/* 4-Card Financial Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 18 }}>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>Gross Total</div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: '#0F172A', marginTop: 4 }}>₹{total.gross.toFixed(2)}</div>
-            </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>Discount / FOC</div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: total.discount + total.foc > 0 ? '#D97706' : '#64748B', marginTop: 4 }}>
-                ₹{(total.discount + total.foc).toFixed(2)}
-              </div>
-            </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>Paid Amount</div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: '#059669', marginTop: 4 }}>₹{total.paid.toFixed(2)}</div>
-            </div>
-            <div style={{
-              background: total.outstanding > 0 ? '#FEF2F2' : '#ECFDF5',
-              border: `1.5px solid ${total.outstanding > 0 ? '#FCA5A5' : '#6EE7B7'}`,
-              borderRadius: 12, padding: '14px 16px'
-            }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: total.outstanding > 0 ? '#DC2626' : '#059669', textTransform: 'uppercase' }}>
-                Balance Due
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: total.outstanding > 0 ? '#B91C1C' : '#047857', marginTop: 4 }}>
-                ₹{total.outstanding.toFixed(2)}
-              </div>
-            </div>
-          </div>
-
-          {/* 2-Column Main Workspace: Left = Itemized & Clinical Details, Right = Payment & Ledger */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.7fr) minmax(320px, 1fr)', gap: 18, alignItems: 'start' }} className="grid-two-column">
-            {/* LEFT COLUMN: Detail Tabs + Sections */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, overflow: 'hidden' }}>
-              <div style={{
-                display: 'flex', gap: 6, padding: '12px 16px', background: '#F8FAFC',
-                borderBottom: '1px solid #E2E8F0', flexWrap: 'wrap'
-              }}>
-                {[
-                  { key: 'ALL', label: 'All Details', icon: <Layers size={13} />, count: null },
-                  { key: 'CHARGES', label: 'Charges', icon: <FileText size={13} />, count: bill.items.length },
-                  { key: 'LABS', label: 'Lab Tests', icon: <TestTube2 size={13} />, count: encounterDetails?.labs.length || 0 },
-                  { key: 'PROCEDURES', label: 'Procedures', icon: <Syringe size={13} />, count: encounterDetails?.procedures.length || 0 },
-                  { key: 'SUPPLIES', label: 'Supplies', icon: <Scissors size={13} />, count: encounterDetails?.supplies.length || 0 },
-                  { key: 'MEDICINES', label: 'Medicines', icon: <Pill size={13} />, count: encounterDetails?.medicines.length || 0 },
-                  { key: 'CLINICAL', label: 'Clinical Summary', icon: <Stethoscope size={13} />, count: null },
-                ].map(t => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => setDetailsTab(t.key as any)}
-                    className={`chip ${detailsTab === t.key ? 'active' : ''}`}
-                    style={{
-                      padding: '6px 11px', fontSize: 12, fontWeight: 700,
-                      display: 'inline-flex', alignItems: 'center', gap: 5, borderRadius: 8
-                    }}
-                  >
-                    {t.icon}
-                    <span>{t.label}</span>
-                    {t.count !== null && (
-                      <span style={{
-                        background: detailsTab === t.key ? 'rgba(255,255,255,0.28)' : '#E2E8F0',
-                        color: detailsTab === t.key ? '#FFFFFF' : '#334155',
-                        padding: '0px 6px', borderRadius: 999, fontSize: 11, fontWeight: 800
-                      }}>
-                        {t.count}
-                      </span>
-                    )}
-                  </button>
-                ))}
+                })}
               </div>
 
-              <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {/* 1. Itemized Service Charges */}
-                {(detailsTab === 'ALL' || detailsTab === 'CHARGES') && (
+              <div style={{ padding: 20 }}>
+                {/* TAB 1: Itemized Service Charges (Clean Invoice Table + Totals Footer) */}
+                {detailsTab === 'CHARGES' && (
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                      <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <FileText size={16} color="#4338CA" /> Itemized Service Charges ({bill.items.length})
-                      </h3>
-                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A' }}>Subtotal: ₹{total.gross.toFixed(2)}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+                      <div>
+                        <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0F172A' }}>
+                          Invoice Breakdown
+                        </h2>
+                        <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                          All billable consultation, lab, procedure, supply, and medicine charges
+                        </div>
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '4px 10px', borderRadius: 999 }}>
+                        {bill.items.length} {bill.items.length === 1 ? 'Item' : 'Items'}
+                      </span>
                     </div>
 
-                    <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                    <div style={{ border: '1px solid #E2E8F0', borderRadius: 12, overflowX: 'auto' }}>
+                      <table style={{ width: '100%', minWidth: 460, borderCollapse: 'collapse', fontSize: 13 }}>
                         <thead>
-                          <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                            <th style={{ padding: '9px 12px' }}>Service / Item</th>
-                            <th style={{ padding: '9px 12px', textAlign: 'center', width: 64 }}>Qty</th>
-                            <th style={{ padding: '9px 12px', textAlign: 'right', width: 100 }}>Rate</th>
-                            <th style={{ padding: '9px 12px', textAlign: 'right', width: 110 }}>Total</th>
+                          <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            <th style={{ padding: '10px 14px' }}>Service / Description</th>
+                            <th style={{ padding: '10px 12px', textAlign: 'center', width: 64 }}>Qty</th>
+                            <th style={{ padding: '10px 12px', textAlign: 'right', width: 105 }}>Unit Rate</th>
+                            <th style={{ padding: '10px 14px', textAlign: 'right', width: 115 }}>Amount</th>
                           </tr>
                         </thead>
                         <tbody>
                           {bill.items.length === 0 ? (
                             <tr>
-                              <td colSpan={4} style={{ padding: 18, textAlign: 'center', color: '#64748B' }}>No line items recorded.</td>
+                              <td colSpan={4} style={{ padding: 28, textAlign: 'center', color: '#64748B' }}>
+                                No billable items recorded yet.
+                              </td>
                             </tr>
                           ) : (
-                            bill.items.map(i => (
-                              <tr key={i.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                <td style={{ padding: '10px 12px' }}>
-                                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{i.name}</div>
-                                  <span style={{ fontSize: 10.5, color: '#64748B', background: '#F1F5F9', padding: '1px 6px', borderRadius: 4 }}>
-                                    {i.sourceType}
-                                  </span>
-                                </td>
-                                <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700 }}>{i.quantity}</td>
-                                <td style={{ padding: '10px 12px', textAlign: 'right', color: '#475569' }}>₹{i.unitPrice.toFixed(2)}</td>
-                                <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>₹{i.total.toFixed(2)}</td>
-                              </tr>
-                            ))
+                            bill.items.map(i => {
+                              const badge = SOURCE_BADGE[i.sourceType || ''] || { label: i.sourceType || 'Charge', bg: '#F1F5F9', color: '#475569' };
+                              return (
+                                <tr key={i.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                  <td style={{ padding: '12px 14px' }}>
+                                    <div style={{ fontWeight: 700, color: '#0F172A', lineHeight: 1.35 }}>{i.name}</div>
+                                    <span style={{
+                                      display: 'inline-block', marginTop: 4, fontSize: 10.5, fontWeight: 700,
+                                      background: badge.bg, color: badge.color, padding: '1px 7px', borderRadius: 5
+                                    }}>
+                                      {badge.label}
+                                    </span>
+                                  </td>
+                                  <td style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 700, color: '#334155' }}>
+                                    ×{i.quantity}
+                                  </td>
+                                  <td style={{ padding: '12px 12px', textAlign: 'right', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                                    {formatINR(i.unitPrice)}
+                                  </td>
+                                  <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
+                                    {formatINR(i.total)}
+                                  </td>
+                                </tr>
+                              );
+                            })
                           )}
                         </tbody>
                       </table>
                     </div>
+
+                    {/* Clean Totals Summary Footer */}
+                    <div style={{
+                      marginTop: 14,
+                      background: '#F8FAFC',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: 12,
+                      padding: '14px 18px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7,
+                      fontSize: 13
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+                        <span>Subtotal</span>
+                        <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatINR(total.gross)}</strong>
+                      </div>
+                      {total.discount + total.foc > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#D97706' }}>
+                          <span>Discount / FOC</span>
+                          <strong style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatINR(total.discount + total.foc)}</strong>
+                        </div>
+                      )}
+                      {total.paid > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669' }}>
+                          <span>Amount Paid</span>
+                          <strong style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatINR(total.paid)}</strong>
+                        </div>
+                      )}
+                      <div style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        paddingTop: 9, marginTop: 3, borderTop: '1px dashed #CBD5E1',
+                        fontSize: 15.5, fontWeight: 900, color: total.outstanding > 0 ? '#0F172A' : '#059669'
+                      }}>
+                        <span>{total.outstanding > 0 ? 'Net Balance Due' : 'Balance Due (Settled)'}</span>
+                        <span style={{ fontSize: 18, fontVariantNumeric: 'tabular-nums', color: total.outstanding > 0 ? '#DC2626' : '#059669' }}>
+                          {formatINR(total.outstanding)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 )}
 
-                {/* 2. Lab Tests */}
-                {(detailsTab === 'ALL' || detailsTab === 'LABS') && encounterDetails && (
+                {/* TAB 2: Lab Tests */}
+                {detailsTab === 'LABS' && encounterDetails && (
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                      <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <TestTube2 size={16} color="#0284C7" /> Lab Diagnostics ({encounterDetails.labs.length})
-                      </h3>
-                    </div>
+                    <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <TestTube2 size={16} color="#0284C7" /> Lab Diagnostics ({encounterDetails.labs.length})
+                    </h2>
                     {encounterDetails.labs.length === 0 ? (
-                      <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 12.5 }}>
+                      <div style={{ padding: 28, textAlign: 'center', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 13 }}>
                         No laboratory tests ordered for this visit.
                       </div>
                     ) : (
-                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
+                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflowX: 'auto' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                           <thead>
                             <tr style={{ background: '#F0F9FF', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#0369A1' }}>
-                              <th style={{ padding: '8px 12px' }}>Test</th>
-                              <th style={{ padding: '8px 12px' }}>Category</th>
-                              <th style={{ padding: '8px 12px', textAlign: 'center' }}>Status</th>
-                              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Rate</th>
+                              <th style={{ padding: '9px 12px' }}>Test</th>
+                              <th style={{ padding: '9px 12px' }}>Category</th>
+                              <th style={{ padding: '9px 12px', textAlign: 'center' }}>Status</th>
+                              <th style={{ padding: '9px 12px', textAlign: 'right' }}>Rate</th>
                             </tr>
                           </thead>
                           <tbody>
                             {encounterDetails.labs.map(lab => (
                               <tr key={lab.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                <td style={{ padding: '9px 12px', fontWeight: 700, color: '#0F172A' }}>{lab.name}</td>
-                                <td style={{ padding: '9px 12px', color: '#475569' }}>{lab.category}</td>
-                                <td style={{ padding: '9px 12px', textAlign: 'center' }}>
+                                <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0F172A' }}>{lab.name}</td>
+                                <td style={{ padding: '10px 12px', color: '#475569' }}>{lab.category}</td>
+                                <td style={{ padding: '10px 12px', textAlign: 'center' }}>
                                   <span className={`badge ${lab.status === 'COMPLETED' ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: 10.5 }}>
                                     {lab.status}
                                   </span>
                                 </td>
-                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 800 }}>₹{lab.price.toFixed(2)}</td>
+                                <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>{formatINR(lab.price)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1174,27 +1302,27 @@ export default function BillingPage() {
                   </div>
                 )}
 
-                {/* 3. Procedures */}
-                {(detailsTab === 'ALL' || detailsTab === 'PROCEDURES') && encounterDetails && (
+                {/* TAB 3: Procedures */}
+                {detailsTab === 'PROCEDURES' && encounterDetails && (
                   <div>
-                    <h3 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
                       <Syringe size={16} color="#7C3AED" /> Procedures ({encounterDetails.procedures.length})
-                    </h3>
+                    </h2>
                     {encounterDetails.procedures.length === 0 ? (
-                      <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 12.5 }}>
-                        No procedures recorded for this visit.
+                      <div style={{ padding: 28, textAlign: 'center', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 13 }}>
+                        No clinical procedures recorded for this visit.
                       </div>
                     ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                         {encounterDetails.procedures.map(p => (
-                          <div key={p.id} style={{ background: '#FAF5FF', border: '1px solid #E9D5FF', borderRadius: 10, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                          <div key={p.id} style={{ background: '#FAF5FF', border: '1px solid #E9D5FF', borderRadius: 10, padding: '12px 15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                             <div>
                               <div style={{ fontWeight: 800, fontSize: 13.5, color: '#4C1D95' }}>{p.name}</div>
-                              <div style={{ fontSize: 11.5, color: '#6D28D9', marginTop: 2 }}>
+                              <div style={{ fontSize: 12, color: '#6D28D9', marginTop: 2 }}>
                                 {[p.sessions, p.status, p.notes].filter(Boolean).join(' • ')}
                               </div>
                             </div>
-                            <div style={{ fontWeight: 900, fontSize: 14.5, color: '#4C1D95' }}>₹{p.price.toFixed(2)}</div>
+                            <div style={{ fontWeight: 900, fontSize: 15, color: '#4C1D95', fontVariantNumeric: 'tabular-nums' }}>{formatINR(p.price)}</div>
                           </div>
                         ))}
                       </div>
@@ -1202,34 +1330,34 @@ export default function BillingPage() {
                   </div>
                 )}
 
-                {/* 3b. Procedure Supplies */}
-                {(detailsTab === 'ALL' || detailsTab === 'SUPPLIES') && encounterDetails && (
+                {/* TAB 4: Procedure Supplies */}
+                {detailsTab === 'SUPPLIES' && encounterDetails && (
                   <div>
-                    <h3 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
                       <Scissors size={16} color="#D97706" /> Procedure Supplies ({encounterDetails.supplies.length})
-                    </h3>
+                    </h2>
                     {encounterDetails.supplies.length === 0 ? (
-                      <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 12.5 }}>
-                        No procedure supplies requested for this visit.
+                      <div style={{ padding: 28, textAlign: 'center', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 13 }}>
+                        No procedure supplies recorded for this visit.
                       </div>
                     ) : (
-                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
+                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflowX: 'auto' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                           <thead>
                             <tr style={{ background: '#FFFBEB', borderBottom: '1px solid #FDE68A', textAlign: 'left', color: '#92400E' }}>
-                              <th style={{ padding: '8px 12px' }}>Supply Item</th>
-                              <th style={{ padding: '8px 12px' }}>Code / Category</th>
-                              <th style={{ padding: '8px 12px', textAlign: 'center' }}>Qty</th>
-                              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Total</th>
+                              <th style={{ padding: '9px 12px' }}>Supply Item</th>
+                              <th style={{ padding: '9px 12px' }}>Code / Category</th>
+                              <th style={{ padding: '9px 12px', textAlign: 'center' }}>Qty</th>
+                              <th style={{ padding: '9px 12px', textAlign: 'right' }}>Total</th>
                             </tr>
                           </thead>
                           <tbody>
                             {encounterDetails.supplies.map(sup => (
                               <tr key={sup.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                <td style={{ padding: '9px 12px', fontWeight: 700, color: '#0F172A' }}>{sup.name}</td>
-                                <td style={{ padding: '9px 12px', color: '#475569' }}>{[sup.code, sup.category].filter(Boolean).join(' • ') || '—'}</td>
-                                <td style={{ padding: '9px 12px', textAlign: 'center', fontWeight: 700 }}>{sup.quantity} {sup.unit}</td>
-                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 800 }}>₹{sup.total.toFixed(2)}</td>
+                                <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0F172A' }}>{sup.name}</td>
+                                <td style={{ padding: '10px 12px', color: '#475569' }}>{[sup.code, sup.category].filter(Boolean).join(' • ') || '—'}</td>
+                                <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700 }}>{sup.quantity} {sup.unit}</td>
+                                <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>{formatINR(sup.total)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1239,34 +1367,34 @@ export default function BillingPage() {
                   </div>
                 )}
 
-                {/* 4. Medicines */}
-                {(detailsTab === 'ALL' || detailsTab === 'MEDICINES') && encounterDetails && (
+                {/* TAB 5: Prescribed Medicines */}
+                {detailsTab === 'MEDICINES' && encounterDetails && (
                   <div>
-                    <h3 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
                       <Pill size={16} color="#EA580C" /> Prescribed Medicines ({encounterDetails.medicines.length})
-                    </h3>
+                    </h2>
                     {encounterDetails.medicines.length === 0 ? (
-                      <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 12.5 }}>
+                      <div style={{ padding: 28, textAlign: 'center', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1', color: '#64748B', fontSize: 13 }}>
                         No medicines recorded for this visit.
                       </div>
                     ) : (
-                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
+                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflowX: 'auto' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                           <thead>
                             <tr style={{ background: '#FFF7ED', borderBottom: '1px solid #FED7AA', textAlign: 'left', color: '#9A3412' }}>
-                              <th style={{ padding: '8px 12px' }}>Medicine</th>
-                              <th style={{ padding: '8px 12px' }}>Dosage / Freq</th>
-                              <th style={{ padding: '8px 12px', textAlign: 'center' }}>Qty</th>
-                              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Price</th>
+                              <th style={{ padding: '9px 12px' }}>Medicine</th>
+                              <th style={{ padding: '9px 12px' }}>Dosage / Freq</th>
+                              <th style={{ padding: '9px 12px', textAlign: 'center' }}>Qty</th>
+                              <th style={{ padding: '9px 12px', textAlign: 'right' }}>Price</th>
                             </tr>
                           </thead>
                           <tbody>
                             {encounterDetails.medicines.map(rx => (
                               <tr key={rx.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                <td style={{ padding: '9px 12px', fontWeight: 700, color: '#0F172A' }}>{rx.drugName}</td>
-                                <td style={{ padding: '9px 12px', color: '#475569' }}>{rx.dosage} • {rx.frequency}</td>
-                                <td style={{ padding: '9px 12px', textAlign: 'center', fontWeight: 700 }}>{rx.totalQty}</td>
-                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 800 }}>₹{rx.price.toFixed(2)}</td>
+                                <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0F172A' }}>{rx.drugName}</td>
+                                <td style={{ padding: '10px 12px', color: '#475569' }}>{rx.dosage} • {rx.frequency}</td>
+                                <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700 }}>{rx.totalQty}</td>
+                                <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>{formatINR(rx.price)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1276,28 +1404,28 @@ export default function BillingPage() {
                   </div>
                 )}
 
-                {/* 5. Clinical Summary */}
-                {(detailsTab === 'ALL' || detailsTab === 'CLINICAL') && encounterDetails && (
+                {/* TAB 6: Clinical Notes */}
+                {detailsTab === 'CLINICAL' && encounterDetails && (
                   <div>
-                    <h3 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <Stethoscope size={16} color="#059669" /> Attending Doctor &amp; Clinical Summary
-                    </h3>
-                    <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <Stethoscope size={16} color="#059669" /> Clinical Summary
+                    </h2>
+                    <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <div>
-                          <div style={{ fontWeight: 800, fontSize: 14, color: '#0F172A' }}>{encounterDetails.consultant.name}</div>
-                          <div style={{ fontSize: 12, color: '#64748B' }}>
+                          <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0F172A' }}>{encounterDetails.consultant.name}</div>
+                          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
                             {[encounterDetails.consultant.specialization, encounterDetails.consultant.qualification, encounterDetails.consultant.room].filter(Boolean).join(' • ')}
                           </div>
                         </div>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: '#4338CA', background: '#EEF2FF', padding: '3px 10px', borderRadius: 999 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0369A1', background: '#E0F2FE', padding: '3px 10px', borderRadius: 999 }}>
                           {encounterDetails.visitType}
                         </span>
                       </div>
 
                       {encounterDetails.complaint && (
-                        <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, color: '#78350F' }}>
-                          <strong><ClipboardList size={12} style={{ display: 'inline', marginRight: 4 }} />Chief Complaint:</strong> {encounterDetails.complaint}
+                        <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '9px 12px', fontSize: 12.5, color: '#78350F' }}>
+                          <strong>Chief Complaint:</strong> {encounterDetails.complaint}
                         </div>
                       )}
 
@@ -1310,7 +1438,7 @@ export default function BillingPage() {
                             { k: 'SpO2', v: encounterDetails.vitals.spo2 },
                             { k: 'Weight', v: encounterDetails.vitals.weight },
                           ].map(vt => (
-                            <div key={vt.k} style={{ background: '#FFFFFF', border: '1px solid #DCFCE7', borderRadius: 6, padding: '5px 10px', fontSize: 11.5 }}>
+                            <div key={vt.k} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '6px 10px', fontSize: 12 }}>
                               <span style={{ color: '#64748B', fontWeight: 600 }}>{vt.k}: </span>
                               <strong style={{ color: '#0F172A' }}>{vt.v}</strong>
                             </div>
@@ -1319,18 +1447,18 @@ export default function BillingPage() {
                       )}
 
                       {encounterDetails.diagnosis && (
-                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 12px', fontSize: 12.5 }}>
+                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', fontSize: 12.5 }}>
                           <strong>Diagnosis:</strong> {encounterDetails.diagnosis}
                           {encounterDetails.icd10 && (
-                            <span style={{ marginLeft: 8, fontSize: 11, fontFamily: 'monospace', color: '#4338CA', fontWeight: 700 }}>
+                            <span style={{ marginLeft: 8, fontSize: 11, fontFamily: 'monospace', color: '#0369A1', fontWeight: 700 }}>
                               ({encounterDetails.icd10})
                             </span>
                           )}
                           {encounterDetails.advice && (
-                            <div style={{ color: '#475569', marginTop: 4 }}><strong>Advice:</strong> {encounterDetails.advice}</div>
+                            <div style={{ color: '#475569', marginTop: 5 }}><strong>Advice:</strong> {encounterDetails.advice}</div>
                           )}
                           {encounterDetails.followUpDate && (
-                            <div style={{ color: '#0369A1', fontWeight: 700, marginTop: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <div style={{ color: '#0369A1', fontWeight: 700, marginTop: 5, display: 'flex', alignItems: 'center', gap: 5 }}>
                               <Calendar size={12} /> Follow-Up: {encounterDetails.followUpDate}
                             </div>
                           )}
@@ -1342,54 +1470,150 @@ export default function BillingPage() {
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Payment Settlement, Discount & Ledger */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {/* Collect Payment Card */}
-              {bill.lifecycle !== 'FINALIZED' && (
-                <div style={{ background: '#FFFFFF', border: '1.5px solid #CBD5E1', borderRadius: 14, padding: 18 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <CreditCard size={17} color="#16A34A" /> Collect Payment
-                    </h3>
+            {/* RIGHT COLUMN: Sticky Payment Checkout & Ledger */}
+            <div className="billing-checkout-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {bill.lifecycle === 'FINALIZED' ? (
+                <div style={{
+                  background: 'linear-gradient(135deg, #ECFDF5 0%, #F0FDF4 100%)',
+                  border: '1.5px solid #86EFAC',
+                  borderRadius: 16,
+                  padding: 20,
+                  textAlign: 'center',
+                  boxShadow: '0 4px 14px rgba(5, 150, 105, 0.08)'
+                }}>
+                  <div style={{
+                    width: 48, height: 48, borderRadius: '50%', background: '#059669', color: '#FFFFFF',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px'
+                  }}>
+                    <CheckCircle2 size={26} />
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: '#065F46' }}>Payment Confirmed &amp; Closed</div>
+                  <div style={{ fontSize: 12.5, color: '#047857', marginTop: 4 }}>
+                    Total collected: <strong>{formatINR(total.paid || total.net)}</strong>
+                  </div>
+                  <Link
+                    href={`/reception/billing/invoice/${bill.id}`}
+                    className="btn btn-primary"
+                    style={{
+                      marginTop: 14, width: '100%', justifyContent: 'center', textDecoration: 'none',
+                      background: '#059669', borderColor: '#059669', fontWeight: 800,
+                      display: 'inline-flex', alignItems: 'center', gap: 6
+                    }}
+                  >
+                    <Printer size={15} /> Print Official Invoice
+                  </Link>
+                </div>
+              ) : (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 16,
+                  padding: 20,
+                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0F172A' }}>
+                        Collect Payment
+                      </h3>
+                      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                        Select method &amp; confirm to close visit
+                      </div>
+                    </div>
                     {total.outstanding > 0 && (
                       <button
                         type="button"
                         onClick={() => handleOpenSettleModal(bill)}
-                        className="btn btn-primary btn-sm"
-                        style={{ background: '#16A34A', borderColor: '#16A34A', fontWeight: 800, fontSize: 11.5 }}
+                        className="btn btn-outline btn-sm"
+                        style={{ fontSize: 11.5, fontWeight: 700, borderColor: '#BAE6FD', background: '#F0F9FF', color: '#0369A1', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                       >
-                        <QrCode size={13} /> Quick QR / Cash
+                        <QrCode size={13} /> UPI QR
                       </button>
                     )}
                   </div>
 
-                  {/* Multi-Tender Splits */}
+                  {/* Quick Payment Mode Pills for Single-Tender Flow */}
+                  {tenders.length === 1 && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 12 }}>
+                      {([
+                        { mode: 'CASH' as PaymentMode, label: 'Cash', Icon: Banknote },
+                        { mode: 'UPI' as PaymentMode, label: 'UPI', Icon: Smartphone },
+                        { mode: 'CARD' as PaymentMode, label: 'Card', Icon: CreditCard },
+                        { mode: 'BANK_TRANSFER' as PaymentMode, label: 'Bank', Icon: Building2 },
+                      ]).map(({ mode, label, Icon }) => {
+                        const active = tenders[0].mode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setTenders([{ ...tenders[0], mode }])}
+                            style={{
+                              padding: '8px 6px',
+                              borderRadius: 9,
+                              border: active ? '2px solid #0F172A' : '1px solid #E2E8F0',
+                              background: active ? '#0F172A' : '#F8FAFC',
+                              color: active ? '#FFFFFF' : '#475569',
+                              fontWeight: 700,
+                              fontSize: 11.5,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              gap: 4
+                            }}
+                          >
+                            <Icon size={15} />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Tender Inputs */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
                     {tenders.map((t, index) => (
-                      <div key={index} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          <select
-                            aria-label={`Payment mode ${index + 1}`}
-                            value={t.mode}
-                            onChange={e => setTenders(tenders.map((v, i) => (i === index ? { ...v, mode: e.target.value as PaymentMode } : v)))}
-                            className="form-select"
-                            style={{ flex: 1, height: 34, fontSize: 12.5, fontWeight: 700 }}
-                          >
-                            {(['CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'REMOTE_PAYMENT'] as PaymentMode[]).map(m => (
-                              <option key={m} value={m}>{m}</option>
-                            ))}
-                          </select>
-                          <input
-                            aria-label={`Payment amount ${index + 1}`}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={t.amount}
-                            onChange={e => setTenders(tenders.map((v, i) => (i === index ? { ...v, amount: Number(e.target.value) } : v)))}
-                            className="form-input"
-                            style={{ width: 110, height: 34, fontSize: 13, fontWeight: 800 }}
-                            placeholder="₹"
-                          />
+                      <div key={index} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          {tenders.length > 1 && (
+                            <select
+                              aria-label={`Payment mode ${index + 1}`}
+                              value={t.mode}
+                              onChange={e => setTenders(tenders.map((v, i) => (i === index ? { ...v, mode: e.target.value as PaymentMode } : v)))}
+                              className="form-select"
+                              style={{ flex: 1, height: 36, fontSize: 12.5, fontWeight: 700 }}
+                            >
+                              {(['CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'REMOTE_PAYMENT'] as PaymentMode[]).map(m => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </select>
+                          )}
+                          <div style={{ position: 'relative', flex: 1 }}>
+                            <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', fontWeight: 800, color: '#64748B', fontSize: 13.5 }}>₹</span>
+                            <input
+                              aria-label={`Payment amount ${index + 1}`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={t.amount}
+                              onChange={e => setTenders(tenders.map((v, i) => (i === index ? { ...v, amount: Number(e.target.value) } : v)))}
+                              className="form-input"
+                              style={{ width: '100%', paddingLeft: 24, height: 38, fontSize: 15, fontWeight: 800, background: '#FFFFFF' }}
+                              placeholder="0"
+                            />
+                          </div>
+                          {tenders.length === 1 && total.outstanding > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setTenders([{ ...t, amount: total.outstanding }])}
+                              style={{
+                                height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #BAE6FD',
+                                background: '#F0F9FF', color: '#0369A1', fontSize: 11.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap'
+                              }}
+                            >
+                              Full Due
+                            </button>
+                          )}
                           {tenders.length > 1 && (
                             <button
                               type="button"
@@ -1403,37 +1627,81 @@ export default function BillingPage() {
                         {t.mode !== 'CASH' && (
                           <input
                             aria-label={`Reference ${index + 1}`}
-                            placeholder="Txn / UTR / Auth Reference (optional)"
+                            placeholder={`${t.mode} Reference / UTR / Auth Code (optional)`}
                             value={t.reference || ''}
                             onChange={e => setTenders(tenders.map((v, i) => (i === index ? { ...v, reference: e.target.value } : v)))}
                             className="form-input"
-                            style={{ height: 32, fontSize: 12 }}
+                            style={{ height: 34, fontSize: 12, background: '#FFFFFF' }}
                           />
                         )}
                       </div>
                     ))}
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                     <button
                       type="button"
                       onClick={() => setTenders([...tenders, { mode: 'UPI', amount: 0 }])}
-                      className="btn btn-ghost btn-sm"
-                      style={{ fontSize: 11.5, fontWeight: 700, padding: '4px 8px' }}
+                      style={{ background: 'none', border: 'none', color: '#0369A1', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0 }}
                     >
                       <Plus size={13} /> Split Payment
                     </button>
-                    {total.outstanding > 0 && (
+                    {bill.encounterId && (
                       <button
                         type="button"
-                        onClick={() => setTenders([{ mode: 'CASH', amount: total.outstanding }])}
-                        className="btn btn-ghost btn-sm"
-                        style={{ fontSize: 11.5, fontWeight: 700, color: '#4338CA', padding: '4px 8px' }}
+                        onClick={() => setShowDiscountBox(v => !v)}
+                        style={{ background: 'none', border: 'none', color: '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0 }}
                       >
-                        Fill Full (₹{total.outstanding.toFixed(0)})
+                        <ShieldCheck size={13} color="#0369A1" />
+                        {showDiscountBox ? 'Hide Discount' : 'Discount / FOC'}
                       </button>
                     )}
                   </div>
+
+                  {showDiscountBox && bill.encounterId && (
+                    <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 8, background: '#F8FAFC', padding: 12, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <select
+                          aria-label="Adjustment type"
+                          value={kind}
+                          onChange={e => setKind(e.target.value as typeof kind)}
+                          className="form-select"
+                          style={{ height: 34, fontSize: 12 }}
+                        >
+                          <option value="AMOUNT">Amount (₹)</option>
+                          <option value="PERCENT">Percent (%)</option>
+                          <option value="FOC">FOC (Free)</option>
+                        </select>
+                        <input
+                          aria-label="Adjustment amount"
+                          type="number"
+                          min="0"
+                          value={amount}
+                          onChange={e => setAmount(Number(e.target.value))}
+                          className="form-input"
+                          style={{ height: 34, fontSize: 12 }}
+                          placeholder="Value"
+                          disabled={kind === 'FOC'}
+                        />
+                      </div>
+                      <input
+                        aria-label="Adjustment reason"
+                        placeholder="Reason (e.g. Staff discount, Doctor courtesy)"
+                        value={reason}
+                        onChange={e => setReason(e.target.value)}
+                        className="form-input"
+                        style={{ height: 34, fontSize: 12 }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => act(() => adjustBill(bill.id, kind, amount, reason))}
+                        style={{ fontWeight: 700 }}
+                      >
+                        Apply Adjustment
+                      </button>
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -1441,88 +1709,51 @@ export default function BillingPage() {
                     disabled={busy}
                     onClick={settleMultiSplit}
                     className="btn btn-primary"
-                    style={{ width: '100%', fontWeight: 800, padding: '10px 14px', justifyContent: 'center' }}
+                    style={{
+                      width: '100%', fontWeight: 800, padding: '12px 16px', borderRadius: 10,
+                      fontSize: 13.5, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 7,
+                      background: '#059669', borderColor: '#059669',
+                      boxShadow: '0 4px 12px rgba(5, 150, 105, 0.24)'
+                    }}
                   >
-                    {busy ? 'Processing...' : 'Confirm Payment & Close Request'}
+                    <CheckCircle2 size={16} />
+                    {busy
+                      ? 'Processing...'
+                      : total.outstanding > 0
+                        ? `Confirm ${formatINR(total.outstanding)} & Close Request`
+                        : 'Confirm Payment & Close Request'}
                   </button>
-
-                  {/* Collapsible Discount / FOC Toggle */}
-                  {bill.encounterId && (
-                    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #F1F5F9' }}>
-                      <button
-                        type="button"
-                        onClick={() => setShowDiscountBox(v => !v)}
-                        style={{ background: 'none', border: 'none', color: '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, padding: 0 }}
-                      >
-                        <ShieldCheck size={14} color="#4338CA" />
-                        {showDiscountBox ? 'Hide Discount / FOC' : '+ Apply Discount / FOC'}
-                      </button>
-
-                      {showDiscountBox && (
-                        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                            <select
-                              aria-label="Adjustment type"
-                              value={kind}
-                              onChange={e => setKind(e.target.value as typeof kind)}
-                              className="form-select"
-                              style={{ height: 34, fontSize: 12 }}
-                            >
-                              <option value="AMOUNT">Amount (₹)</option>
-                              <option value="PERCENT">Percent (%)</option>
-                              <option value="FOC">FOC (Free)</option>
-                            </select>
-                            <input
-                              aria-label="Adjustment amount"
-                              type="number"
-                              min="0"
-                              value={amount}
-                              onChange={e => setAmount(Number(e.target.value))}
-                              className="form-input"
-                              style={{ height: 34, fontSize: 12 }}
-                              placeholder="Value"
-                              disabled={kind === 'FOC'}
-                            />
-                          </div>
-                          <input
-                            aria-label="Adjustment reason"
-                            placeholder="Reason (e.g. Staff discount, Doctor courtesy)"
-                            value={reason}
-                            onChange={e => setReason(e.target.value)}
-                            className="form-input"
-                            style={{ height: 34, fontSize: 12 }}
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            onClick={() => act(() => adjustBill(bill.id, kind, amount, reason))}
-                            style={{ fontWeight: 700 }}
-                          >
-                            Apply Adjustment
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
 
               {/* Payment History Ledger */}
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 18 }}>
+              <div style={{
+                background: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                borderRadius: 16,
+                padding: 18,
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)'
+              }}>
                 <h3 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Receipt size={15} color="#4338CA" /> Payment Ledger
+                  <Receipt size={15} color="#0369A1" /> Payment Ledger
                 </h3>
                 {payments.filter(p => p.billId === bill.id).length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: '#64748B' }}>No payments collected yet.</div>
+                  <div style={{ fontSize: 12.5, color: '#64748B', padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px dashed #E2E8F0' }}>
+                    No payments recorded yet.
+                  </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {payments.filter(p => p.billId === bill.id).map(p => (
-                      <div key={p.id} style={{ padding: '9px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div key={p.id} style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <div>
-                          <div style={{ fontWeight: 800, fontSize: 13, color: '#059669' }}>₹{p.amount.toFixed(2)} • {p.mode}</div>
-                          <div style={{ fontSize: 11, color: '#64748B' }}>{p.date} • {p.reference || 'No ref'} • {p.receivedBy}</div>
+                          <div style={{ fontWeight: 800, fontSize: 13.5, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatINR(p.amount)} · {p.mode}
+                          </div>
+                          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                            {p.date} • {p.reference || 'Cash'} • {p.receivedBy}
+                          </div>
                         </div>
-                        <span className="badge badge-success" style={{ fontSize: 10 }}>PAID</span>
+                        <span className="badge badge-success" style={{ fontSize: 10, fontWeight: 800 }}>PAID</span>
                       </div>
                     ))}
                   </div>
@@ -1530,10 +1761,12 @@ export default function BillingPage() {
 
                 {audit.filter(a => a.billId === bill.id).length > 0 && (
                   <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #F1F5F9' }}>
-                    <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: 6 }}>Audit Log</div>
+                    <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+                      Activity Log
+                    </div>
                     {audit.filter(a => a.billId === bill.id).map(a => (
-                      <div key={a.id} style={{ padding: '6px 10px', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 6, fontSize: 11.5, color: '#92400E', marginBottom: 5 }}>
-                        <strong>{a.action}</strong> — {a.reason} ({a.user})
+                      <div key={a.id} style={{ padding: '7px 10px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 7, fontSize: 11.5, color: '#475569', marginBottom: 5 }}>
+                        <strong style={{ color: '#0F172A' }}>{a.action}</strong> — {a.reason}
                       </div>
                     ))}
                   </div>
@@ -1541,6 +1774,27 @@ export default function BillingPage() {
               </div>
             </div>
           </div>
+
+          <style jsx>{`
+            .billing-checkout-grid {
+              display: grid;
+              grid-template-columns: minmax(0, 1.55fr) minmax(330px, 1fr);
+              gap: 20px;
+              align-items: start;
+            }
+            .billing-checkout-sidebar {
+              position: sticky;
+              top: 72px;
+            }
+            @media (max-width: 1024px) {
+              .billing-checkout-grid {
+                grid-template-columns: 1fr;
+              }
+              .billing-checkout-sidebar {
+                position: static;
+              }
+            }
+          `}</style>
         </div>
       ) : (
         /* ====================================================================
@@ -1596,7 +1850,7 @@ export default function BillingPage() {
                 <div>
                   <div className="stat-label">Collected Today</div>
                   <div className="stat-value" style={{ fontSize: '1.35rem', marginTop: 2 }}>
-                    ₹{totalCollectedToday.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {formatINR(totalCollectedToday)}
                   </div>
                 </div>
                 <TrendingUp size={20} color="#4338CA" />
@@ -1624,7 +1878,7 @@ export default function BillingPage() {
                 <div>
                   <div className="stat-label">Outstanding Due</div>
                   <div className="stat-value" style={{ fontSize: '1.35rem', marginTop: 2, color: '#DC2626' }}>
-                    ₹{totalOutstandingAll.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {formatINR(totalOutstandingAll)}
                   </div>
                 </div>
                 <Receipt size={20} color="#DC2626" />
@@ -1776,18 +2030,18 @@ export default function BillingPage() {
                           </td>
 
                           {/* Gross */}
-                          <td style={{ padding: '13px 14px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>
-                            ₹{row.gross.toFixed(2)}
+                          <td style={{ padding: '13px 14px', textAlign: 'right', fontWeight: 700, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatINR(row.gross)}
                           </td>
 
                           {/* Paid */}
-                          <td style={{ padding: '13px 14px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>
-                            ₹{row.paid.toFixed(2)}
+                          <td style={{ padding: '13px 14px', textAlign: 'right', fontWeight: 700, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatINR(row.paid)}
                           </td>
 
                           {/* Due */}
-                          <td style={{ padding: '13px 14px', textAlign: 'right', fontWeight: 900, color: hasDue ? '#DC2626' : '#059669' }}>
-                            ₹{row.outstanding.toFixed(2)}
+                          <td style={{ padding: '13px 14px', textAlign: 'right', fontWeight: 900, color: hasDue ? '#DC2626' : '#059669', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatINR(row.outstanding)}
                           </td>
 
                           {/* Status */}
