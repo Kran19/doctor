@@ -1921,7 +1921,7 @@ export default function BillingPage() {
            VIEW 1: CLEAN BILLING DESK ROSTER (Harmonized Visual System)
            ==================================================================== */
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 14, marginBottom: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 18 }}>
             <div>
               <h1 style={{ fontSize: 22, fontWeight: 900, color: '#0F172A', margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 9 }}>
                 <Wallet size={22} color="#EA580C" /> Billing Desk
@@ -1941,7 +1941,7 @@ export default function BillingPage() {
                     handleSelectEncounterFromDropdown(e.target.value);
                     e.target.value = '';
                   }}
-                  style={{ height: 36, fontSize: 12.5, fontWeight: 600, minWidth: 230, borderRadius: 8 }}
+                  style={{ height: 36, fontSize: 12.5, fontWeight: 600, width: 240, maxWidth: '100%', borderRadius: 8 }}
                 >
                   <option value="">+ Open Bill from Queue...</option>
                   {queue.map(q => (
