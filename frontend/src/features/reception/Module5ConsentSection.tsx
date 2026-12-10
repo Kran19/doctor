@@ -15,6 +15,7 @@ export interface Module5ConsentSectionProps {
   viewMode: 'all' | 'single';
   consentRecorded: boolean;
   consentFormPatientData: ConsentPatientInfo;
+  onConsentStatusChange?: (hasSigned: boolean, uploadedCount: number) => void;
   onUpdateProcedure: (updated: { procedureName: string; bodyPart: string; totalSessions?: number; date?: string }) => void;
 }
 
@@ -23,6 +24,7 @@ export default function Module5ConsentSection({
   viewMode,
   consentRecorded,
   consentFormPatientData,
+  onConsentStatusChange,
   onUpdateProcedure,
 }: Module5ConsentSectionProps) {
   const [uploadedConsents, setUploadedConsents] = useState<ConsentUploadRecord[]>([]);
@@ -40,6 +42,8 @@ export default function Module5ConsentSection({
         if (active) {
           if (data?.success && Array.isArray(data.records)) {
             setUploadedConsents(data.records);
+            const hasVerified = data.records.some((r: ConsentUploadRecord) => r.status === 'VERIFIED');
+            onConsentStatusChange?.(hasVerified, data.records.length);
           }
           setLoadedPatientId(patientId);
         }

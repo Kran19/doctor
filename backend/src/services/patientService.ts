@@ -4,6 +4,7 @@ export interface Patient {
   id: string;
   mrd_number: string;
   first_name: string;
+  middle_name?: string;
   last_name?: string;
   name: string;
   age: number;
@@ -11,6 +12,9 @@ export interface Patient {
   phone: string;
   email?: string;
   blood_group?: string;
+  marital_status?: string;
+  occupation?: string;
+  language?: string;
   address?: string;
   city?: string;
   state?: string;
@@ -22,22 +26,110 @@ export interface Patient {
   chronic_conditions?: string[];
   medical_history?: string;
   special_notes?: string[];
+  tags?: string[];
   is_foc?: boolean;
   isFoc?: boolean;
   created_at?: string;
   updated_at?: string;
 }
 
-let focColumnEnsured = false;
+let profileColumnsEnsured = false;
+
+function normalizeStringArray(val: unknown): string[] | undefined {
+  if (val === undefined) return undefined;
+  if (Array.isArray(val)) {
+    return val.map(v => String(v ?? '').trim()).filter(Boolean);
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return [];
+    return trimmed.split(',').map(v => v.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function normalizePatientPatch(raw: Record<string, any>): Partial<Patient> {
+  const out: Partial<Patient> = {};
+  if (raw.first_name !== undefined || raw.firstName !== undefined) {
+    out.first_name = String(raw.first_name ?? raw.firstName ?? '').trim();
+  }
+  if (raw.middle_name !== undefined || raw.middleName !== undefined) {
+    out.middle_name = String(raw.middle_name ?? raw.middleName ?? '').trim();
+  }
+  if (raw.last_name !== undefined || raw.lastName !== undefined) {
+    out.last_name = String(raw.last_name ?? raw.lastName ?? '').trim();
+  }
+  if (raw.name !== undefined) {
+    out.name = String(raw.name ?? '').trim();
+  }
+  if (raw.age !== undefined) {
+    const parsedAge = Number(raw.age);
+    if (Number.isFinite(parsedAge) && parsedAge >= 0 && parsedAge <= 130) {
+      out.age = Math.round(parsedAge);
+    }
+  }
+  if (raw.gender !== undefined) {
+    const g = String(raw.gender).trim();
+    if (g === 'M' || g === 'F' || g === 'Other') out.gender = g;
+  }
+  if (raw.phone !== undefined || raw.mobile !== undefined) {
+    out.phone = String(raw.phone ?? raw.mobile ?? '').trim();
+  }
+  if (raw.email !== undefined) out.email = String(raw.email ?? '').trim();
+  if (raw.blood_group !== undefined || raw.bloodGroup !== undefined) {
+    const bg = String(raw.blood_group ?? raw.bloodGroup ?? '').trim();
+    out.blood_group = bg === '--' ? '' : bg;
+  }
+  if (raw.marital_status !== undefined || raw.maritalStatus !== undefined) {
+    out.marital_status = String(raw.marital_status ?? raw.maritalStatus ?? '').trim();
+  }
+  if (raw.occupation !== undefined) out.occupation = String(raw.occupation ?? '').trim();
+  if (raw.language !== undefined) out.language = String(raw.language ?? '').trim() || 'English';
+  if (raw.address !== undefined) out.address = String(raw.address ?? '').trim();
+  if (raw.city !== undefined) out.city = String(raw.city ?? '').trim();
+  if (raw.state !== undefined) out.state = String(raw.state ?? '').trim();
+  if (raw.pincode !== undefined) out.pincode = String(raw.pincode ?? '').trim();
+  if (raw.emergency_contact_name !== undefined) {
+    out.emergency_contact_name = String(raw.emergency_contact_name ?? '').trim();
+  }
+  if (raw.emergency_contact_phone !== undefined || raw.emergencyContact !== undefined) {
+    out.emergency_contact_phone = String(raw.emergency_contact_phone ?? raw.emergencyContact ?? '').trim();
+  }
+  if (raw.emergency_contact_relation !== undefined) {
+    out.emergency_contact_relation = String(raw.emergency_contact_relation ?? '').trim();
+  }
+  const normAllergies = normalizeStringArray(raw.allergies);
+  if (normAllergies !== undefined) out.allergies = normAllergies;
+  const normChronic = normalizeStringArray(raw.chronic_conditions ?? raw.chronicConditions);
+  if (normChronic !== undefined) out.chronic_conditions = normChronic;
+  if (raw.medical_history !== undefined || raw.medicalHistory !== undefined) {
+    out.medical_history = String(raw.medical_history ?? raw.medicalHistory ?? '').trim();
+  }
+  const normNotes = normalizeStringArray(raw.special_notes ?? raw.specialNotes);
+  if (normNotes !== undefined) out.special_notes = normNotes;
+  const normTags = normalizeStringArray(raw.tags);
+  if (normTags !== undefined) out.tags = normTags;
+  if (raw.is_foc !== undefined || raw.isFoc !== undefined) {
+    out.is_foc = Boolean(raw.is_foc ?? raw.isFoc);
+  }
+  return out;
+}
 
 export class PatientService {
   static async ensureFocColumn(): Promise<void> {
-    if (focColumnEnsured || !isPostgresAvailable()) return;
+    if (profileColumnsEnsured || !isPostgresAvailable()) return;
     try {
-      await query('ALTER TABLE patients ADD COLUMN IF NOT EXISTS is_foc BOOLEAN DEFAULT FALSE;');
-      focColumnEnsured = true;
+      await query(`
+        ALTER TABLE patients ADD COLUMN IF NOT EXISTS is_foc BOOLEAN DEFAULT FALSE;
+        ALTER TABLE patients ADD COLUMN IF NOT EXISTS middle_name VARCHAR(100);
+        ALTER TABLE patients ADD COLUMN IF NOT EXISTS marital_status VARCHAR(50);
+        ALTER TABLE patients ADD COLUMN IF NOT EXISTS occupation VARCHAR(150);
+        ALTER TABLE patients ADD COLUMN IF NOT EXISTS language VARCHAR(50) DEFAULT 'English';
+        ALTER TABLE patients ADD COLUMN IF NOT EXISTS tags JSONB DEFAULT '[]'::jsonb;
+      `);
+      profileColumnsEnsured = true;
     } catch (e: any) {
-      console.warn('[PatientService] ensureFocColumn warning:', e.message);
+      console.warn('[PatientService] ensureProfileColumns warning:', e.message);
     }
   }
 
@@ -76,7 +168,7 @@ export class PatientService {
     if (isPostgresAvailable()) {
       try {
         await this.ensureFocColumn();
-        const res = await query('SELECT * FROM patients WHERE id = $1', [id]);
+        const res = await query('SELECT * FROM patients WHERE id = $1 OR mrd_number = $1 LIMIT 1', [id]);
         if (res.rows.length > 0) return res.rows[0];
       } catch (e) {}
     }
@@ -101,26 +193,34 @@ export class PatientService {
     return `MRD-${year}-${String(count).padStart(4, '0')}`;
   }
 
-  static async create(data: Partial<Patient>): Promise<Patient> {
-    const id = data.id || `pat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const mrd = data.mrd_number || await this.getNextMrd();
-    const name = data.name || `${data.first_name || ''} ${data.last_name || ''}`.trim() || 'Patient';
+  static async create(rawData: Record<string, any>): Promise<Patient> {
+    const data = normalizePatientPatch(rawData);
+    const id = rawData.id || `pat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const mrd = rawData.mrd_number || rawData.mrdNumber || await this.getNextMrd();
+    const firstName = data.first_name || (data.name ? data.name.split(' ')[0] : 'Unknown');
+    const middleName = data.middle_name || '';
+    const lastName = data.last_name ?? (data.name ? data.name.split(' ').slice(1).join(' ') : '');
+    const name = data.name || [firstName, middleName, lastName].filter(Boolean).join(' ').trim() || 'Patient';
     const now = new Date().toISOString();
 
     const newPatient: Patient = {
       id,
       mrd_number: mrd,
-      first_name: data.first_name || name.split(' ')[0] || 'Unknown',
-      last_name: data.last_name || name.split(' ').slice(1).join(' ') || '',
+      first_name: firstName,
+      middle_name: middleName,
+      last_name: lastName,
       name,
       age: Number(data.age) || 30,
       gender: data.gender || 'M',
       phone: data.phone || '',
       email: data.email || '',
       blood_group: data.blood_group || '',
+      marital_status: data.marital_status || '',
+      occupation: data.occupation || '',
+      language: data.language || 'English',
       address: data.address || '',
-      city: data.city || 'Mumbai',
-      state: data.state || 'Maharashtra',
+      city: data.city || 'Surat',
+      state: data.state || 'Gujarat',
       pincode: data.pincode || '',
       emergency_contact_name: data.emergency_contact_name || '',
       emergency_contact_phone: data.emergency_contact_phone || '',
@@ -129,7 +229,8 @@ export class PatientService {
       chronic_conditions: Array.isArray(data.chronic_conditions) ? data.chronic_conditions : [],
       medical_history: data.medical_history || '',
       special_notes: Array.isArray(data.special_notes) ? data.special_notes : [],
-      is_foc: Boolean(data.is_foc || data.isFoc),
+      tags: Array.isArray(data.tags) ? data.tags : [],
+      is_foc: Boolean(data.is_foc),
       created_at: now,
       updated_at: now,
     };
@@ -139,23 +240,26 @@ export class PatientService {
         await this.ensureFocColumn();
         const sql = `
           INSERT INTO patients (
-            id, mrd_number, first_name, last_name, name, age, gender, phone, email,
-            blood_group, address, city, state, pincode, emergency_contact_name,
-            emergency_contact_phone, emergency_contact_relation, allergies,
-            chronic_conditions, medical_history, special_notes, is_foc, created_at, updated_at
+            id, mrd_number, first_name, middle_name, last_name, name, age, gender, phone, email,
+            blood_group, marital_status, occupation, language, address, city, state, pincode,
+            emergency_contact_name, emergency_contact_phone, emergency_contact_relation, allergies,
+            chronic_conditions, medical_history, special_notes, tags, is_foc, created_at, updated_at
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-            $16, $17, $18, $19, $20, $21, $22, $23, $24
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+            $11, $12, $13, $14, $15, $16, $17, $18,
+            $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29
           ) RETURNING *;
         `;
         const values = [
-          newPatient.id, newPatient.mrd_number, newPatient.first_name, newPatient.last_name,
-          newPatient.name, newPatient.age, newPatient.gender, newPatient.phone, newPatient.email,
-          newPatient.blood_group, newPatient.address, newPatient.city, newPatient.state,
-          newPatient.pincode, newPatient.emergency_contact_name, newPatient.emergency_contact_phone,
+          newPatient.id, newPatient.mrd_number, newPatient.first_name, newPatient.middle_name,
+          newPatient.last_name, newPatient.name, newPatient.age, newPatient.gender, newPatient.phone,
+          newPatient.email, newPatient.blood_group, newPatient.marital_status, newPatient.occupation,
+          newPatient.language, newPatient.address, newPatient.city, newPatient.state, newPatient.pincode,
+          newPatient.emergency_contact_name, newPatient.emergency_contact_phone,
           newPatient.emergency_contact_relation, JSON.stringify(newPatient.allergies),
           JSON.stringify(newPatient.chronic_conditions), newPatient.medical_history,
-          JSON.stringify(newPatient.special_notes), Boolean(newPatient.is_foc), newPatient.created_at, newPatient.updated_at
+          JSON.stringify(newPatient.special_notes), JSON.stringify(newPatient.tags),
+          Boolean(newPatient.is_foc), newPatient.created_at, newPatient.updated_at
         ];
         const res = await query(sql, values);
         return res.rows[0];
@@ -170,10 +274,12 @@ export class PatientService {
     return newPatient;
   }
 
-  static async update(id: string, updates: Partial<Patient>): Promise<Patient | null> {
+  static async update(id: string, rawUpdates: Record<string, any>): Promise<Patient | null> {
     const now = new Date().toISOString();
-    const hasExplicitFoc = updates.is_foc !== undefined || updates.isFoc !== undefined;
-    const explicitFocValue = Boolean(updates.is_foc ?? updates.isFoc);
+    const updates = normalizePatientPatch(rawUpdates);
+    const hasExplicitFoc = rawUpdates.is_foc !== undefined || rawUpdates.isFoc !== undefined;
+    const explicitFocValue = Boolean(rawUpdates.is_foc ?? rawUpdates.isFoc);
+
     if (isPostgresAvailable()) {
       try {
         await this.ensureFocColumn();
@@ -182,24 +288,32 @@ export class PatientService {
         // Persist permanent FOC status unless explicitly toggled ON/OFF by Doctor
         const nextFoc = hasExplicitFoc ? explicitFocValue : Boolean(existing.is_foc);
         const merged = { ...existing, ...updates, is_foc: nextFoc, updated_at: now };
+        if (updates.first_name !== undefined || updates.middle_name !== undefined || updates.last_name !== undefined) {
+          merged.name = [merged.first_name, merged.middle_name, merged.last_name].filter(Boolean).join(' ').trim() || merged.name;
+        }
         const sql = `
           UPDATE patients SET
-            first_name = $1, last_name = $2, name = $3, age = $4, gender = $5,
-            phone = $6, email = $7, blood_group = $8, address = $9, city = $10,
-            state = $11, pincode = $12, emergency_contact_name = $13,
-            emergency_contact_phone = $14, emergency_contact_relation = $15,
-            allergies = $16, chronic_conditions = $17, medical_history = $18,
-            special_notes = $19, is_foc = $20, updated_at = $21
-          WHERE id = $22 RETURNING *;
+            first_name = $1, middle_name = $2, last_name = $3, name = $4, age = $5, gender = $6,
+            phone = $7, email = $8, blood_group = $9, marital_status = $10, occupation = $11,
+            language = $12, address = $13, city = $14, state = $15, pincode = $16,
+            emergency_contact_name = $17, emergency_contact_phone = $18, emergency_contact_relation = $19,
+            allergies = $20, chronic_conditions = $21, medical_history = $22,
+            special_notes = $23, tags = $24, is_foc = $25, updated_at = $26
+          WHERE id = $27 RETURNING *;
         `;
         const values = [
-          merged.first_name, merged.last_name, merged.name, merged.age, merged.gender,
-          merged.phone, merged.email, merged.blood_group, merged.address, merged.city,
-          merged.state, merged.pincode, merged.emergency_contact_name,
-          merged.emergency_contact_phone, merged.emergency_contact_relation,
-          JSON.stringify(merged.allergies || []), JSON.stringify(merged.chronic_conditions || []),
-          merged.medical_history || '', JSON.stringify(merged.special_notes || []),
-          nextFoc, now, id
+          merged.first_name, merged.middle_name || '', merged.last_name || '', merged.name,
+          merged.age, merged.gender, merged.phone, merged.email || '', merged.blood_group || '',
+          merged.marital_status || '', merged.occupation || '', merged.language || 'English',
+          merged.address || '', merged.city || '', merged.state || '', merged.pincode || '',
+          merged.emergency_contact_name || '', merged.emergency_contact_phone || '',
+          merged.emergency_contact_relation || '',
+          JSON.stringify(Array.isArray(merged.allergies) ? merged.allergies : normalizeStringArray(merged.allergies) || []),
+          JSON.stringify(Array.isArray(merged.chronic_conditions) ? merged.chronic_conditions : normalizeStringArray(merged.chronic_conditions) || []),
+          merged.medical_history || '',
+          JSON.stringify(Array.isArray(merged.special_notes) ? merged.special_notes : normalizeStringArray(merged.special_notes) || []),
+          JSON.stringify(Array.isArray(merged.tags) ? merged.tags : normalizeStringArray(merged.tags) || []),
+          nextFoc, now, existing.id
         ];
         const res = await query(sql, values);
         return res.rows[0];
@@ -214,7 +328,11 @@ export class PatientService {
     const nextFoc = hasExplicitFoc
       ? explicitFocValue
       : Boolean(store.patients[idx].is_foc || store.patients[idx].isFoc);
-    store.patients[idx] = { ...store.patients[idx], ...updates, is_foc: nextFoc, updated_at: now };
+    const merged = { ...store.patients[idx], ...updates, is_foc: nextFoc, updated_at: now };
+    if (updates.first_name !== undefined || updates.middle_name !== undefined || updates.last_name !== undefined) {
+      merged.name = [merged.first_name, merged.middle_name, merged.last_name].filter(Boolean).join(' ').trim() || merged.name;
+    }
+    store.patients[idx] = merged;
     saveFallbackStore(store);
     return store.patients[idx];
   }

@@ -10,21 +10,21 @@ import {
   QrCode, Lock, Unlock, Edit3, Trash2, Smartphone, Send,
   HelpCircle, Eye, FileCheck, Check, Wallet, Stethoscope,
   ArrowUp, Layers, Camera, AlertTriangle, FileCode, CheckSquare,
-  Sparkles, RefreshCw, ChevronRight, Download, Pill, XCircle
+  Sparkles, RefreshCw, ChevronRight, Download, Pill, XCircle, ExternalLink
 } from 'lucide-react';
 import {
   usePatientStore, useAppointmentStore, useBillingStore,
   useClinicalStore, useLabStore, useQueueStore, useUIStore, useConsultationStore,
-  usePharmacyStore, CURRENT_TAB_ID,
+  usePharmacyStore, useAdminStore, useDoctorStore, CURRENT_TAB_ID,
   Patient, BillRecord, BillItem, ClinicalRecord, LabDocument, PharmacyPatientRequest
 } from '@/store';
 import EncounterTimeline from '@/components/EncounterTimeline';
 import ProcedureConsentForm, { TWELVE_CONSENT_TEMPLATES, ConsentPatientInfo, printElementA4 } from '@/components/ProcedureConsentForm';
-import { vitalsApi, consultationApi, pharmacyApi } from '@/services/apiClient';
+import { vitalsApi, consultationApi, pharmacyApi, patientApi, billingApi, queueApi } from '@/services/apiClient';
 
 import { CONSENT_TEMPLATES, cleanMrd, cleanDoctorName } from '@/features/reception/intakeUtils';
 import Module4VitalsIntake from '@/features/reception/Module4VitalsIntake';
-import Module3ReportsVault from '@/features/reception/Module3ReportsVault';
+import Module3ReportsVault, { type UnifiedReportItem, type OrderedInvestigationItem } from '@/features/reception/Module3ReportsVault';
 import Module5ConsentSection from '@/features/reception/Module5ConsentSection';
 import Module6DrugVisit from '@/features/reception/Module6DrugVisit';
 
@@ -37,14 +37,60 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
 
   const { patients, updatePatient, getPatientById } = usePatientStore();
   const { appointments } = useAppointmentStore();
-  const { bills, addBill, updateBill } = useBillingStore();
+  const { bills, payments: billingPayments, addBill, updateBill } = useBillingStore();
   const { records, addRecord } = useClinicalStore();
   const { documents, addDocument, deleteDocument } = useLabStore();
   const { queue, updateQueueEntry, completeCheckout } = useQueueStore();
   const { sessions: consultationSessions, initSession, saveSession, getSession } = useConsultationStore();
   const { pharmacyRequests, prescriptions: pharmacyPrescriptions, mergePharmacyRequests } = usePharmacyStore();
+  const { settings: clinicSettings } = useAdminStore();
+  const { doctors: clinicDoctors } = useDoctorStore();
   const { addNotification } = useUIStore();
+
   const [isRefreshingDrugVisit, setIsRefreshingDrugVisit] = useState(false);
+  const [isRefreshingAll, setIsRefreshingAll] = useState(false);
+  const [fetchedPatient, setFetchedPatient] = useState<Patient | null>(null);
+  const [isLoadingPatient, setIsLoadingPatient] = useState(true);
+  const [backendConsultations, setBackendConsultations] = useState<any[]>([]);
+  const [serverReports, setServerReports] = useState<UnifiedReportItem[]>([]);
+  const [isLoadingReports, setIsLoadingReports] = useState(false);
+  const [uploadedConsentsCount, setUploadedConsentsCount] = useState(0);
+  const [consentRecorded, setConsentRecorded] = useState(false);
+  const [liveCaseBill, setLiveCaseBill] = useState<BillRecord | null>(null);
+
+  const mapBackendPatient = useCallback((p: any): Patient => {
+    const fullName = (p.name || `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`).trim();
+    const parts = fullName.split(/\s+/);
+    const firstName = p.firstName || p.first_name || parts[0] || 'Patient';
+    const lastName = p.lastName ?? p.last_name ?? (parts.length > 1 ? parts.slice(1).join(' ') : '');
+    return {
+      id: p.id,
+      mrdNumber: p.mrdNumber || p.mrd_number || `MRD-${p.id}`,
+      firstName,
+      middleName: p.middleName || p.middle_name || '',
+      lastName,
+      mobile: p.mobile || p.phone || '',
+      age: Number(p.age) || 0,
+      ageMonths: Number(p.ageMonths) || 0,
+      ageDays: Number(p.ageDays) || 0,
+      gender: (p.gender === 'M' || p.gender === 'F' || p.gender === 'Other') ? p.gender : 'M',
+      language: (p.language === 'Gujarati' || p.language === 'Hindi' || p.language === 'English') ? p.language : 'English',
+      bloodGroup: p.bloodGroup || p.blood_group || '',
+      maritalStatus: p.maritalStatus || p.marital_status || '',
+      occupation: p.occupation || '',
+      city: p.city || '',
+      state: p.state || '',
+      pincode: p.pincode || '',
+      address: p.address || '',
+      email: p.email || '',
+      emergencyContact: p.emergencyContact || p.emergency_contact_phone || p.emergency_contact_name || '',
+      allergies: Array.isArray(p.allergies) ? p.allergies.join(', ') : (p.allergies || ''),
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      specialNotes: Array.isArray(p.specialNotes) ? p.specialNotes : (Array.isArray(p.special_notes) ? p.special_notes : []),
+      isFoc: Boolean(p.isFoc || p.is_foc),
+      createdAt: p.createdAt || p.created_at || new Date().toISOString(),
+    };
+  }, []);
 
   const refreshPharmacyRequests = useCallback(async () => {
     setIsRefreshingDrugVisit(true);
@@ -60,8 +106,94 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     }
   }, [mergePharmacyRequests]);
 
+  const refreshServerReports = useCallback(async (pid?: string) => {
+    const targetPid = pid || patientId;
+    if (!targetPid) return;
+    setIsLoadingReports(true);
+    try {
+      const res = await fetch(`/api/patient-reports?patientId=${encodeURIComponent(targetPid)}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.records)) {
+        setServerReports(
+          data.records.map((r: any) => ({
+            id: r.id,
+            title: r.title,
+            category: r.category,
+            fileName: r.fileName,
+            fileSize: r.fileSize,
+            uploadedAt: r.uploadedAt || r.reportDate,
+            doctorName: r.doctorName || 'Consulting Doctor',
+            status: r.status || 'Attached to EHR',
+            reportNumber: r.reportNumber,
+            labName: r.labName,
+            fileUrl: r.fileUrl,
+            downloadUrl: r.downloadUrl,
+            fileKind: r.fileKind,
+            source: 'SERVER' as const,
+          }))
+        );
+      }
+    } catch {
+      // Graceful fallback
+    } finally {
+      setIsLoadingReports(false);
+    }
+  }, [patientId]);
+
+  const refreshBackendConsultations = useCallback(async (pid?: string) => {
+    const targetPid = pid || patientId;
+    if (!targetPid) return;
+    try {
+      const res = await consultationApi.getByPatientId(targetPid);
+      if (res?.success && Array.isArray(res.data)) {
+        setBackendConsultations(res.data);
+      }
+    } catch {}
+  }, [patientId]);
+
+  const refreshLivePatient = useCallback(async () => {
+    if (!patientId) return;
+    try {
+      const res = await patientApi.getById(patientId);
+      if (res?.success && res.data) {
+        const mapped = mapBackendPatient(res.data);
+        setFetchedPatient(mapped);
+        usePatientStore.setState(state => {
+          const exists = (state.patients || []).some(p => p.id === mapped.id);
+          const next = exists
+            ? state.patients.map(p => (p.id === mapped.id ? { ...p, ...mapped } : p))
+            : [mapped, ...(state.patients || [])];
+          return { ...state, patients: next, searchResults: next };
+        });
+      }
+    } catch {
+      // Fall back cleanly to Zustand store
+    } finally {
+      setIsLoadingPatient(false);
+    }
+  }, [patientId, mapBackendPatient]);
+
   useEffect(() => {
+    setIsLoadingPatient(true);
+    refreshLivePatient();
+    refreshBackendConsultations(patientId);
+    refreshServerReports(patientId);
     refreshPharmacyRequests();
+
+    setUploadedConsentsCount(0);
+    setConsentRecorded(false);
+    fetch(`/api/consent-uploads?patientId=${encodeURIComponent(patientId)}&limit=20`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => {
+        if (data?.success && Array.isArray(data.records)) {
+          setUploadedConsentsCount(data.records.length);
+          if (data.records.some((rec: any) => rec.status === 'VERIFIED')) {
+            setConsentRecorded(true);
+          }
+        }
+      })
+      .catch(() => {});
+
     if (typeof window === 'undefined') return;
     let bc: BroadcastChannel | null = null;
     try {
@@ -71,6 +203,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           if (event.data?.tabId === CURRENT_TAB_ID) return;
           if (event.data?.key === 'doctor-pharmacy' || event.data?.key === 'doctor-consultation') {
             refreshPharmacyRequests();
+            refreshBackendConsultations(patientId);
           }
         };
       }
@@ -85,36 +218,10 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       try { bc?.close(); } catch {}
       window.removeEventListener('storage', handleStorage);
     };
-  }, [refreshPharmacyRequests]);
+  }, [patientId, refreshLivePatient, refreshBackendConsultations, refreshServerReports, refreshPharmacyRequests]);
 
   const rawPatient = patients.find(p => p.id === patientId) || getPatientById(patientId);
-  const patient = useMemo(() => {
-    if (!rawPatient && (patientId === 'pat-3' || patientId === 'pat-1')) {
-      return {
-        id: patientId,
-        mrdNumber: 'MRD-2026-0001',
-        firstName: 'Mahesh',
-        middleName: 'K.',
-        lastName: 'Kumar',
-        mobile: '9825100001',
-        age: 45,
-        gender: 'M',
-        language: 'Gujarati',
-        bloodGroup: 'B+',
-        city: 'Surat',
-        dob: '1981-04-13',
-        createdAt: '2024-01-15',
-        lastVisit: '2026-03-25',
-        tags: ['VIP'],
-        category: 'VIP',
-        allergies: 'Penicillin',
-        address: '12, Shanti Nagar, Adajan, Surat',
-        email: 'mahesh.k@gmail.com',
-        emergencyContact: 'Suman Kumar (Wife) - 9825100011'
-      } as Patient;
-    }
-    return rawPatient;
-  }, [patientId, rawPatient]);
+  const patient = rawPatient || fetchedPatient;
 
   // Client hydration check & optional ?caseId=... query param
   const [isMounted, setIsMounted] = useState(false);
@@ -199,35 +306,166 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   };
 
   // Concurrent Session Lock Check — prioritize ?caseId= if navigated from queue row
+  const patientQueueEntries = useMemo(
+    () => queue.filter(q => q.patientId === patientId),
+    [queue, patientId]
+  );
+  const patientAppointments = useMemo(
+    () => appointments.filter(a => a.patientId === (patient?.id || patientId)),
+    [appointments, patient?.id, patientId]
+  );
+  const patientBills = useMemo(
+    () => bills.filter(b => b.patientId === (patient?.id || patientId)),
+    [bills, patient?.id, patientId]
+  );
+  const patientRecords = useMemo(
+    () => records.filter(r => r.patientId === (patient?.id || patientId)),
+    [records, patient?.id, patientId]
+  );
+  const patientLabs = useMemo(
+    () => documents.filter(d => d.patientId === (patient?.id || patientId)),
+    [documents, patient?.id, patientId]
+  );
+
+  // All real cases across queue, PostgreSQL consultations, bills, and pharmacy requests
+  const availableCases = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const add = (cid?: string | null) => {
+      const clean = (cid || '').trim();
+      if (!clean) return;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        list.push(clean);
+      }
+    };
+    add(urlCaseId);
+    [...patientQueueEntries].reverse().forEach(q => add(q.caseNumber));
+    (backendConsultations || []).forEach((c: any) => add(c.case_id || c.caseId));
+    patientBills.forEach(b => add(b.encounterId));
+    (pharmacyRequests || [])
+      .filter(r => r.patientId === (patient?.id || patientId))
+      .forEach(r => add(r.caseId));
+    return list;
+  }, [urlCaseId, patientQueueEntries, backendConsultations, patientBills, pharmacyRequests, patient?.id, patientId]);
+
+  const handleSelectCase = useCallback((nextCaseId: string) => {
+    setUrlCaseId(nextCaseId);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('caseId', nextCaseId);
+        window.history.replaceState({}, '', url.toString());
+      } catch {}
+    }
+  }, []);
+
   const activeSessionEntry =
-    (urlCaseId ? queue.find(q => q.caseNumber === urlCaseId) : undefined) ||
-    [...queue].reverse().find(q => q.patientId === patientId && (q.status === 'IN_SESSION' || q.status === 'WAITING' || q.status === 'CALLING')) ||
-    [...queue].reverse().find(q => q.patientId === patientId);
+    (urlCaseId ? queue.find(q => (q.caseNumber || '').toLowerCase() === urlCaseId.toLowerCase()) : undefined) ||
+    [...patientQueueEntries].reverse().find(q => q.status === 'IN_SESSION' || q.status === 'WAITING' || q.status === 'CALLING') ||
+    [...patientQueueEntries].reverse()[0];
   const isInSession = queue.some(q => q.patientId === patientId && q.status === 'IN_SESSION');
   const [overrideLock, setOverrideLock] = useState(false);
   const isFileLocked = isInSession && !overrideLock;
 
-  // Active Encounter Details (always prioritize live checked-in session to prevent mismatches)
-  const isHarshad = patientId === 'd31bf791-c69d-4411-90be-6a0cba820ec6' ||
-    (patient?.firstName?.toLowerCase() === 'harshad' && patient?.lastName?.toLowerCase() === 'harshad');
-  const isRahul = patientId === 'pat-6' || 
-    (patient?.firstName?.toLowerCase() === 'rahul' && patient?.lastName?.toLowerCase() === 'sharma');
-  const isPat3OrMahesh = patientId === 'pat-3' || patientId === 'pat-1' ||
-    (patient?.firstName?.toLowerCase() === 'mahesh' && patient?.lastName?.toLowerCase() === 'kumar');
+  const activeCaseNumber =
+    urlCaseId ||
+    activeSessionEntry?.caseNumber ||
+    backendConsultations[0]?.case_id ||
+    patientBills[0]?.encounterId ||
+    availableCases[0] ||
+    '';
 
-  const activeDoctorName = activeSessionEntry?.doctorName || (isPat3OrMahesh
-    ? 'Dr. Raj Valaki, MBBS, MD (Dermatology)'
-    : (isHarshad || isRahul ? 'Dr. Arvind Shah' : 'Dr. Arvind Shah'));
+  const activeBackendConsultation = useMemo(() => {
+    if (!activeCaseNumber) return backendConsultations[0] || null;
+    const lower = activeCaseNumber.toLowerCase();
+    return (backendConsultations || []).find((c: any) => (c.case_id || c.caseId || '').toLowerCase() === lower) || null;
+  }, [backendConsultations, activeCaseNumber]);
 
-  const activeCaseNumber = urlCaseId || activeSessionEntry?.caseNumber || (isPat3OrMahesh
-    ? 'C003-001-190926'
-    : (isHarshad ? 'C001-005-260926' : (isRahul ? 'C001-005-26092026' : `C001-005-${new Date().toLocaleDateString('en-GB').replace(/\//g, '')}`)));
+  const activeDoctorName =
+    activeSessionEntry?.doctorName ||
+    activeBackendConsultation?.doctor_name ||
+    patientBills.find(b => b.encounterId && activeCaseNumber && b.encounterId.toLowerCase() === activeCaseNumber.toLowerCase())?.doctorName ||
+    patientAppointments[0]?.doctorName ||
+    clinicDoctors[0]?.name ||
+    'Consulting Doctor';
 
-  // Relations
-  const patientAppointments = appointments.filter(a => a.patientId === patient?.id);
-  const patientBills = bills.filter(b => b.patientId === patient?.id);
-  const patientRecords = records.filter(r => r.patientId === patient?.id);
-  const patientLabs = documents.filter(d => d.patientId === patient?.id);
+  // Fetch live bill for activeCaseNumber directly from PostgreSQL backend
+  useEffect(() => {
+    if (!activeCaseNumber) {
+      setLiveCaseBill(null);
+      return;
+    }
+    let cancelled = false;
+    billingApi.getByCaseId(activeCaseNumber)
+      .then((res: any) => {
+        if (cancelled) return;
+        const inv = res?.success ? res.data : null;
+        if (!inv) {
+          setLiveCaseBill(null);
+          return;
+        }
+        const payStatus = inv.payment_status || inv.status || 'PENDING';
+        const netAmt = Number(inv.netAmount ?? inv.net_amount) || 0;
+        const paidAmt = Number(inv.collectedAmount ?? inv.paid_amount ?? inv.paidAmount) || 0;
+        const balAmt = Number(inv.balance ?? inv.balance_amount ?? inv.balanceAmount) || Math.max(0, netAmt - paidAmt);
+        const mappedBill: BillRecord = {
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber || inv.invoice_number || `INV-${activeCaseNumber}`,
+          encounterId: inv.encounterId || inv.case_id || inv.caseId || activeCaseNumber,
+          patientId: inv.patientId || inv.patient_id || patientId,
+          patientName: inv.patientName || inv.patient_name || `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() || 'Patient',
+          mrdNumber: inv.mrdNumber || inv.mrd_number || patient?.mrdNumber || '',
+          doctorName: inv.doctorName || inv.doctor_name || activeDoctorName,
+          date: inv.date || inv.invoice_date || inv.created_at || new Date().toISOString(),
+          netAmount: netAmt,
+          collectedAmount: paidAmt,
+          balance: balAmt,
+          discountAmount: Number(inv.discountAmount ?? inv.discount_amount) || 0,
+          status: payStatus,
+          lifecycle: payStatus === 'PAID' || payStatus === 'FOC' ? 'FINALIZED' : 'DRAFT',
+          paymentMode: inv.payment_mode || inv.paymentMode || 'CASH',
+          items: Array.isArray(inv.items)
+            ? inv.items.map((it: any, idx: number) => ({
+                id: it.id || `item-${idx}`,
+                sourceType: it.sourceType || it.source_type,
+                name: it.name || it.description || 'Service',
+                unitPrice: Number(it.unitPrice ?? it.unit_price) || 0,
+                quantity: Number(it.quantity) || 1,
+                discount: Number(it.discount) || 0,
+                total: Number(it.total) || 0,
+              }))
+            : [],
+          notes: inv.notes || '',
+        };
+        setLiveCaseBill(mappedBill);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveCaseBill(null);
+      });
+    return () => { cancelled = true; };
+  }, [activeCaseNumber, patientId, patient?.firstName, patient?.lastName, patient?.mrdNumber, activeDoctorName]);
+
+  // Extract doctor-ordered lab investigations across all consultations for Reports & Files tab
+  const orderedInvestigations = useMemo<OrderedInvestigationItem[]>(() => {
+    const out: OrderedInvestigationItem[] = [];
+    (backendConsultations || []).forEach((c: any) => {
+      const list = Array.isArray(c.investigations) ? c.investigations : [];
+      list.forEach((inv: any, idx: number) => {
+        out.push({
+          id: inv.id || `inv-${c.case_id}-${idx}`,
+          caseId: c.case_id || activeCaseNumber,
+          testName: inv.test_name || inv.testName || inv.name || 'Lab Investigation',
+          status: inv.status || 'ORDERED',
+          notes: inv.notes || inv.instructions || '',
+          orderedAt: inv.created_at || c.updated_at || c.created_at,
+          doctorName: c.doctor_name || activeDoctorName,
+        });
+      });
+    });
+    return out;
+  }, [backendConsultations, activeCaseNumber, activeDoctorName]);
 
   // Unified Drug Visit records for this patient (synced with Pharmacist "Mark Completed ✓")
   const { allPatientDrugVisits, activeDrugVisitRequest, isDrugVisitApproved, activeDrugVisitItemCount } = useMemo(() => {
@@ -308,67 +546,66 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     return trimmed;
   };
 
-  const totalVisitsCount = isPat3OrMahesh && !activeSessionEntry ? 4 : (isHarshad && !activeSessionEntry ? 5 : (isRahul && !activeSessionEntry ? 3 : (patientAppointments.length + (patient?.lastVisit ? 1 : 0) || 1)));
-  const regDateRaw = isPat3OrMahesh && !activeSessionEntry ? '2024-01-15' : (isHarshad && !activeSessionEntry ? '21 Sept 2026' : (isRahul && !activeSessionEntry ? '2025-05-20' : (patient?.createdAt || '21 Sept 2026')));
-  const regDateDisplay = formatDisplayDate(regDateRaw);
-  const lastVisitDisplay = activeSessionEntry
-    ? (activeSessionEntry.appointmentTime ? `Today, ${activeSessionEntry.appointmentTime}` : 'Today')
-    : formatDisplayDate(isPat3OrMahesh
-      ? '2026-03-25'
-      : (isHarshad ? '26 Sept 2026' : (isRahul ? '2026-07-30' : (patient?.lastVisit || '2026-07-30'))));
+  const totalVisitsCount = useMemo(() => {
+    if (availableCases.length > 0) return availableCases.length;
+    if (patientAppointments.length > 0) return patientAppointments.length;
+    return patient?.lastVisit ? 1 : 0;
+  }, [availableCases.length, patientAppointments.length, patient?.lastVisit]);
 
-  // Master Consent Form Data Model bound to active patient & clinical case
+  const regDateDisplay = formatDisplayDate(patient?.createdAt);
+  const lastVisitDisplay = useMemo(() => {
+    if (activeSessionEntry?.checkInTime) {
+      return activeSessionEntry.checkInTime.includes('Today')
+        ? activeSessionEntry.checkInTime
+        : `Today, ${activeSessionEntry.checkInTime}`;
+    }
+    const latestConsDate =
+      activeBackendConsultation?.completed_at ||
+      activeBackendConsultation?.updated_at ||
+      activeBackendConsultation?.created_at ||
+      backendConsultations[0]?.completed_at ||
+      backendConsultations[0]?.updated_at ||
+      backendConsultations[0]?.created_at;
+    if (latestConsDate) return formatDisplayDate(latestConsDate);
+    if (patientAppointments[0]?.date) return formatDisplayDate(patientAppointments[0].date);
+    if (patient?.lastVisit) return formatDisplayDate(patient.lastVisit);
+    return regDateDisplay;
+  }, [activeSessionEntry, activeBackendConsultation, backendConsultations, patientAppointments, patient?.lastVisit, regDateDisplay]);
+
+  // Master Consent Form Data Model dynamically bound to real patient, active case, procedures & clinic settings
   const consentFormPatientData: ConsentPatientInfo = useMemo(() => {
-    if (isPat3OrMahesh && !activeSessionEntry) {
-      return {
-        name: 'Mahesh Kumar',
-        gender: 'M (Male / પુરૂષ)',
-        age: 45,
-        place: 'Surat',
-        ipdNo: 'IPD-2026-089',
-        mrdNo: 'MRD-2026-0001',
-        caseNo: 'C003-001-190926',
-        procedureName: 'HAIR REMOVAL - DIODE (TRIPLE WAVELENGTH)',
-        bodyPart: 'FACE',
-        date: '2026-03-25',
-        doctorName: 'Dr. Raj Valaki, MBBS, MD (Dermatology)',
-        clinicName: 'MEDFLOW MULTISPECIALITY CLINIC & LASER AESTHETICS CENTRE',
-        language: 'Gujarati'
-      };
-    }
-    if (isRahul) {
-      return {
-        name: 'Rahul Sharma',
-        gender: 'M (Male / પુરૂષ)',
-        age: 38,
-        place: 'Bharuch',
-        ipdNo: 'IPD-2026-092',
-        mrdNo: 'MRD-2026-0006',
-        caseNo: 'C001-005-26092026',
-        procedureName: 'CO2 FRACTIONAL LASER RESURFACING',
-        bodyPart: 'FACE',
-        date: '2026-07-30',
-        doctorName: 'Dr. Arvind Shah',
-        clinicName: 'MEDFLOW MULTISPECIALITY CLINIC & LASER AESTHETICS CENTRE',
-        language: 'Gujarati'
-      };
-    }
+    const latestProc = Array.isArray(activeBackendConsultation?.procedures) && activeBackendConsultation.procedures[0]
+      ? activeBackendConsultation.procedures[0]
+      : null;
+    const matchedCaseBill =
+      patientBills.find(b => b.encounterId && activeCaseNumber && b.encounterId.toLowerCase() === activeCaseNumber.toLowerCase()) ||
+      liveCaseBill;
+    const billProcItem = matchedCaseBill?.items?.find(it =>
+      it.sourceType === 'PROCEDURE' || /proc:|laser|peel|mesotherapy|prp|biopsy|excision/i.test(it.name || '')
+    );
+    const dynamicProcedureName =
+      latestProc?.procedure_name ||
+      latestProc?.name ||
+      (billProcItem?.name ? billProcItem.name.replace(/^Proc:\s*/i, '') : '') ||
+      'OPD Clinical Procedure';
+    const dynamicBodyPart = latestProc?.body_part || latestProc?.bodyPart || 'As Indicated';
+
     return {
-      name: `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() || 'Patient',
-      gender: patient?.gender === 'M' ? 'M (Male / પુરૂષ)' : patient?.gender === 'F' ? 'F (Female / સ્ત્રી)' : (patient?.gender || 'M'),
-      age: `${patient?.age || 38} Yrs`,
-      place: patient?.city || 'Surat',
-      ipdNo: 'IPD-2026-089',
-      mrdNo: patient?.mrdNumber || 'MRD-2026-0001',
-      caseNo: activeCaseNumber,
-      procedureName: 'HAIR REMOVAL - DIODE (TRIPLE WAVELENGTH)',
-      bodyPart: 'FACE',
+      name: `${patient?.firstName || ''}${patient?.middleName ? ' ' + patient.middleName : ''} ${patient?.lastName || ''}`.trim() || 'Patient',
+      gender: patient?.gender === 'M' ? 'M (Male / પુરૂષ)' : patient?.gender === 'F' ? 'F (Female / સ્ત્રી)' : (patient?.gender || 'Other'),
+      age: patient?.age ? `${patient.age} Yrs` : '—',
+      place: patient?.city || clinicSettings?.address?.split(',').slice(-2, -1)[0]?.trim() || '—',
+      ipdNo: activeCaseNumber || 'OPD',
+      mrdNo: cleanMrd(patient?.mrdNumber || ''),
+      caseNo: activeCaseNumber || '—',
+      procedureName: dynamicProcedureName,
+      bodyPart: dynamicBodyPart,
       date: lastVisitDisplay,
-      doctorName: activeDoctorName,
-      clinicName: 'MEDFLOW MULTISPECIALITY CLINIC & LASER AESTHETICS CENTRE',
-      language: (patient?.language as any) || 'Gujarati'
+      doctorName: cleanDoctorName(activeDoctorName),
+      clinicName: clinicSettings?.name || 'MEDFLOW MULTISPECIALITY CLINIC',
+      language: (patient?.language as any) || 'English'
     };
-  }, [isPat3OrMahesh, isRahul, patient, activeCaseNumber, activeDoctorName, lastVisitDisplay]);
+  }, [patient, activeCaseNumber, activeDoctorName, lastVisitDisplay, activeBackendConsultation, patientBills, liveCaseBill, clinicSettings]);
 
   // ============================================================
   // Section 1: Demographics & Profile State
@@ -378,21 +615,23 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     middleName: patient?.middleName || '',
     lastName: patient?.lastName || '',
     mobile: patient?.mobile || '',
+    email: patient?.email || '',
+    language: (patient?.language || 'English') as 'English' | 'Gujarati' | 'Hindi',
     maritalStatus: patient?.maritalStatus || '',
     occupation: patient?.occupation || '',
     emergencyContact: patient?.emergencyContact || '',
     bloodGroup: patient?.bloodGroup || '',
-    allergies: patient?.allergies || (isHarshad ? 'No Known Allergies' : ''),
+    allergies: patient?.allergies || '',
     address: patient?.address || '',
     city: patient?.city || '',
-    state: patient?.state || 'Gujarat',
+    state: patient?.state || '',
     tags: patient?.tags ? patient.tags.join(', ') : ''
   });
 
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
 
-  // Sync edit form data once client rehydrates patient from store
+  // Sync edit form data once client rehydrates patient from PostgreSQL / store
   useEffect(() => {
     if (patient) {
       setEditFormData({
@@ -400,18 +639,20 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         middleName: patient.middleName || '',
         lastName: patient.lastName || '',
         mobile: patient.mobile || '',
+        email: patient.email || '',
+        language: (patient.language || 'English') as 'English' | 'Gujarati' | 'Hindi',
         maritalStatus: patient.maritalStatus || '',
         occupation: patient.occupation || '',
         emergencyContact: patient.emergencyContact || '',
         bloodGroup: patient.bloodGroup || '',
-        allergies: patient.allergies || (isHarshad ? 'No Known Allergies' : ''),
+        allergies: patient.allergies || '',
         address: patient.address || '',
         city: patient.city || '',
-        state: patient.state || 'Gujarat',
+        state: patient.state || '',
         tags: patient.tags ? patient.tags.join(', ') : ''
       });
     }
-  }, [patient, isHarshad]);
+  }, [patient]);
 
   // Profile Completion Score (File Status: 20% baseline up to 100%)
   const profileCompletionScore = useMemo(() => {
@@ -425,58 +666,72 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     return Math.min(100, score);
   }, [editFormData]);
 
-  // Save Profile Handler (dispatches PATCH /api/patients/[id]/profile)
+  // Save Profile Handler — persists directly to PostgreSQL Backend API + Zustand Store
   const handleSaveProfile = async () => {
     if (!patient) return;
     setIsSavingProfile(true);
-    try {
-      // Dispatch API request
-      await fetch(`/api/patients/${patient.id}/profile`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          firstName: editFormData.firstName,
-          middleName: editFormData.middleName,
-          lastName: editFormData.lastName,
-          mobile: editFormData.mobile,
-          maritalStatus: editFormData.maritalStatus,
-          occupation: editFormData.occupation,
-          emergencyContact: editFormData.emergencyContact,
-          bloodGroup: editFormData.bloodGroup === '--' ? '' : editFormData.bloodGroup,
-          allergies: editFormData.allergies,
-          address: editFormData.address,
-          city: editFormData.city,
-          state: editFormData.state,
-          tags: editFormData.tags.split(',').map(t => t.trim()).filter(Boolean)
-        })
-      }).catch(() => null);
+    const cleanedBloodGroup = editFormData.bloodGroup === '--' ? '' : editFormData.bloodGroup;
+    const cleanedTags = editFormData.tags.split(',').map(t => t.trim()).filter(Boolean);
+    const cleanedAllergies = editFormData.allergies
+      .split(',')
+      .map(a => a.trim())
+      .filter(Boolean);
+    const fullName = [editFormData.firstName, editFormData.middleName, editFormData.lastName]
+      .map(s => (s || '').trim())
+      .filter(Boolean)
+      .join(' ');
 
-      // Update Zustand client store
-      updatePatient(patient.id, {
-        firstName: editFormData.firstName,
-        middleName: editFormData.middleName,
-        lastName: editFormData.lastName,
-        mobile: editFormData.mobile,
-        maritalStatus: editFormData.maritalStatus,
-        occupation: editFormData.occupation,
-        emergencyContact: editFormData.emergencyContact,
-        bloodGroup: editFormData.bloodGroup === '--' ? '' : editFormData.bloodGroup,
-        allergies: editFormData.allergies,
-        address: editFormData.address,
-        city: editFormData.city,
-        state: editFormData.state,
-        tags: editFormData.tags.split(',').map(t => t.trim()).filter(Boolean)
+    try {
+      const apiRes = await patientApi.update(patient.id, {
+        first_name: editFormData.firstName.trim(),
+        middle_name: editFormData.middleName.trim(),
+        last_name: editFormData.lastName.trim(),
+        name: fullName,
+        phone: editFormData.mobile.trim(),
+        email: editFormData.email.trim(),
+        language: editFormData.language,
+        blood_group: cleanedBloodGroup,
+        marital_status: editFormData.maritalStatus,
+        occupation: editFormData.occupation.trim(),
+        emergency_contact_phone: editFormData.emergencyContact.trim(),
+        allergies: cleanedAllergies,
+        address: editFormData.address.trim(),
+        city: editFormData.city.trim(),
+        state: editFormData.state.trim(),
+        tags: cleanedTags,
       });
+
+      const syncedPatient = apiRes?.success && apiRes.data ? mapBackendPatient(apiRes.data) : null;
+      const localUpdates: Partial<Patient> = syncedPatient || {
+        firstName: editFormData.firstName.trim(),
+        middleName: editFormData.middleName.trim(),
+        lastName: editFormData.lastName.trim(),
+        mobile: editFormData.mobile.trim(),
+        email: editFormData.email.trim(),
+        language: editFormData.language,
+        maritalStatus: editFormData.maritalStatus,
+        occupation: editFormData.occupation.trim(),
+        emergencyContact: editFormData.emergencyContact.trim(),
+        bloodGroup: cleanedBloodGroup,
+        allergies: cleanedAllergies.join(', '),
+        address: editFormData.address.trim(),
+        city: editFormData.city.trim(),
+        state: editFormData.state.trim(),
+        tags: cleanedTags,
+      };
+
+      updatePatient(patient.id, localUpdates);
+      if (syncedPatient) setFetchedPatient(syncedPatient);
 
       setShowEditProfileModal(false);
       addNotification({
         type: 'success',
-        message: `Profile saved successfully! File Status updated to ${profileCompletionScore}%.`
+        message: `Profile saved to database! File Status updated to ${profileCompletionScore}%.`
       });
-    } catch {
+    } catch (err: any) {
       addNotification({
         type: 'danger',
-        message: 'Could not update profile.'
+        message: err?.message || 'Could not save profile to server.'
       });
     } finally {
       setIsSavingProfile(false);
@@ -539,10 +794,31 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   }, [patient?.id]);
 
   useEffect(() => {
-    if (activeSessionEntry?.vitalsRecorded && activeSessionEntry?.complaintsRecorded) {
+    const hasBackendVitalsForCase = Boolean(
+      activeBackendConsultation?.vitals ||
+      (activeCaseNumber && (patientVitalsHistory || []).some((v: any) => (v.case_id || '').toLowerCase() === activeCaseNumber.toLowerCase()))
+    );
+    const hasBackendComplaintForCase = Boolean(
+      activeBackendConsultation?.hpi ||
+      (Array.isArray(activeBackendConsultation?.chief_complaints) && activeBackendConsultation.chief_complaints.length > 0)
+    );
+    if (
+      (activeSessionEntry?.vitalsRecorded && activeSessionEntry?.complaintsRecorded) ||
+      hasBackendVitalsForCase ||
+      hasBackendComplaintForCase
+    ) {
       setVitalsSaved(true);
+      const savedTs = activeBackendConsultation?.vitals?.recorded_at || activeBackendConsultation?.updated_at;
+      if (savedTs) {
+        const d = new Date(savedTs);
+        if (!isNaN(d.getTime())) {
+          setLastClinicalSavedAt(d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+        }
+      }
+    } else {
+      setVitalsSaved(false);
     }
-  }, [activeSessionEntry?.vitalsRecorded, activeSessionEntry?.complaintsRecorded]);
+  }, [activeSessionEntry?.vitalsRecorded, activeSessionEntry?.complaintsRecorded, activeBackendConsultation, patientVitalsHistory, activeCaseNumber]);
 
   // Hydrate Module 4 form from existing Consultation Store or Backend API for activeCaseNumber
   useEffect(() => {
@@ -600,6 +876,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           height: String(v.height_cm ?? v.height ?? '170'),
           spo2: String(v.spo2_percent ?? v.spo2 ?? '98'),
         });
+        setVitalsSaved(true);
       }
       if (c) {
         const pe = typeof c.physical_examination === 'string'
@@ -613,22 +890,22 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           : '';
         setComplaintForm(prev => ({
           ...prev,
-          symptoms: ic.presentComplaint || firstComplaint || c.hpi || prev.symptoms,
-          durationYears: String(ic.durationYears ?? prev.durationYears),
-          durationMonths: String(ic.durationMonths ?? prev.durationMonths),
-          durationDays: String(ic.durationDays ?? prev.durationDays),
-          severity: ic.severity || prev.severity,
-          onset: ic.onset || prev.onset,
-          aggravating: ic.aggravatingFactors || prev.aggravating,
-          relieving: ic.relievingFactors || prev.relieving,
-          medicalHistory: ih.pastMedical || c.past_medical_history || prev.medicalHistory,
-          pastSurgical: ih.pastSurgical || prev.pastSurgical,
-          currentMedications: ih.currentMedications || prev.currentMedications,
-          allergies: ih.allergies || patient?.allergies || prev.allergies,
-          personalHistory: ih.personalHistory || prev.personalHistory,
-          obstetricHistory: ih.obstetricHistory || prev.obstetricHistory,
-          nursingNotes: inotes.nursingNotes || c.clinical_notes || prev.nursingNotes,
-          patientFeedback: inotes.patientFeedback || prev.patientFeedback,
+          symptoms: ic.presentComplaint || firstComplaint || c.hpi || '',
+          durationYears: String(ic.durationYears ?? '0'),
+          durationMonths: String(ic.durationMonths ?? '0'),
+          durationDays: String(ic.durationDays ?? '1'),
+          severity: ic.severity || 'MODERATE',
+          onset: ic.onset || 'Gradual',
+          aggravating: ic.aggravatingFactors || '',
+          relieving: ic.relievingFactors || '',
+          medicalHistory: ih.pastMedical || c.past_medical_history || '',
+          pastSurgical: ih.pastSurgical || '',
+          currentMedications: ih.currentMedications || '',
+          allergies: ih.allergies || patient?.allergies || '',
+          personalHistory: ih.personalHistory || '',
+          obstetricHistory: ih.obstetricHistory || '',
+          nursingNotes: inotes.nursingNotes || c.clinical_notes || '',
+          patientFeedback: inotes.patientFeedback || '',
         }));
       } else if (patient?.allergies) {
         setComplaintForm(prev => prev.allergies ? prev : { ...prev, allergies: patient.allergies || '' });
@@ -728,32 +1005,71 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     };
   }, [patientVitalsHistory, consultationSessions, records, patient?.id, activeCaseNumber, weightKg]);
 
-  // "Same as Previous" / "View History" Handler
+  // Real Previous Visit Data (derived from actual PostgreSQL consultations & vitals history)
+  const previousVisitData = useMemo(() => {
+    const activeLower = (activeCaseNumber || '').toLowerCase();
+    const priorConsultation = (backendConsultations || []).find(
+      (c: any) => c.case_id && c.case_id.toLowerCase() !== activeLower
+    ) || null;
+    const priorVitals =
+      (patientVitalsHistory || []).find((v: any) => v.case_id && v.case_id.toLowerCase() !== activeLower) ||
+      ((patientVitalsHistory || []).length >= 2 ? patientVitalsHistory[1] : null) ||
+      priorConsultation?.vitals ||
+      null;
+    if (!priorConsultation && !priorVitals) return null;
+    const label = priorConsultation?.case_id || priorVitals?.case_id || formatDisplayDate(priorVitals?.recorded_at || priorConsultation?.created_at);
+    return { consultation: priorConsultation, vitals: priorVitals, label };
+  }, [backendConsultations, patientVitalsHistory, activeCaseNumber]);
+
+  // "Copy from Previous Visit" Handler — copies real prior vitals & history from database
   const handleCopyPreviousVitals = () => {
-    setVitals({
-      temp: '98.4',
-      pulse: '74',
-      bpSystolic: '118',
-      bpDiastolic: '78',
-      weight: '70',
-      height: '170',
-      spo2: '99',
-    });
-    setComplaintForm(prev => ({
-      ...prev,
-      symptoms: 'Seasonal Rhinitis & Post-Viral Malaise (Visit #4 follow-up)',
-      durationYears: '0',
-      durationMonths: '0',
-      durationDays: '5',
-      severity: 'MILD',
-      onset: 'Gradual',
-      aggravating: 'Dust exposure',
-      relieving: 'Antihistamines',
-      medicalHistory: 'Penicillin allergy noted in EHR'
-    }));
+    if (!previousVisitData) {
+      addNotification({ type: 'info', message: 'No previous visit vitals recorded for this patient yet.' });
+      return;
+    }
+    const pv = previousVisitData.vitals;
+    if (pv) {
+      setVitals(prev => ({
+        temp: String(pv.temperature_f ?? pv.temperature ?? prev.temp),
+        pulse: String(pv.pulse_rate ?? pv.pulse ?? prev.pulse),
+        bpSystolic: String(pv.bp_systolic ?? pv.bpSystolic ?? prev.bpSystolic),
+        bpDiastolic: String(pv.bp_diastolic ?? pv.bpDiastolic ?? prev.bpDiastolic),
+        weight: String(pv.weight_kg ?? pv.weight ?? prev.weight),
+        height: String(pv.height_cm ?? pv.height ?? prev.height),
+        spo2: String(pv.spo2_percent ?? pv.spo2 ?? prev.spo2),
+      }));
+    }
+    const pc = previousVisitData.consultation;
+    if (pc) {
+      const pe = typeof pc.physical_examination === 'string'
+        ? (() => { try { return JSON.parse(pc.physical_examination); } catch { return {}; } })()
+        : (pc.physical_examination || {});
+      const ic = pe.intakeComplaints || {};
+      const ih = pe.intakeHistory || {};
+      const firstC = Array.isArray(pc.chief_complaints) && pc.chief_complaints[0]
+        ? (typeof pc.chief_complaints[0] === 'string' ? pc.chief_complaints[0] : pc.chief_complaints[0].complaint || '')
+        : '';
+      setComplaintForm(prev => ({
+        ...prev,
+        symptoms: ic.presentComplaint || firstC || pc.hpi || prev.symptoms,
+        durationYears: String(ic.durationYears ?? prev.durationYears),
+        durationMonths: String(ic.durationMonths ?? prev.durationMonths),
+        durationDays: String(ic.durationDays ?? prev.durationDays),
+        severity: ic.severity || prev.severity,
+        onset: ic.onset || prev.onset,
+        aggravating: ic.aggravatingFactors || prev.aggravating,
+        relieving: ic.relievingFactors || prev.relieving,
+        medicalHistory: ih.pastMedical || pc.past_medical_history || prev.medicalHistory,
+        pastSurgical: ih.pastSurgical || prev.pastSurgical,
+        currentMedications: ih.currentMedications || prev.currentMedications,
+        allergies: ih.allergies || patient?.allergies || prev.allergies,
+        personalHistory: ih.personalHistory || prev.personalHistory,
+        obstetricHistory: ih.obstetricHistory || prev.obstetricHistory,
+      }));
+    }
     addNotification({
       type: 'info',
-      message: 'Populated intake vitals and symptoms from previous clinical encounter.'
+      message: `Copied real vitals & intake history from previous visit (${previousVisitData.label}).`
     });
   };
 
@@ -947,6 +1263,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       });
       await Promise.allSettled(backendSyncPromises);
       refreshPatientVitalsHistory(patient.id);
+      refreshBackendConsultations(patient.id);
 
       const savedTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       setVitalsSaved(true);
@@ -967,42 +1284,92 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   };
 
   // ============================================================
-  // Section 3: Reports & Files State
+  // Section 3: Reports & Files State (Real Server-Persisted Upload)
   // ============================================================
   const [showUploadModal, setShowUploadModal] = useState(false);
-  const [docUploadForm, setDocUploadForm] = useState({
+  const [isUploadingReport, setIsUploadingReport] = useState(false);
+  const [selectedReportFile, setSelectedReportFile] = useState<File | null>(null);
+  const [docUploadForm, setDocUploadForm] = useState(() => ({
     title: '',
-    category: 'Lab Report' as any,
-    reportNumber: 'REP-2026-089',
-    labName: 'Surat Pathcare Diagnostics',
-    reportDate: '2026-09-26',
-    fileName: 'blood_investigation_cbcd.pdf',
-  });
+    category: 'Lab Report',
+    reportNumber: '',
+    labName: '',
+    reportDate: new Date().toISOString().split('T')[0],
+  }));
 
-  const handleAddDocument = () => {
-    if (!patient || !docUploadForm.title.trim()) return;
-    addDocument({
-      patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
-      mrdNumber: patient.mrdNumber,
-      title: docUploadForm.title,
-      category: docUploadForm.category,
-      fileName: docUploadForm.fileName,
-      fileSize: '1.8 MB',
-      status: 'Attached to EHR',
-      doctorName: activeDoctorName
-    });
-    setShowUploadModal(false);
-    addNotification({
-      type: 'success',
-      message: `Uploaded "${docUploadForm.title}" and linked to patient file.`
-    });
+  const handleAddDocument = async () => {
+    if (!patient || !docUploadForm.title.trim() || isUploadingReport) return;
+    setIsUploadingReport(true);
+    try {
+      const fd = new FormData();
+      fd.append('patientId', patient.id);
+      fd.append('patientName', `${patient.firstName} ${patient.lastName}`.trim());
+      fd.append('mrdNumber', cleanMrd(patient.mrdNumber));
+      if (activeCaseNumber) fd.append('caseId', activeCaseNumber);
+      fd.append('title', docUploadForm.title.trim());
+      fd.append('category', docUploadForm.category);
+      if (docUploadForm.reportNumber.trim()) fd.append('reportNumber', docUploadForm.reportNumber.trim());
+      if (docUploadForm.labName.trim()) fd.append('labName', docUploadForm.labName.trim());
+      fd.append('reportDate', docUploadForm.reportDate || new Date().toISOString().split('T')[0]);
+      fd.append('doctorName', cleanDoctorName(activeDoctorName));
+      if (selectedReportFile) {
+        fd.append('file', selectedReportFile);
+      }
+
+      const res = await fetch('/api/patient-reports', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Upload failed');
+      }
+
+      await refreshServerReports(patient.id);
+      setShowUploadModal(false);
+      setSelectedReportFile(null);
+      setDocUploadForm({
+        title: '',
+        category: 'Lab Report',
+        reportNumber: '',
+        labName: '',
+        reportDate: new Date().toISOString().split('T')[0],
+      });
+      addNotification({
+        type: 'success',
+        message: `Uploaded "${docUploadForm.title.trim()}" and persisted to patient EHR.`
+      });
+    } catch (err: any) {
+      addNotification({
+        type: 'danger',
+        message: err?.message || 'Failed to upload document.'
+      });
+    } finally {
+      setIsUploadingReport(false);
+    }
   };
+
+  const handleDeleteReport = async (id: string, source: 'SERVER' | 'LOCAL') => {
+    if (source === 'SERVER') {
+      try {
+        await fetch(`/api/patient-reports?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+        setServerReports(prev => prev.filter(r => r.id !== id));
+        addNotification({ type: 'info', message: 'Report removed from patient EHR.' });
+      } catch {
+        addNotification({ type: 'danger', message: 'Failed to delete report from server.' });
+      }
+    } else {
+      deleteDocument(id);
+    }
+  };
+
+  const totalReportsCount = useMemo(() => {
+    const ids = new Set<string>();
+    serverReports.forEach(r => ids.add(r.id));
+    patientLabs.forEach(d => ids.add(d.id));
+    return ids.size;
+  }, [serverReports, patientLabs]);
 
   // ============================================================
   // Section 5: Consent Forms State
   // ============================================================
-  const [consentRecorded, setConsentRecorded] = useState(false);
   const [showUploadConsentModal, setShowUploadConsentModal] = useState(false);
 
   // ============================================================
@@ -1176,42 +1543,77 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     });
   };
 
-  const handleQuickSendToDoctor = () => {
+  const handleRefreshAll = async () => {
+    if (isRefreshingAll) return;
+    setIsRefreshingAll(true);
+    await Promise.allSettled([
+      refreshLivePatient(),
+      refreshBackendConsultations(patientId),
+      refreshPatientVitalsHistory(patient?.id || patientId),
+      refreshServerReports(patientId),
+      refreshPharmacyRequests(),
+    ]);
+    setIsRefreshingAll(false);
+    addNotification({ type: 'info', message: 'Patient record synced with live database.' });
+  };
+
+  const handleQuickSendToDoctor = async () => {
     if (!patient) return;
     const existing = queue.find(q => q.patientId === patient.id && q.status !== 'COMPLETED' && q.status !== 'CANCELLED');
     if (existing) {
       updateQueueEntry(existing.id, { stage: 'DOCTOR', status: 'WAITING' });
+      queueApi.updateStatus(existing.id, 'WAITING').catch(() => {});
       addNotification({
         type: 'success',
-        message: `${patient.firstName} ${patient.lastName} (${existing.tokenDisplay}) routed to ${activeDoctorName} Queue.`
+        message: `${patient.firstName} ${patient.lastName} (${existing.tokenDisplay}) routed to ${cleanDoctorName(existing.doctorName || activeDoctorName)} Queue.`
       });
       router.push('/doctor/dashboard');
       return;
     }
 
+    const matchedDoctor =
+      clinicDoctors.find(d => d.name.toLowerCase() === cleanDoctorName(activeDoctorName).toLowerCase()) ||
+      clinicDoctors[0];
+    const docId = activeSessionEntry?.doctorId || matchedDoctor?.id || 'doc-1';
+    const docName = cleanDoctorName(matchedDoctor?.name || activeDoctorName);
+    const docFee = matchedDoctor?.consultationFee || clinicSettings?.consultationFee || 500;
     const tokenIndex = queue.length + 1;
     const tokenCode = `C${String(tokenIndex).padStart(3, '0')}`;
-    const caseNumber = activeCaseNumber;
+    const todayCompact = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const caseNumber = activeCaseNumber || `${tokenCode}-001-${todayCompact}`;
     const checkInTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+    queueApi.checkIn({
+      patient_id: patient.id,
+      doctor_id: docId,
+      doctor_name: docName,
+      doctor_cabin: matchedDoctor?.room || 'Cabin 1',
+      case_id: caseNumber,
+      token_number: tokenCode,
+      visit_type: 'Consultation',
+      vitals_recorded: vitalsSaved,
+      complaints_recorded: vitalsSaved,
+    }).catch(() => {});
 
     useQueueStore.getState().addToQueue({
       caseNumber,
       tokenDisplay: tokenCode,
       patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
-      doctorId: 'doc-arvind',
-      doctorName: activeDoctorName,
+      patientName: `${patient.firstName} ${patient.lastName}`.trim(),
+      doctorId: docId,
+      doctorName: docName,
       visitType: 'Consultation',
       appointmentTime: checkInTime,
       checkInTime,
       age: patient.age,
       gender: patient.gender,
-      city: patient.city || 'Surat',
+      city: patient.city || '',
       billingStatus: 'PENDING',
       status: 'WAITING',
       stage: 'DOCTOR',
       vitalsRecorded: vitalsSaved,
       complaintsRecorded: vitalsSaved,
+      consultationFee: docFee,
       isNew: false
     });
 
@@ -1219,25 +1621,25 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       caseNumber,
       patient,
       {
-        id: 'doc-arvind',
-        name: activeDoctorName,
-        specialization: 'Consulting Physician',
-        initials: 'AS',
-        avatarColor: '#0284C7',
-        room: 'Cabin 5',
-        consultationFee: 500,
+        id: docId,
+        name: docName,
+        specialization: matchedDoctor?.specialization || 'Consulting Physician',
+        initials: matchedDoctor?.initials || docName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'DR',
+        avatarColor: matchedDoctor?.avatarColor || '#0284C7',
+        room: matchedDoctor?.room || 'Cabin 1',
+        consultationFee: docFee,
         status: 'ACTIVE'
       }
     );
 
     addNotification({
       type: 'success',
-      message: `${patient.firstName} ${patient.lastName} queued as Token ${tokenCode} for ${activeDoctorName}!`
+      message: `${patient.firstName} ${patient.lastName} queued as Token ${tokenCode} for ${docName}!`
     });
     router.push('/doctor/dashboard');
   };
 
-  if (!isMounted) {
+  if (!isMounted || (isLoadingPatient && !patient)) {
     return (
       <div className="page-container" style={{ padding: '24px 0', minHeight: '80vh' }}>
         <div style={{ marginBottom: 12, height: 18, width: 200, background: '#E2E8F0', borderRadius: 4 }} />
@@ -1292,9 +1694,22 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
             {cleanMrd(patient.mrdNumber)}
           </span>
         </div>
-        <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
-          {isDoctorView ? 'Doctor Patient File' : 'Patient File'}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            type="button"
+            onClick={handleRefreshAll}
+            disabled={isRefreshingAll}
+            data-testid="patient-sync-all-btn"
+            className="btn btn-outline btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, background: '#FFFFFF', borderColor: '#E2E8F0', color: '#334155' }}
+            title="Sync all patient records from live database"
+          >
+            <RefreshCw size={12} className={isRefreshingAll ? 'spin' : ''} /> Sync Live
+          </button>
+          <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
+            {isDoctorView ? 'Doctor Patient File' : 'Patient File'}
+          </span>
+        </div>
       </div>
 
       {/* Concurrent Session File Lock Banner */}
@@ -1525,9 +1940,34 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0284C7', flexShrink: 0 }} />
               <span>{cleanDoctorName(activeDoctorName)}</span>
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', fontFamily: 'monospace', marginTop: 1 }}>
-              {activeCaseNumber}
-            </div>
+            {availableCases.length > 1 ? (
+              <select
+                data-testid="header-case-switcher"
+                value={activeCaseNumber}
+                onChange={e => handleSelectCase(e.target.value)}
+                style={{
+                  marginTop: 3,
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                  fontWeight: 700,
+                  color: '#0369A1',
+                  background: '#FFFFFF',
+                  border: '1px solid #BAE6FD',
+                  borderRadius: 6,
+                  padding: '2px 6px',
+                  maxWidth: '100%',
+                  cursor: 'pointer'
+                }}
+              >
+                {availableCases.map(cid => (
+                  <option key={cid} value={cid}>{cid}</option>
+                ))}
+              </select>
+            ) : (
+              <div style={{ fontSize: 11, color: '#64748B', fontFamily: 'monospace', marginTop: 1 }}>
+                {activeCaseNumber || 'No active case'}
+              </div>
+            )}
           </div>
 
           <div>
@@ -1655,9 +2095,9 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           {[
             { id: 'profile', label: 'Profile', icon: User, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
             { id: 'history', label: 'Clinical History', icon: Calendar, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
-            { id: 'documents', label: 'Reports & Files', icon: Upload, badge: patientLabs.length, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
+            { id: 'documents', label: 'Reports & Files', icon: Upload, badge: totalReportsCount, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
             { id: 'vitals', label: 'Complaints & Vitals', icon: Heart, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: vitalsSaved ? '#10B981' : '#F59E0B' },
-            { id: 'consent', label: 'Consent Forms', icon: FileSignature, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: consentRecorded ? '#10B981' : null },
+            { id: 'consent', label: 'Consent Forms', icon: FileSignature, badge: uploadedConsentsCount > 0 ? uploadedConsentsCount : null, badgeTone: null as 'yes' | 'no' | null, dotColor: consentRecorded ? '#10B981' : null },
             { id: 'drug-visit', label: 'Drug Visit', icon: Pill, badge: isDrugVisitApproved ? 'YES' : 'NO', badgeTone: isDrugVisitApproved ? 'yes' : 'no', dotColor: null as string | null },
             { id: 'billing', label: 'Billing', icon: CreditCard, badge: patientBills.length, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
           ].map(t => {
@@ -1888,6 +2328,30 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                     />
                   </div>
 
+                  <div>
+                    <label className="form-label">Email Address</label>
+                    <input
+                      type="email"
+                      className="form-input"
+                      placeholder="e.g. patient@email.com"
+                      value={editFormData.email}
+                      onChange={e => setEditFormData({ ...editFormData, email: e.target.value })}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="form-label">Preferred Language</label>
+                    <select
+                      className="form-select"
+                      value={editFormData.language}
+                      onChange={e => setEditFormData({ ...editFormData, language: e.target.value as any })}
+                    >
+                      <option value="English">English</option>
+                      <option value="Gujarati">Gujarati</option>
+                      <option value="Hindi">Hindi</option>
+                    </select>
+                  </div>
+
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label className="form-label">Emergency Contact (Kin / Guardian)</label>
                     <input
@@ -2060,7 +2524,11 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
             </Link>
           </div>
 
-          <EncounterTimeline patientId={patient.id} />
+          <EncounterTimeline
+            patientId={patient.id}
+            backendConsultations={backendConsultations}
+            onSelectCase={handleSelectCase}
+          />
         </div>
       )}
 
@@ -2071,8 +2539,11 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         <Module3ReportsVault
           viewMode={viewMode}
           patientLabs={patientLabs}
+          serverReports={serverReports}
+          orderedInvestigations={orderedInvestigations}
+          isLoadingReports={isLoadingReports}
           onOpenUploadModal={() => setShowUploadModal(true)}
-          onDeleteDocument={deleteDocument}
+          onDeleteDocument={handleDeleteReport}
         />
       )}
 
@@ -2095,6 +2566,8 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           getBMICategory={getBMICategory}
           previousWeight={previousWeightInfo}
           weightHistory={weightHistoryList}
+          hasPreviousVisit={Boolean(previousVisitData)}
+          previousVisitLabel={previousVisitData?.label || null}
           onCopyPreviousVitals={handleCopyPreviousVitals}
           onSaveClinicalData={handleSaveClinicalData}
           isSavingClinical={isSavingClinical}
@@ -2112,6 +2585,10 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           viewMode={viewMode}
           consentRecorded={consentRecorded}
           consentFormPatientData={consentFormPatientData}
+          onConsentStatusChange={(hasSigned, count) => {
+            setConsentRecorded(hasSigned);
+            setUploadedConsentsCount(count);
+          }}
           onUpdateProcedure={(updated) => {
             addNotification({
               type: 'success',
@@ -2136,55 +2613,69 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {/* ============================================================ */}
-      {/* SECTION 6: BILLING RECORDS */}
+      {/* SECTION 6: BILLING RECORDS (100% LIVE CASE-MATCHED) */}
       {/* ============================================================ */}
       {(viewMode === 'all' || activeTab === 'billing') && (() => {
-        const activeBill = patientBills.find(b => b.patientId === patient.id) || patientBills[0];
-        const invoiceNumber = activeBill?.invoiceNumber || `INV-${activeCaseNumber}`;
-        const dateStr = formatDisplayDate(activeBill?.date) !== '—' ? formatDisplayDate(activeBill?.date) : formatDisplayDate(new Date().toISOString());
+        const storeCaseBill = activeCaseNumber
+          ? patientBills.find(b => (b.encounterId || '').toLowerCase() === activeCaseNumber.toLowerCase())
+          : undefined;
+        const activeBill =
+          (liveCaseBill && (!storeCaseBill || (liveCaseBill.items?.length || 0) >= (storeCaseBill.items?.length || 0))
+            ? liveCaseBill
+            : storeCaseBill) ||
+          liveCaseBill ||
+          patientBills[0] ||
+          null;
+
+        const billCaseId = activeBill?.encounterId || activeCaseNumber;
+        const invoiceNumber = activeBill?.invoiceNumber || (billCaseId ? `INV-${billCaseId}` : '—');
+        const dateStr = formatDisplayDate(activeBill?.date);
         const receiptDate = dateStr;
-        const billItems: BillItem[] = activeBill?.items && activeBill.items.length > 0
-          ? activeBill.items
-          : [
-              {
-                id: '1',
-                name: 'Initial Consultation Fee',
-                unitPrice: 500,
-                quantity: 1,
-                discount: 0,
-                total: 500
-              }
-            ];
-        const grossAmount = activeBill?.netAmount ?? billItems.reduce((sum, it) => sum + (it.total || it.unitPrice * it.quantity), 0);
-        const discountAmount = 0;
-        const netAmount = grossAmount - discountAmount;
-        const paidAmount = activeBill?.collectedAmount ?? netAmount;
-        const balanceDueAmount = Math.max(0, netAmount - paidAmount);
-        const paymentModeLabel = activeBill?.paymentMode || 'CASH';
+        const activeBillItems: BillItem[] = activeBill?.items || [];
+        const itemsGross = activeBillItems.reduce((sum, it) => sum + Number(it.total ?? (it.unitPrice * it.quantity)), 0);
+        const netAmount = Number(activeBill?.netAmount ?? itemsGross) || 0;
+        const grossAmount = Math.max(itemsGross, netAmount);
+        const discountAmount = Math.max(Number(activeBill?.discountAmount || 0), Math.max(0, grossAmount - netAmount));
+        const paidAmount = Number(activeBill?.collectedAmount || 0);
+        const balanceDueAmount = activeBill?.status === 'FOC' ? 0 : Math.max(0, netAmount - paidAmount);
+        const isFocBill = activeBill?.status === 'FOC' || (Boolean(patient.isFoc) && netAmount === 0);
+        const isSettled = Boolean(activeBill) && (balanceDueAmount === 0 || isFocBill);
+        const paymentModeLabel = activeBill?.paymentMode || (isFocBill ? 'FOC' : '—');
+        const statusBadgeLabel = !activeBill
+          ? 'No Bill Yet'
+          : isFocBill
+            ? 'FOC · Waived'
+            : balanceDueAmount === 0
+              ? 'Paid ✓'
+              : paidAmount > 0
+                ? `Partial · Due ₹${balanceDueAmount}`
+                : `Pending · Due ₹${balanceDueAmount}`;
+
+        const matchedPayments = activeBill
+          ? (billingPayments || []).filter(
+              (p: any) =>
+                p.billId === activeBill.id ||
+                (billCaseId && (p.encounterId || '').toLowerCase() === billCaseId.toLowerCase())
+            )
+          : [];
 
         const handlePrint = () => {
-          const billData: BillRecord = activeBill || {
-            id: 'bill-active',
-            invoiceNumber,
-            patientId: patient.id,
-            patientName: `${patient.firstName} ${patient.lastName}`,
-            mrdNumber: cleanMrd(patient.mrdNumber),
-            doctorName: cleanDoctorName(activeDoctorName),
+          if (!activeBill) return;
+          setCreatedInvoiceData({
+            ...activeBill,
+            patientName: activeBill.patientName || `${patient.firstName} ${patient.lastName}`.trim(),
+            mrdNumber: cleanMrd(activeBill.mrdNumber || patient.mrdNumber),
+            doctorName: cleanDoctorName(activeBill.doctorName || activeDoctorName),
             date: dateStr,
-            netAmount,
-            collectedAmount: paidAmount,
-            balance: balanceDueAmount,
-            status: balanceDueAmount === 0 ? 'PAID' : 'PARTIAL',
-            paymentMode: paymentModeLabel,
-            items: billItems
-          };
-          setCreatedInvoiceData(billData);
+            items: activeBillItems,
+          });
           setShowTaxInvoiceModal(true);
         };
 
         return (
           <div
             id="section-billing"
+            data-testid="section-billing"
             style={{
               scrollMarginTop: 128,
               marginBottom: viewMode === 'all' ? 28 : 0
@@ -2203,213 +2694,368 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                 <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', margin: 0 }}>
                   Billing &amp; Payment
                 </h2>
-                <span style={{ fontSize: 11.5, fontFamily: 'monospace', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', padding: '2px 8px', borderRadius: 6, border: '1px solid #BAE6FD' }}>
-                  {activeCaseNumber}
-                </span>
+                {billCaseId && (
+                  <span style={{ fontSize: 11.5, fontFamily: 'monospace', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', padding: '2px 8px', borderRadius: 6, border: '1px solid #BAE6FD' }}>
+                    {billCaseId}
+                  </span>
+                )}
                 <span
+                  data-testid="billing-section-status-badge"
                   style={{
                     fontSize: 11.5,
                     fontWeight: 800,
                     padding: '2px 9px',
                     borderRadius: 999,
-                    background: balanceDueAmount === 0 ? '#ECFDF5' : '#FEF3C7',
-                    color: balanceDueAmount === 0 ? '#047857' : '#B45309'
+                    background: !activeBill ? '#F1F5F9' : isSettled ? '#ECFDF5' : '#FEF3C7',
+                    color: !activeBill ? '#475569' : isSettled ? '#047857' : '#B45309'
                   }}
                 >
-                  {balanceDueAmount === 0 ? 'Paid ✓' : `Balance ₹${balanceDueAmount}`}
+                  {statusBadgeLabel}
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="btn btn-outline btn-sm"
-                style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, background: '#FFFFFF' }}
-              >
-                <Printer size={14} /> Print Invoice
-              </button>
-            </div>
-
-            {/* 2-Column Layout */}
-            <div className="patient-hub-grid-billing" style={{ alignItems: 'start' }}>
-              {/* Left: Bill Summary & Payment History */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
-                  <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <div>
-                      <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>Bill Summary</div>
-                      <div style={{ fontSize: 11.5, color: '#64748B', fontFamily: 'monospace' }}>{invoiceNumber}</div>
-                    </div>
-                    <span className="badge badge-success" style={{ fontSize: 11, fontWeight: 800 }}>
-                      <CheckCircle2 size={12} /> Finalized
-                    </span>
-                  </div>
-
-                  <div className="card-body" style={{ padding: '16px 18px' }}>
-                    <div className="table-container" style={{ border: '1px solid #E2E8F0', borderRadius: 8, marginBottom: 14, overflowX: 'auto' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead>
-                          <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                            <th style={{ padding: '9px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Service</th>
-                            <th style={{ padding: '9px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Qty</th>
-                            <th style={{ padding: '9px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Disc</th>
-                            <th style={{ padding: '9px 12px', textAlign: 'right', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Amount</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {billItems.map(item => (
-                            <tr key={item.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                              <td style={{ padding: '10px 12px', fontWeight: 700, fontSize: 13, color: '#0F172A' }}>{item.name}</td>
-                              <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, fontWeight: 600 }}>×{item.quantity}</td>
-                              <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, color: '#64748B' }}>{item.discount ? `${item.discount}%` : '—'}</td>
-                              <td style={{ padding: '10px 12px', textAlign: 'right', fontSize: 13, fontWeight: 800, color: '#0F172A' }}>₹{item.total}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
-                      gap: 10,
-                      padding: '12px 14px',
-                      background: '#F8FAFC',
-                      borderRadius: 8,
-                      border: '1px solid #E2E8F0'
-                    }}>
-                      <div>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Gross</div>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>₹{grossAmount}</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Discount</div>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: '#059669', marginTop: 2 }}>₹{discountAmount}</div>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Net Payable</div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: '#0369A1', marginTop: 2 }}>₹{netAmount}</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
-                  <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9' }}>
-                    <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>Payment History</span>
-                  </div>
-                  <div className="card-body" style={{ padding: '14px 18px' }}>
-                    <div style={{
-                      padding: '12px 14px',
-                      background: '#F8FAFC',
-                      borderRadius: 8,
-                      border: '1px solid #E2E8F0',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 12
-                    }}>
-                      <div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Received</div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: '#059669', marginTop: 2 }}>₹{paidAmount}</div>
-                        <div style={{ fontSize: 11, color: '#64748B', marginTop: 2, fontFamily: 'monospace' }}>CHECKIN_PAYMENT</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Date</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginTop: 2 }}>{dateStr}</div>
-                      </div>
-                      <span className="badge" style={{ background: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: 11.5, padding: '4px 10px' }}>
-                        {paymentModeLabel}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right: Status & Receipt */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div
-                  style={{
-                    padding: '14px 18px',
-                    background: balanceDueAmount === 0 ? '#ECFDF5' : '#FFFBEB',
-                    border: `1px solid ${balanceDueAmount === 0 ? '#A7F3D0' : '#FDE68A'}`,
-                    borderRadius: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12
-                  }}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {!isDoctorView && (
+                  <Link
+                    href={billCaseId ? `/reception/billing?caseId=${encodeURIComponent(billCaseId)}` : '/reception/billing'}
+                    className="btn btn-primary btn-sm"
+                    style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
+                  >
+                    <ExternalLink size={13} /> Open Billing Desk
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  disabled={!activeBill}
+                  className="btn btn-outline btn-sm"
+                  style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, background: '#FFFFFF', opacity: activeBill ? 1 : 0.5 }}
                 >
-                  <CheckCircle2 size={22} color={balanceDueAmount === 0 ? '#059669' : '#D97706'} style={{ flexShrink: 0 }} />
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: 14, color: balanceDueAmount === 0 ? '#065F46' : '#92400E' }}>
-                      {balanceDueAmount === 0 ? 'Payment Settled' : `Pending Balance: ₹${balanceDueAmount}`}
-                    </div>
-                    <div style={{ fontSize: 12, color: balanceDueAmount === 0 ? '#047857' : '#B45309', marginTop: 2 }}>
-                      {balanceDueAmount === 0
-                        ? 'This consultation has been fully paid. No further collection required.'
-                        : 'Remaining balance can be collected at the reception billing desk.'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, background: '#FFFFFF', boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
-                  <div className="card-body" style={{ padding: 20 }}>
-                    <div style={{ textAlign: 'center', borderBottom: '1px dashed #CBD5E1', paddingBottom: 12, marginBottom: 14 }}>
-                      <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: '0.16em', color: '#0F172A' }}>PAYMENT RECEIPT</div>
-                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#334155', marginTop: 4 }}>
-                        {patient.firstName} {patient.lastName} · {cleanMrd(patient.mrdNumber)}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>
-                        {activeCaseNumber}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
-                      {billItems.map(item => (
-                        <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', color: '#334155' }}>
-                          <span>{item.name}</span>
-                          <span style={{ fontWeight: 700 }}>₹{item.total}</span>
-                        </div>
-                      ))}
-                      <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                        <span>Net Payable</span>
-                        <span>₹{netAmount}</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#059669' }}>
-                        <span>Total Paid</span>
-                        <span>₹{paidAmount}</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#64748B' }}>
-                        <span>Balance Due</span>
-                        <span>₹{balanceDueAmount}</span>
-                      </div>
-                      <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
-                        <span>Receipt No</span>
-                        <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{invoiceNumber}</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
-                        <span>Date</span>
-                        <span>{receiptDate}</span>
-                      </div>
-                    </div>
-
-                    <div style={{ marginTop: 16 }}>
-                      <button
-                        type="button"
-                        onClick={handlePrint}
-                        className="btn btn-primary btn-sm"
-                        style={{ width: '100%', justifyContent: 'center', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      >
-                        <Printer size={14} /> Print Receipt
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  <Printer size={14} /> Print Invoice
+                </button>
               </div>
             </div>
+
+            {!activeBill ? (
+              <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, padding: '36px 24px', textAlign: 'center' }}>
+                <Wallet size={36} color="#94A3B8" style={{ margin: '0 auto 10px' }} />
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A' }}>No Bill Generated Yet</div>
+                <p style={{ fontSize: 12.5, color: '#64748B', maxWidth: 440, margin: '6px auto 16px', lineHeight: 1.5 }}>
+                  No invoice exists yet for {billCaseId ? `Case ${billCaseId}` : 'this patient'}. Once the doctor finalizes the consultation or reception creates a bill, live billing details will appear here automatically.
+                </p>
+                {!isDoctorView && (
+                  <Link
+                    href={billCaseId ? `/reception/billing?caseId=${encodeURIComponent(billCaseId)}` : '/reception/billing'}
+                    className="btn btn-primary btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 700 }}
+                  >
+                    <ExternalLink size={13} /> Go to Billing Desk
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* 2-Column Layout */}
+                <div className="patient-hub-grid-billing" style={{ alignItems: 'start' }}>
+                  {/* Left: Bill Summary & Payment History */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                      <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div>
+                          <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>Bill Summary</div>
+                          <div style={{ fontSize: 11.5, color: '#64748B', fontFamily: 'monospace' }}>{invoiceNumber}</div>
+                        </div>
+                        <span
+                          className={`badge ${isSettled ? 'badge-success' : 'badge-warning'}`}
+                          style={{ fontSize: 11, fontWeight: 800 }}
+                        >
+                          {isSettled ? <CheckCircle2 size={12} /> : <Clock size={12} />}
+                          {isFocBill ? 'FOC Waived' : isSettled ? 'Settled' : activeBill.status === 'PARTIAL' ? 'Partially Paid' : 'Pending Payment'}
+                        </span>
+                      </div>
+
+                      <div className="card-body" style={{ padding: '16px 18px' }}>
+                        <div className="table-container" style={{ border: '1px solid #E2E8F0', borderRadius: 8, marginBottom: 14, overflowX: 'auto' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                            <thead>
+                              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                                <th style={{ padding: '9px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Service</th>
+                                <th style={{ padding: '9px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Qty</th>
+                                <th style={{ padding: '9px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Disc</th>
+                                <th style={{ padding: '9px 12px', textAlign: 'right', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>Amount</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {activeBillItems.length === 0 ? (
+                                <tr>
+                                  <td colSpan={4} style={{ padding: '16px 12px', textAlign: 'center', fontSize: 12.5, color: '#64748B' }}>
+                                    No line items recorded on this bill yet.
+                                  </td>
+                                </tr>
+                              ) : activeBillItems.map((item, idx) => (
+                                <tr key={item.id || idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                  <td style={{ padding: '10px 12px', fontWeight: 700, fontSize: 13, color: '#0F172A' }}>{item.name}</td>
+                                  <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, fontWeight: 600 }}>×{item.quantity}</td>
+                                  <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: 13, color: '#64748B' }}>{item.discount ? `₹${item.discount}` : '—'}</td>
+                                  <td style={{ padding: '10px 12px', textAlign: 'right', fontSize: 13, fontWeight: 800, color: '#0F172A' }}>₹{item.total}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(3, 1fr)',
+                          gap: 10,
+                          padding: '12px 14px',
+                          background: '#F8FAFC',
+                          borderRadius: 8,
+                          border: '1px solid #E2E8F0'
+                        }}>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Gross</div>
+                            <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>₹{grossAmount}</div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Discount / Waiver</div>
+                            <div style={{ fontSize: 15, fontWeight: 800, color: '#059669', marginTop: 2 }}>₹{discountAmount}</div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Net Payable</div>
+                            <div style={{ fontSize: 16, fontWeight: 900, color: '#0369A1', marginTop: 2 }}>₹{netAmount}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                      <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>Payment History</span>
+                        <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>
+                          {matchedPayments.length > 0 ? `${matchedPayments.length} transaction${matchedPayments.length === 1 ? '' : 's'}` : (paidAmount > 0 ? '1 payment' : 'No payments yet')}
+                        </span>
+                      </div>
+                      <div className="card-body" style={{ padding: '14px 18px' }}>
+                        {matchedPayments.length > 0 ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            {matchedPayments.map((pay: any) => (
+                              <div
+                                key={pay.id}
+                                style={{
+                                  padding: '12px 14px',
+                                  background: '#F8FAFC',
+                                  borderRadius: 8,
+                                  border: '1px solid #E2E8F0',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  flexWrap: 'wrap',
+                                  gap: 12
+                                }}
+                              >
+                                <div>
+                                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Received</div>
+                                  <div style={{ fontSize: 16, fontWeight: 900, color: '#059669', marginTop: 2 }}>₹{pay.amount}</div>
+                                  {pay.reference && (
+                                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2, fontFamily: 'monospace' }}>Ref: {pay.reference}</div>
+                                  )}
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Date</div>
+                                  <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginTop: 2 }}>{formatDisplayDate(pay.date)}</div>
+                                </div>
+                                <span className="badge" style={{ background: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: 11.5, padding: '4px 10px' }}>
+                                  {pay.mode}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : paidAmount > 0 ? (
+                          <div style={{
+                            padding: '12px 14px',
+                            background: '#F8FAFC',
+                            borderRadius: 8,
+                            border: '1px solid #E2E8F0',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: 12
+                          }}>
+                            <div>
+                              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Received</div>
+                              <div style={{ fontSize: 16, fontWeight: 900, color: '#059669', marginTop: 2 }}>₹{paidAmount}</div>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Date</div>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginTop: 2 }}>{dateStr}</div>
+                            </div>
+                            <span className="badge" style={{ background: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: 11.5, padding: '4px 10px' }}>
+                              {paymentModeLabel}
+                            </span>
+                          </div>
+                        ) : (
+                          <div style={{
+                            padding: '16px 14px',
+                            background: '#F8FAFC',
+                            borderRadius: 8,
+                            border: '1px dashed #CBD5E1',
+                            fontSize: 12.5,
+                            color: '#64748B',
+                            textAlign: 'center'
+                          }}>
+                            {isFocBill
+                              ? 'Consultation waived under FOC — no payment collection required.'
+                              : 'No payment collected yet for this invoice.'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Status & Receipt */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div
+                      style={{
+                        padding: '14px 18px',
+                        background: isSettled ? '#ECFDF5' : '#FFFBEB',
+                        border: `1px solid ${isSettled ? '#A7F3D0' : '#FDE68A'}`,
+                        borderRadius: 12,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12
+                      }}
+                    >
+                      {isSettled ? (
+                        <CheckCircle2 size={22} color="#059669" style={{ flexShrink: 0 }} />
+                      ) : (
+                        <Clock size={22} color="#D97706" style={{ flexShrink: 0 }} />
+                      )}
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 14, color: isSettled ? '#065F46' : '#92400E' }}>
+                          {isFocBill
+                            ? 'FOC — Consultation Fee Waived'
+                            : isSettled
+                              ? 'Payment Settled'
+                              : `Pending Balance: ₹${balanceDueAmount}`}
+                        </div>
+                        <div style={{ fontSize: 12, color: isSettled ? '#047857' : '#B45309', marginTop: 2 }}>
+                          {isFocBill
+                            ? 'Patient is marked as FOC by Doctor.'
+                            : isSettled
+                              ? 'This consultation has been fully paid. No further collection required.'
+                              : 'Remaining balance can be collected at the Reception Billing Desk.'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="card" style={{ border: '1px solid #E2E8F0', borderRadius: 12, background: '#FFFFFF', boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+                      <div className="card-body" style={{ padding: 20 }}>
+                        <div style={{ textAlign: 'center', borderBottom: '1px dashed #CBD5E1', paddingBottom: 12, marginBottom: 14 }}>
+                          <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: '0.16em', color: '#0F172A' }}>PAYMENT RECEIPT</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#334155', marginTop: 4 }}>
+                            {patient.firstName} {patient.lastName} · {cleanMrd(patient.mrdNumber)}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>
+                            {billCaseId}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+                          {activeBillItems.map((item, idx) => (
+                            <div key={item.id || idx} style={{ display: 'flex', justifyContent: 'space-between', color: '#334155', gap: 10 }}>
+                              <span>{item.name}</span>
+                              <span style={{ fontWeight: 700, flexShrink: 0 }}>₹{item.total}</span>
+                            </div>
+                          ))}
+                          <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                            <span>Net Payable</span>
+                            <span>₹{netAmount}</span>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#059669' }}>
+                            <span>Total Paid</span>
+                            <span>₹{paidAmount}</span>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: balanceDueAmount > 0 ? '#B45309' : '#64748B' }}>
+                            <span>Balance Due</span>
+                            <span>₹{balanceDueAmount}</span>
+                          </div>
+                          <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
+                            <span>Receipt No</span>
+                            <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{invoiceNumber}</span>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B' }}>
+                            <span>Date</span>
+                            <span>{receiptDate}</span>
+                          </div>
+                        </div>
+
+                        <div style={{ marginTop: 16 }}>
+                          <button
+                            type="button"
+                            onClick={handlePrint}
+                            className="btn btn-primary btn-sm"
+                            style={{ width: '100%', justifyContent: 'center', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                          >
+                            <Printer size={14} /> Print Receipt
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* All Patient Invoices (when patient has multiple billed visits) */}
+                {patientBills.length > 1 && (
+                  <div className="card" style={{ marginTop: 16, border: '1px solid #E2E8F0', borderRadius: 12 }}>
+                    <div className="card-header" style={{ padding: '12px 18px', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>All Patient Invoices ({patientBills.length})</span>
+                    </div>
+                    <div className="card-body" style={{ padding: '12px 18px' }}>
+                      <div className="table-container" style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto' }}>
+                        <table style={{ width: '100%', minWidth: 560, borderCollapse: 'collapse' }}>
+                          <thead>
+                            <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                              <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Invoice</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Case ID</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Date</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Net</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Balance</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Status</th>
+                              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: '#64748B' }}>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {patientBills.map(b => (
+                              <tr key={b.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                <td style={{ padding: '9px 12px', fontFamily: 'monospace', fontSize: 12, fontWeight: 700 }}>{b.invoiceNumber}</td>
+                                <td style={{ padding: '9px 12px', fontFamily: 'monospace', fontSize: 12, color: '#0369A1' }}>{b.encounterId || '—'}</td>
+                                <td style={{ padding: '9px 12px', fontSize: 12 }}>{formatDisplayDate(b.date)}</td>
+                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700 }}>₹{b.netAmount}</td>
+                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: b.balance > 0 ? '#B45309' : '#059669' }}>₹{b.balance}</td>
+                                <td style={{ padding: '9px 12px', textAlign: 'center' }}>
+                                  <span className={`badge ${b.balance === 0 ? 'badge-success' : 'badge-warning'}`}>{b.status}</span>
+                                </td>
+                                <td style={{ padding: '9px 12px', textAlign: 'right' }}>
+                                  {b.encounterId && (
+                                    <button type="button" className="btn btn-outline btn-sm" style={{ fontSize: 11 }} onClick={() => handleSelectCase(b.encounterId!)}>
+                                      View
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         );
       })()}
@@ -2555,13 +3201,13 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         </div>
       )}
 
-      {/* Upload Document Modal */}
+      {/* Upload Document Modal (Real File Upload to Server) */}
       {showUploadModal && (
         <div className="modal-overlay" onClick={() => setShowUploadModal(false)}>
           <div className="modal modal-md" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <span className="modal-title">Upload Diagnostic Report / Document</span>
-              <button className="btn btn-ghost btn-icon" onClick={() => setShowUploadModal(false)}>
+              <button type="button" className="btn btn-ghost btn-icon" onClick={() => setShowUploadModal(false)}>
                 <X size={16} />
               </button>
             </div>
@@ -2585,14 +3231,37 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                     <select
                       className="form-select"
                       value={docUploadForm.category}
-                      onChange={e => setDocUploadForm({ ...docUploadForm, category: e.target.value as any })}
+                      onChange={e => setDocUploadForm({ ...docUploadForm, category: e.target.value })}
                     >
                       <option value="Lab Report">Lab Report</option>
                       <option value="Radiology">Scan / X-Ray / MRI</option>
+                      <option value="Pathology">Pathology</option>
                       <option value="Prescription">Prescription File</option>
-                      <option value="Consent Form">Consent Form</option>
                       <option value="Other">Other Document</option>
                     </select>
+                  </div>
+
+                  <div>
+                    <label className="form-label">Report Date</label>
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={docUploadForm.reportDate}
+                      onChange={e => setDocUploadForm({ ...docUploadForm, reportDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="patient-form-grid-2col">
+                  <div>
+                    <label className="form-label">Lab / Diagnostic Centre</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Optional lab or hospital name"
+                      value={docUploadForm.labName}
+                      onChange={e => setDocUploadForm({ ...docUploadForm, labName: e.target.value })}
+                    />
                   </div>
 
                   <div>
@@ -2600,33 +3269,74 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                     <input
                       type="text"
                       className="form-input"
+                      placeholder="Optional reference no."
                       value={docUploadForm.reportNumber}
                       onChange={e => setDocUploadForm({ ...docUploadForm, reportNumber: e.target.value })}
                     />
                   </div>
                 </div>
 
-                {/* Dropzone Simulation */}
-                <div style={{
-                  border: '2px dashed var(--primary)', borderRadius: 8,
-                  padding: 24, textAlign: 'center', background: 'var(--bg-muted)',
-                  cursor: 'pointer'
-                }}>
-                  <Upload size={32} color="var(--primary)" style={{ margin: '0 auto 8px' }} />
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>Drop PDF or scanned report here</div>
+                {/* Real File Picker & Dropzone */}
+                <label
+                  style={{
+                    display: 'block',
+                    border: '2px dashed var(--primary)',
+                    borderRadius: 8,
+                    padding: 20,
+                    textAlign: 'center',
+                    background: 'var(--bg-muted)',
+                    cursor: 'pointer'
+                  }}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={e => {
+                    e.preventDefault();
+                    const dropped = e.dataTransfer.files?.[0];
+                    if (dropped) {
+                      setSelectedReportFile(dropped);
+                      if (!docUploadForm.title.trim()) {
+                        setDocUploadForm(prev => ({ ...prev, title: dropped.name.replace(/\.[^/.]+$/, '') }));
+                      }
+                    }
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp"
+                    style={{ display: 'none' }}
+                    onChange={e => {
+                      const picked = e.target.files?.[0] || null;
+                      setSelectedReportFile(picked);
+                      if (picked && !docUploadForm.title.trim()) {
+                        setDocUploadForm(prev => ({ ...prev, title: picked.name.replace(/\.[^/.]+$/, '') }));
+                      }
+                    }}
+                  />
+                  <Upload size={28} color="var(--primary)" style={{ margin: '0 auto 8px' }} />
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>
+                    {selectedReportFile ? 'Click or drop to replace file' : 'Click to select or drop PDF / image report'}
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                    Supported formats: PDF, PNG, JPG (Max 10MB)
+                    Supported formats: PDF, PNG, JPG, WEBP (Max 10MB)
                   </div>
-                  <div style={{ marginTop: 8, fontSize: 12, fontFamily: 'monospace', color: 'var(--primary)' }}>
-                    Selected: {docUploadForm.fileName}
-                  </div>
-                </div>
+                  {selectedReportFile && (
+                    <div style={{ marginTop: 8, fontSize: 12, fontFamily: 'monospace', color: 'var(--primary)', fontWeight: 700 }}>
+                      Selected: {selectedReportFile.name} ({(selectedReportFile.size / 1024).toFixed(1)} KB)
+                    </div>
+                  )}
+                </label>
               </div>
             </div>
 
             <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={() => setShowUploadModal(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleAddDocument}>Upload &amp; Link to EHR</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowUploadModal(false)}>Cancel</button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={isUploadingReport || !docUploadForm.title.trim()}
+                onClick={handleAddDocument}
+              >
+                {isUploadingReport ? 'Uploading...' : 'Upload & Link to EHR'}
+              </button>
             </div>
           </div>
         </div>
@@ -2655,7 +3365,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                 ₹{balanceDue}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                UPI ID: <strong>medflow@upi</strong> (MedFlow Healthcare)
+                UPI ID: <strong>{clinicSettings?.upiVpa || 'medflow@upi'}</strong> ({clinicSettings?.merchantName || clinicSettings?.name || 'MedFlow Healthcare'})
               </div>
               <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                 Accepts Google Pay, PhonePe, Paytm, BHIM, and all mobile banking apps.
@@ -2789,20 +3499,18 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
 
             <div className="modal-body" style={{ maxHeight: '78vh', overflowY: 'auto', padding: 24, background: '#FFFFFF' }}>
               <div id="tax-invoice-receipt" style={{ border: '2px solid #E2E8F0', borderRadius: 8, padding: 24, background: '#FFFFFF', color: '#0F172A', fontFamily: 'inherit' }}>
-                {/* Clinic Header */}
+                {/* Clinic Header (Dynamic from Clinic Settings) */}
                 <div style={{ textAlign: 'center', borderBottom: '2px solid #036d92', paddingBottom: 14, marginBottom: 16 }}>
-                  <div style={{ fontSize: 20, fontWeight: 900, color: '#036d92', letterSpacing: '0.5px' }}>
-                    MEDFLOW CLINICAL EXCELLENCE &amp; SURGICAL DAYCARE
+                  <div style={{ fontSize: 20, fontWeight: 900, color: '#036d92', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+                    {clinicSettings?.name || 'MEDFLOW MULTISPECIALITY CLINIC'}
                   </div>
                   <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
-                    101-104 MedFlow Arcade, Ring Road, Surat, Gujarat - 395002 • Ph: +91 98250 12345
+                    {[clinicSettings?.address, clinicSettings?.phone ? `Ph: ${clinicSettings.phone}` : ''].filter(Boolean).join(' • ') || 'OPD Clinical Counter'}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', gap: 16, fontSize: 11, fontWeight: 600, color: '#036d92', marginTop: 4, flexWrap: 'wrap' }}>
-                    <span>GSTIN: 24AAACH7409R1ZZ</span>
-                    <span>•</span>
+                    {clinicSettings?.gstNumber && <span>GSTIN: {clinicSettings.gstNumber}</span>}
                     <span>SAC CODE: 999312</span>
-                    <span>•</span>
-                    <span>CIN: U85110GJ2024PTC123456</span>
+                    {clinicSettings?.regNumber && <span>REG: {clinicSettings.regNumber}</span>}
                   </div>
                   <div style={{ marginTop: 8, display: 'inline-block', background: '#F1F5F9', padding: '3px 14px', borderRadius: 12, fontSize: 11, fontWeight: 800, letterSpacing: '1px', textTransform: 'uppercase' }}>
                     ORIGINAL TAX INVOICE / OPD SETTLEMENT RECEIPT

@@ -92,21 +92,25 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               id: p.id,
               mrdNumber: p.mrdNumber || p.mrd_number || `MRD-${p.id}`,
               firstName,
+              middleName: p.middleName || p.middle_name || '',
               lastName,
               mobile: p.mobile || p.phone || '',
               age: Number(p.age) || 30,
               ageMonths: Number(p.ageMonths) || 0,
               ageDays: Number(p.ageDays) || 0,
               gender: (p.gender === 'M' || p.gender === 'F' || p.gender === 'Other') ? p.gender : 'M',
-              language: p.language || 'English',
+              language: (p.language === 'Gujarati' || p.language === 'Hindi' || p.language === 'English') ? p.language : 'English',
               bloodGroup: p.bloodGroup || p.blood_group || '',
-              city: p.city || 'Surat',
+              maritalStatus: p.maritalStatus || p.marital_status || '',
+              occupation: p.occupation || '',
+              city: p.city || '',
               state: p.state || '',
               pincode: p.pincode || '',
               address: p.address || '',
               email: p.email || '',
               emergencyContact: p.emergencyContact || p.emergency_contact_phone || p.emergency_contact_name || '',
               allergies: Array.isArray(p.allergies) ? p.allergies.join(', ') : (p.allergies || ''),
+              tags: Array.isArray(p.tags) ? p.tags : [],
               specialNotes: Array.isArray(p.specialNotes)
                 ? p.specialNotes
                 : (Array.isArray(p.special_notes) ? p.special_notes : []),
@@ -124,12 +128,8 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               } else {
                 const remote = byId.get(localP.id)!;
                 byId.set(localP.id, {
+                  ...localP,
                   ...remote,
-                  allergies: remote.allergies || localP.allergies,
-                  bloodGroup: remote.bloodGroup || localP.bloodGroup,
-                  address: remote.address || localP.address,
-                  emergencyContact: remote.emergencyContact || localP.emergencyContact,
-                  tags: (remote.tags && remote.tags.length > 0) ? remote.tags : localP.tags,
                   isFoc: Boolean(remote.isFoc),
                 });
                 patientFocById.set(localP.id, Boolean(remote.isFoc));

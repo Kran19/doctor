@@ -53,6 +53,8 @@ export interface Module4VitalsIntakeProps {
   getBMICategory: (bmi: number) => { label: string; color: string };
   previousWeight?: WeightRecordSummary | null;
   weightHistory?: WeightRecordSummary[];
+  hasPreviousVisit?: boolean;
+  previousVisitLabel?: string | null;
   onCopyPreviousVitals: () => void;
   onSaveClinicalData: () => void;
   isSavingClinical?: boolean;
@@ -75,6 +77,8 @@ export default function Module4VitalsIntake({
   getBMICategory,
   previousWeight = null,
   weightHistory = [],
+  hasPreviousVisit = false,
+  previousVisitLabel = null,
   onCopyPreviousVitals,
   onSaveClinicalData,
   isSavingClinical = false,
@@ -143,14 +147,21 @@ export default function Module4VitalsIntake({
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                onClick={onCopyPreviousVitals}
-                className="btn btn-outline btn-sm"
-                style={{ fontSize: 11.5, borderColor: '#FDA4AF', color: '#9F1239', background: '#FFFFFF' }}
-              >
-                Same as Previous (Visit #4)
-              </button>
+              {hasPreviousVisit ? (
+                <button
+                  type="button"
+                  onClick={onCopyPreviousVitals}
+                  disabled={isFileLocked}
+                  className="btn btn-outline btn-sm"
+                  style={{ fontSize: 11.5, borderColor: '#FDA4AF', color: '#9F1239', background: '#FFFFFF' }}
+                >
+                  Copy from Previous{previousVisitLabel ? ` (${previousVisitLabel})` : ''}
+                </button>
+              ) : (
+                <span style={{ fontSize: 11.5, color: '#9F1239', opacity: 0.75, fontWeight: 600 }}>
+                  First visit intake
+                </span>
+              )}
             </div>
           </div>
 

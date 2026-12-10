@@ -1,16 +1,24 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   Calendar, CheckCircle2, Stethoscope, Clock, UserPlus,
-  FileText, ShieldCheck, ChevronDown, ChevronRight, Activity,
-  AlertCircle, ArrowUpRight
+  ShieldCheck, ChevronDown, ChevronRight, ArrowUpRight, Pill, RefreshCw
 } from 'lucide-react';
-import { useAppointmentStore, useBillingStore, useConsultationStore, usePatientStore, useQueueStore } from '@/store';
+import {
+  useAppointmentStore,
+  useBillingStore,
+  useConsultationStore,
+  usePatientStore,
+  usePharmacyStore,
+  useQueueStore,
+} from '@/store';
+import { consultationApi } from '@/services/apiClient';
 
 interface TimelineEvent {
   id: string;
-  timestamp: string;
+  ts: number;
   dateDisplay: string;
   timeDisplay: string;
   type: 'BOOKING' | 'CHECKIN' | 'CASE_OPENED' | 'CONSULTATION' | 'REGISTRATION';
@@ -24,11 +32,42 @@ interface TimelineEvent {
     diagnosis?: string;
     complaint?: string;
     prescription?: string;
+    procedures?: string;
+    drugVisit?: string;
     billStatus?: string;
   };
 }
 
-export default function EncounterTimeline({ patientId }: { patientId: string }) {
+function formatDateAndTime(raw?: string | null): { date: string; time: string; ts: number } {
+  if (!raw) return { date: '—', time: '', ts: 0 };
+  const str = String(raw).trim();
+  const parsed = Date.parse(str);
+  if (!isNaN(parsed)) {
+    const d = new Date(parsed);
+    const hasTime = /T\d{2}:\d{2}/.test(str) || /\d{2}:\d{2}/.test(str);
+    return {
+      date: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      time: hasTime ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '',
+      ts: parsed,
+    };
+  }
+  return { date: str, time: '', ts: 0 };
+}
+
+export interface EncounterTimelineProps {
+  patientId: string;
+  backendConsultations?: any[];
+  onSelectCase?: (caseId: string) => void;
+}
+
+export default function EncounterTimeline({
+  patientId,
+  backendConsultations,
+  onSelectCase,
+}: EncounterTimelineProps) {
+  const pathname = usePathname();
+  const isDoctorView = pathname?.startsWith('/doctor');
+
   const patient = usePatientStore(s => (s.patients || []).find(p => p.id === patientId)) ||
     usePatientStore.getState().getPatientById(patientId);
 
@@ -36,191 +75,232 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
   const { sessions } = useConsultationStore();
   const { bills } = useBillingStore();
   const { appointments } = useAppointmentStore();
+  const { pharmacyRequests } = usePharmacyStore();
 
+  const [fetchedConsultations, setFetchedConsultations] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('ALL');
 
-  const isHarshad = patientId === 'd31bf791-c69d-4411-90be-6a0cba820ec6' ||
-    (patient?.firstName?.toLowerCase() === 'harshad' && patient?.lastName?.toLowerCase() === 'harshad');
+  const loadConsultations = () => {
+    if (!patientId) return;
+    setIsLoading(true);
+    consultationApi.getByPatientId(patientId)
+      .then((res: any) => {
+        if (res?.success && Array.isArray(res.data)) {
+          setFetchedConsultations(res.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  };
 
-  // Exact 7 chronological encounters for harshad harshad as specified
-  const harshadEvents: TimelineEvent[] = [
-    {
-      id: 'h-1',
-      timestamp: '2026-09-26T15:40:00',
-      dateDisplay: '26 Sept 2026',
-      timeDisplay: '03:40 PM',
-      type: 'CASE_OPENED',
-      title: 'Appointment Booked & Active Clinical Consultation Case Opened',
-      caseNumber: 'C001-005-260926',
-      doctorName: 'Dr. Arvind Shah',
-      description: 'Appointment booked with Dr. Arvind Shah (scheduled for 9/26/2026 at 09:30 PM) and active Clinical Consultation Case #C001-005-260926 opened.',
-      details: {
-        scheduledFor: '26 Sept 2026 at 09:30 PM',
-        complaint: 'Headache and fever for 3 days',
-        billStatus: 'Clinical Bill Not Initialized (Pending POS generation)',
-        vitals: 'Temp 98.6 °F, Pulse 72 bpm, BP 120/80 mmHg, SpO2 98%'
+  useEffect(() => {
+    if (backendConsultations !== undefined) return;
+    loadConsultations();
+  }, [patientId, backendConsultations]);
+
+  const consultations = backendConsultations !== undefined ? backendConsultations : fetchedConsultations;
+
+  const eventsToDisplay = useMemo<TimelineEvent[]>(() => {
+    const events: TimelineEvent[] = [];
+    const seenCases = new Map<string, TimelineEvent>();
+
+    const getCaseBillSummary = (caseNo?: string) => {
+      if (!caseNo) return undefined;
+      const lower = caseNo.toLowerCase();
+      const matched = (bills || []).find(b => (b.encounterId || '').toLowerCase() === lower);
+      if (!matched) return undefined;
+      if (matched.status === 'FOC') return `FOC · Consultation Waived (${matched.invoiceNumber})`;
+      if (matched.balance > 0) {
+        return `${matched.status} · Net ₹${matched.netAmount} (Paid ₹${matched.collectedAmount}, Balance ₹${matched.balance})`;
       }
-    },
-    {
-      id: 'h-2',
-      timestamp: '2026-09-24T16:46:00',
-      dateDisplay: '24 Sept 2026',
-      timeDisplay: '04:46 PM',
-      type: 'CONSULTATION',
-      title: 'Appointment & Consultation Case Encounter',
-      caseNumber: 'C001-004-250926',
-      doctorName: 'Dr. Test User',
-      description: 'Appointment & Consultation Case #C001-004-250926 conducted with Dr. Test User. Follow-up review and clinical assessment.',
-      details: {
-        diagnosis: 'Seasonal Rhinitis & Post-Viral Malaise',
-        prescription: 'Tab Levocetirizine 5mg OD x 5 days, Paracetamol 650mg SOS',
-        billStatus: 'PAID · ₹500 (Invoice INV-2026-0078)'
+      return `PAID · ₹${matched.netAmount} (${matched.invoiceNumber})`;
+    };
+
+    const getDrugVisitSummary = (caseNo?: string) => {
+      if (!caseNo) return undefined;
+      const lower = caseNo.toLowerCase();
+      const req = (pharmacyRequests || []).find(r => (r.caseId || '').toLowerCase() === lower);
+      if (!req) return undefined;
+      const medCount = Array.isArray(req.medicines) ? req.medicines.length : 0;
+      const supCount = Array.isArray(req.procedureSupplies) ? req.procedureSupplies.length : 0;
+      if (req.status === 'COMPLETED') {
+        return `YES (Pharmacist Approved · ${medCount} Medicines, ${supCount} Procedure Supplies)`;
       }
-    },
-    {
-      id: 'h-3',
-      timestamp: '2026-09-22T16:10:00',
-      dateDisplay: '22 Sept 2026',
-      timeDisplay: '04:10 PM',
-      type: 'CHECKIN',
-      title: 'Appointment Checked-in at Reception Desk',
-      doctorName: 'Reception Counter 1',
-      description: 'Patient arrived and checked-in at reception counter. Queue token allocated for clinical consultation.',
-      details: {
-        vitals: 'Pre-intake verified at front-desk kiosk'
-      }
-    },
-    {
-      id: 'h-4',
-      timestamp: '2026-09-22T16:09:00',
-      dateDisplay: '22 Sept 2026',
-      timeDisplay: '04:09 PM',
-      type: 'CONSULTATION',
-      title: 'Consultation Case Assessment',
-      caseNumber: 'C002-003-220926',
-      doctorName: 'Dr. Test User',
-      description: 'Consultation Case #C002-003-220926 completed with Dr. Test User.',
-      details: {
-        diagnosis: 'Acute Upper Respiratory Tract Irritation',
-        vitals: 'BP 118/78 mmHg, Pulse 74 bpm, Weight 70 kg'
-      }
-    },
-    {
-      id: 'h-5',
-      timestamp: '2026-09-22T15:41:00',
-      dateDisplay: '22 Sept 2026',
-      timeDisplay: '03:41 PM',
-      type: 'CONSULTATION',
-      title: 'Consultation Case Encounter Opened',
-      caseNumber: 'C001-002-290926',
-      doctorName: 'Dr. Test User',
-      description: 'Consultation Case #C001-002-290926 with Dr. Test User initiated.',
-      details: {
-        complaint: 'Sore throat, mild dry cough'
-      }
-    },
-    {
-      id: 'h-6',
-      timestamp: '2026-09-21T12:04:00',
-      dateDisplay: '21 Sept 2026',
-      timeDisplay: '12:04 PM',
-      type: 'CHECKIN',
-      title: 'First Check-in at Reception Counter',
-      doctorName: 'Front Desk Counter',
-      description: 'First physical check-in at reception counter following initial electronic registration.',
-      details: {
-        billStatus: 'First visit counter intake recorded'
-      }
-    },
-    {
-      id: 'h-7',
-      timestamp: '2026-09-21T12:03:00',
-      dateDisplay: '21 Sept 2026',
-      timeDisplay: '12:03 PM',
-      type: 'REGISTRATION',
-      title: 'Initial Patient Registration & First Case Opened',
-      caseNumber: 'C002-001-210926',
-      doctorName: 'Dr. Arvind Shah',
-      description: 'Initial patient registration creating lifetime hospital record MRD-2026-0021 and first visit Case #C002-001-210926 with Dr. Arvind Shah.',
-      details: {
-        scheduledFor: '21 Sept 2026 at 12:15 PM',
-        billStatus: 'Registration baseline file created (File Status 20%)'
-      }
+      return `NO (${req.status.replace('_', ' ')} · Awaiting Pharmacist Mark Completed ✓)`;
+    };
+
+    // 1. Live PostgreSQL Consultations (most comprehensive source)
+    (consultations || []).forEach((c: any) => {
+      const caseNo = c.case_id || c.caseId;
+      if (!caseNo) return;
+      const key = caseNo.toLowerCase();
+      const matchedQ = (queue || []).find(q => (q.caseNumber || '').toLowerCase() === key);
+      const localSess = sessions?.[caseNo];
+
+      const rawTs = c.completed_at || c.updated_at || c.started_at || c.created_at;
+      const { date, time, ts } = formatDateAndTime(rawTs);
+
+      const firstComplaint = Array.isArray(c.chief_complaints) && c.chief_complaints[0]
+        ? (typeof c.chief_complaints[0] === 'string'
+            ? c.chief_complaints[0]
+            : c.chief_complaints[0].complaint || '')
+        : '';
+      const complaintText = firstComplaint || c.hpi || localSess?.complaints?.presentComplaint || '';
+      const diagText = c.final_diagnosis || c.provisional_diagnosis || localSess?.diagnosis?.finalDiagnosis || localSess?.diagnosis?.provisional || '';
+
+      const v = c.vitals;
+      const vitalsText = v
+        ? [
+            v.bp_systolic && v.bp_diastolic ? `BP ${v.bp_systolic}/${v.bp_diastolic} mmHg` : null,
+            v.pulse_rate ? `Pulse ${v.pulse_rate} bpm` : null,
+            v.temperature_f ? `Temp ${v.temperature_f} °F` : null,
+            v.spo2_percent ? `SpO2 ${v.spo2_percent}%` : null,
+            v.weight_kg ? `Weight ${v.weight_kg} kg` : null,
+          ].filter(Boolean).join(', ')
+        : (matchedQ?.vitals
+            ? `BP ${matchedQ.vitals.bloodPressure}, Pulse ${matchedQ.vitals.pulse} bpm`
+            : undefined);
+
+      const rxList = Array.isArray(c.prescriptions) ? c.prescriptions : [];
+      const rxSummary = rxList.length > 0
+        ? rxList.map((r: any) => r.drug_name || r.brandName || r.drugName).filter(Boolean).join(', ')
+        : undefined;
+
+      const procList = Array.isArray(c.procedures) ? c.procedures : [];
+      const procSummary = procList.length > 0
+        ? procList.map((p: any) => p.procedure_name || p.name).filter(Boolean).join(', ')
+        : undefined;
+
+      const statusLabel = matchedQ?.status || c.status || 'IN_PROGRESS';
+      const doctorName = matchedQ?.doctorName || c.doctor_name || 'Consulting Doctor';
+      const tokenPart = matchedQ?.tokenDisplay ? ` (Token: ${matchedQ.tokenDisplay})` : '';
+
+      const ev: TimelineEvent = {
+        id: `cons-${c.id || caseNo}`,
+        ts,
+        dateDisplay: date,
+        timeDisplay: time,
+        type: (c.status === 'COMPLETED' || matchedQ?.status === 'COMPLETED') ? 'CONSULTATION' : 'CASE_OPENED',
+        title: `Encounter Case #${caseNo}${matchedQ?.visitType ? ` · ${matchedQ.visitType}` : ''}`,
+        caseNumber: caseNo,
+        doctorName,
+        description: `Clinical encounter with ${doctorName}${tokenPart}. Status: ${statusLabel}.`,
+        details: {
+          complaint: complaintText || undefined,
+          diagnosis: diagText || undefined,
+          vitals: vitalsText || undefined,
+          prescription: rxSummary,
+          procedures: procSummary,
+          drugVisit: getDrugVisitSummary(caseNo),
+          billStatus: getCaseBillSummary(caseNo),
+        },
+      };
+      seenCases.set(key, ev);
+      events.push(ev);
+    });
+
+    // 2. Queue entries not yet in PostgreSQL consultations
+    (queue || [])
+      .filter(q => q.patientId === patientId)
+      .forEach(q => {
+        const key = (q.caseNumber || '').toLowerCase();
+        if (key && seenCases.has(key)) return;
+        const session = q.caseNumber ? sessions?.[q.caseNumber] : undefined;
+        const now = Date.now();
+        const ev: TimelineEvent = {
+          id: `q-${q.id}`,
+          ts: now,
+          dateDisplay: 'Today',
+          timeDisplay: q.checkInTime || q.appointmentTime || '',
+          type: q.status === 'COMPLETED' ? 'CONSULTATION' : 'CASE_OPENED',
+          title: `Encounter Case #${q.caseNumber} · ${q.visitType}`,
+          caseNumber: q.caseNumber,
+          doctorName: q.doctorName,
+          description: `OPD encounter with ${q.doctorName} (Token: ${q.tokenDisplay}). Status: ${q.status}.`,
+          details: {
+            vitals: q.vitals
+              ? `BP ${q.vitals.bloodPressure}, Pulse ${q.vitals.pulse} bpm, Temp ${q.vitals.temperature} °F`
+              : undefined,
+            complaint: session?.complaints?.presentComplaint || q.complaintNotes || undefined,
+            diagnosis: session?.diagnosis?.finalDiagnosis || session?.diagnosis?.provisional || undefined,
+            drugVisit: getDrugVisitSummary(q.caseNumber),
+            billStatus: getCaseBillSummary(q.caseNumber),
+          },
+        };
+        if (key) seenCases.set(key, ev);
+        events.push(ev);
+      });
+
+    // 3. Bills whose caseId wasn't covered above (historical invoices)
+    (bills || [])
+      .filter(b => b.patientId === patientId && b.encounterId)
+      .forEach(b => {
+        const key = (b.encounterId || '').toLowerCase();
+        if (seenCases.has(key)) return;
+        const { date, time, ts } = formatDateAndTime(b.date);
+        const ev: TimelineEvent = {
+          id: `bill-ev-${b.id}`,
+          ts,
+          dateDisplay: date,
+          timeDisplay: time,
+          type: 'CONSULTATION',
+          title: `Billed Visit Case #${b.encounterId}`,
+          caseNumber: b.encounterId,
+          doctorName: b.doctorName,
+          description: `Invoice ${b.invoiceNumber} (${b.status}) — Net ₹${b.netAmount}.`,
+          details: {
+            drugVisit: getDrugVisitSummary(b.encounterId),
+            billStatus: getCaseBillSummary(b.encounterId),
+          },
+        };
+        seenCases.set(key, ev);
+        events.push(ev);
+      });
+
+    // 4. Appointments
+    (appointments || [])
+      .filter(a => a.patientId === patientId)
+      .forEach(a => {
+        const raw = a.date ? `${a.date}${a.time ? ` ${a.time}` : ''}` : '';
+        const { date, ts } = formatDateAndTime(a.date);
+        events.push({
+          id: `apt-${a.id}`,
+          ts: ts || Date.parse(raw) || 0,
+          dateDisplay: date,
+          timeDisplay: a.time || '',
+          type: 'BOOKING',
+          title: `Appointment with ${a.doctorName}`,
+          doctorName: a.doctorName,
+          description: `${a.visitType || 'Consultation'} scheduled with ${a.doctorName}. Status: ${a.status}.${a.remarks ? ` Note: ${a.remarks}` : ''}`,
+          details: {
+            scheduledFor: `${date}${a.time ? ` at ${a.time}` : ''}`,
+          },
+        });
+      });
+
+    // 5. Real Patient Registration Event
+    if (patient) {
+      const { date, time, ts } = formatDateAndTime(patient.createdAt);
+      events.push({
+        id: `reg-${patient.id}`,
+        ts: ts || 1,
+        dateDisplay: date,
+        timeDisplay: time,
+        type: 'REGISTRATION',
+        title: 'Patient Registration & Lifetime MRD Issued',
+        doctorName: 'Reception Desk',
+        description: `Patient registered in MedFlow EHR with lifetime Hospital ID ${patient.mrdNumber}.`,
+        details: {
+          billStatus: patient.isFoc ? 'Registered (FOC Eligible)' : 'Patient file created',
+        },
+      });
     }
-  ];
 
-  // Dynamic events for other patients
-  const dynamicEvents: TimelineEvent[] = [];
+    return events.sort((a, b) => b.ts - a.ts);
+  }, [consultations, queue, sessions, bills, appointments, pharmacyRequests, patient, patientId]);
 
-  // 1. Current Queue encounters
-  queue.filter(q => q.patientId === patientId).forEach(q => {
-    const session = sessions[q.caseNumber];
-    const bill = bills.find(b => b.patientId === patientId || b.id === q.caseNumber);
-    dynamicEvents.push({
-      id: `q-${q.id}`,
-      timestamp: q.checkInTime ? `2026-09-26T${q.checkInTime}:00` : '2026-09-26T09:00:00',
-      dateDisplay: 'Today',
-      timeDisplay: q.checkInTime || q.appointmentTime || '09:00 AM',
-      type: q.status === 'COMPLETED' ? 'CONSULTATION' : 'CASE_OPENED',
-      title: `Encounter Case #${q.caseNumber} • ${q.visitType}`,
-      caseNumber: q.caseNumber,
-      doctorName: q.doctorName,
-      description: `Active clinic encounter with ${q.doctorName} (Token: ${q.tokenDisplay}). Status: ${q.status}.`,
-      details: {
-        vitals: q.vitals ? `BP: ${q.vitals.bloodPressure || '120/80'}, Pulse: ${q.vitals.pulse || '72'}` : undefined,
-        complaint: session?.complaints?.presentComplaint,
-        diagnosis: session?.diagnosis?.finalDiagnosis || session?.diagnosis?.provisional,
-        billStatus: bill ? `Bill ${bill.status}: ₹${bill.netAmount}` : 'Billing in progress'
-      }
-    });
-  });
-
-  // 2. Appointments
-  appointments.filter(a => a.patientId === patientId).forEach(a => {
-    dynamicEvents.push({
-      id: `apt-${a.id}`,
-      timestamp: `${a.date}T${a.time || '10:00'}:00`,
-      dateDisplay: a.date,
-      timeDisplay: a.time || '10:00 AM',
-      type: 'BOOKING',
-      title: `Appointment Booked with ${a.doctorName}`,
-      doctorName: a.doctorName,
-      description: `Appointment for ${a.visitType} scheduled with ${a.doctorName}. Status: ${a.status}.`,
-      details: {
-        scheduledFor: `${a.date} at ${a.time || '10:00 AM'}`
-      }
-    });
-  });
-
-  // 3. Patient registration event
-  if (patient) {
-    const rawCreated = patient.createdAt || '2026-09-21';
-    let formattedCreated = rawCreated;
-    if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(rawCreated)) {
-      const parsed = new Date(rawCreated);
-      if (!isNaN(parsed.getTime())) {
-        formattedCreated = parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-      }
-    }
-    dynamicEvents.push({
-      id: 'reg-init',
-      timestamp: rawCreated.includes('T') ? rawCreated : `${rawCreated}T09:00:00`,
-      dateDisplay: formattedCreated,
-      timeDisplay: '09:00 AM',
-      type: 'REGISTRATION',
-      title: `Patient Registration & Lifetime MRD Issued`,
-      doctorName: 'Reception Desk',
-      description: `Patient registered into MedFlow EHR system with lifetime Hospital ID ${patient.mrdNumber}.`,
-      details: {
-        billStatus: 'Profile baseline created'
-      }
-    });
-  }
-
-  const eventsToDisplay = isHarshad ? harshadEvents : dynamicEvents;
-
-  // Filter events
   const filteredEvents = eventsToDisplay.filter(ev => {
     if (filterType === 'ALL') return true;
     if (filterType === 'CONSULTATIONS') return ev.type === 'CONSULTATION' || ev.type === 'CASE_OPENED';
@@ -232,7 +312,7 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
   const getTypeBadge = (type: TimelineEvent['type']) => {
     switch (type) {
       case 'CASE_OPENED':
-        return { label: 'Case Opened', bg: '#0284C7', color: '#FFFFFF', icon: Stethoscope };
+        return { label: 'Active Case', bg: '#0284C7', color: '#FFFFFF', icon: Stethoscope };
       case 'CONSULTATION':
         return { label: 'Consultation', bg: '#10B981', color: '#FFFFFF', icon: ShieldCheck };
       case 'CHECKIN':
@@ -247,25 +327,27 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
   };
 
   return (
-    <div className="card" style={{ marginBottom: 20, border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
+    <div className="card" data-testid="encounter-timeline-card" style={{ marginBottom: 20, border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 1px 4px rgba(15,23,42,0.03)' }}>
       <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '14px 18px', borderBottom: '1px solid #F1F5F9' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Calendar size={16} color="#0369A1" />
           <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0F172A' }}>
             Visit &amp; Encounter Ledger
           </span>
+          {isLoading && <RefreshCw size={13} className="spin" color="#64748B" />}
         </div>
 
         {/* Filter Chips */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {[
             { id: 'ALL', label: `All Events (${eventsToDisplay.length})` },
             { id: 'CONSULTATIONS', label: 'Consultations & Cases' },
             { id: 'BOOKINGS', label: 'Appointments' },
-            { id: 'CHECKINS', label: 'Check-ins & Reg' },
+            { id: 'CHECKINS', label: 'Registration' },
           ].map(f => (
             <button
               key={f.id}
+              type="button"
               onClick={() => setFilterType(f.id)}
               className={`btn btn-sm ${filterType === f.id ? 'btn-primary' : 'btn-outline'}`}
               style={{ fontSize: 11.5, padding: '4px 10px', height: 28 }}
@@ -288,9 +370,12 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
               const badge = getTypeBadge(event.type);
               const Icon = badge.icon;
               const isExpanded = expandedEventId === event.id;
+              const hasAnyDetail = Boolean(
+                event.details && Object.values(event.details).some(v => Boolean(v))
+              );
 
               return (
-                <div key={event.id} style={{ marginBottom: idx === filteredEvents.length - 1 ? 0 : 24, position: 'relative' }}>
+                <div key={event.id} style={{ marginBottom: idx === filteredEvents.length - 1 ? 0 : 20, position: 'relative' }}>
                   {/* Timeline Node Dot */}
                   <div
                     style={{
@@ -324,7 +409,6 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
                       boxShadow: isExpanded ? '0 4px 12px rgba(0,0,0,0.06)' : 'none'
                     }}
                   >
-                    {/* Header Row */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span
@@ -343,7 +427,7 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
                         </span>
 
                         <span style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>
-                          {event.dateDisplay}, {event.timeDisplay}
+                          {event.dateDisplay}{event.timeDisplay ? `, ${event.timeDisplay}` : ''}
                         </span>
 
                         {event.caseNumber && (
@@ -372,13 +456,11 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
                       )}
                     </div>
 
-                    {/* Description */}
                     <p style={{ fontSize: 13, color: '#334155', marginTop: 8, lineHeight: 1.5, marginBottom: 0 }}>
                       {event.description}
                     </p>
 
-                    {/* Details Box (collapsible or displayed) */}
-                    {event.details && (
+                    {(hasAnyDetail || event.caseNumber) && (
                       <div style={{ marginTop: 10 }}>
                         <button
                           type="button"
@@ -413,51 +495,98 @@ export default function EncounterTimeline({ patientId }: { patientId: string }) 
                               gap: 6
                             }}
                           >
-                            {event.details.scheduledFor && (
+                            {event.details?.scheduledFor && (
                               <div>
                                 <strong style={{ color: '#475569' }}>Scheduled Time:</strong> {event.details.scheduledFor}
                               </div>
                             )}
-                            {event.details.complaint && (
+                            {event.details?.complaint && (
                               <div>
                                 <strong style={{ color: '#475569' }}>Chief Complaints:</strong> {event.details.complaint}
                               </div>
                             )}
-                            {event.details.diagnosis && (
+                            {event.details?.diagnosis && (
                               <div>
                                 <strong style={{ color: '#475569' }}>Clinical Diagnosis:</strong> {event.details.diagnosis}
                               </div>
                             )}
-                            {event.details.vitals && (
+                            {event.details?.vitals && (
                               <div>
                                 <strong style={{ color: '#475569' }}>Recorded Vitals:</strong> {event.details.vitals}
                               </div>
                             )}
-                            {event.details.prescription && (
+                            {event.details?.prescription && (
                               <div>
                                 <strong style={{ color: '#475569' }}>Prescriptions:</strong> {event.details.prescription}
                               </div>
                             )}
-                            {event.details.billStatus && (
+                            {event.details?.procedures && (
+                              <div>
+                                <strong style={{ color: '#475569' }}>Procedures:</strong> {event.details.procedures}
+                              </div>
+                            )}
+                            {event.details?.drugVisit && (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                <Pill size={12} color="#0369A1" />
+                                <strong style={{ color: '#475569' }}>Drug Visit:</strong> {event.details.drugVisit}
+                              </div>
+                            )}
+                            {event.details?.billStatus && (
                               <div>
                                 <strong style={{ color: '#475569' }}>Billing / Invoice Status:</strong> {event.details.billStatus}
                               </div>
                             )}
                             {event.caseNumber && (
-                              <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #E2E8F0' }}>
-                                <Link
-                                  href={`/doctor/consultation/${event.caseNumber}`}
-                                  style={{
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    color: 'var(--primary)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}
-                                >
-                                  Open full clinical consultation dossier <ArrowUpRight size={13} />
-                                </Link>
+                              <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #E2E8F0', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                                {onSelectCase && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectCase(event.caseNumber!)}
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      padding: 0,
+                                      fontSize: 11.5,
+                                      fontWeight: 700,
+                                      color: '#0369A1',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    Load Case #{event.caseNumber} in Patient File <ArrowUpRight size={13} />
+                                  </button>
+                                )}
+                                {isDoctorView ? (
+                                  <Link
+                                    href={`/doctor/consultation/${event.caseNumber}`}
+                                    style={{
+                                      fontSize: 11.5,
+                                      fontWeight: 700,
+                                      color: 'var(--primary)',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4
+                                    }}
+                                  >
+                                    Open Doctor Consultation Dossier <ArrowUpRight size={13} />
+                                  </Link>
+                                ) : (
+                                  <Link
+                                    href={`/reception/billing?caseId=${encodeURIComponent(event.caseNumber)}`}
+                                    style={{
+                                      fontSize: 11.5,
+                                      fontWeight: 700,
+                                      color: 'var(--primary)',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4
+                                    }}
+                                  >
+                                    Open Billing for Case #{event.caseNumber} <ArrowUpRight size={13} />
+                                  </Link>
+                                )}
                               </div>
                             )}
                           </div>
