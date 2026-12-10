@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { PatientService } from '../services/patientService';
 import { asyncHandler } from '../middleware/errorHandler';
-import { requireRoles } from '../middleware/auth';
+import { requireRoles, type AuthenticatedRequest } from '../middleware/auth';
 import { broadcastEvent } from '../realtime/wsHub';
 
 const router = Router();
@@ -26,12 +26,17 @@ router.get('/:id', asyncHandler(async (req: Request, res: Response) => {
 router.post(
   '/',
   requireRoles('RECEPTION', 'DOCTOR', 'NURSING'),
-  asyncHandler(async (req: Request, res: Response) => {
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const firstName = req.body?.first_name || req.body?.firstName;
     if (!firstName || String(firstName).trim() === '') {
       return res.status(400).json({ success: false, error: 'Missing required field: first_name' });
     }
-    const patient = await PatientService.create(req.body);
+    const body = { ...(req.body || {}) };
+    if (req.user && req.user.role !== 'DOCTOR') {
+      delete body.is_foc;
+      delete body.isFoc;
+    }
+    const patient = await PatientService.create(body);
     broadcastEvent('PATIENT_CREATED', { patientId: patient.id, name: patient.name, mrdNumber: patient.mrd_number });
     res.status(201).json({ success: true, message: 'Patient registered successfully', data: patient });
   })
@@ -40,8 +45,13 @@ router.post(
 router.put(
   '/:id',
   requireRoles('RECEPTION', 'DOCTOR', 'NURSING'),
-  asyncHandler(async (req: Request, res: Response) => {
-    const updated = await PatientService.update(req.params.id, req.body);
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const body = { ...(req.body || {}) };
+    if (req.user && req.user.role !== 'DOCTOR') {
+      delete body.is_foc;
+      delete body.isFoc;
+    }
+    const updated = await PatientService.update(req.params.id, body);
     if (!updated) return res.status(404).json({ success: false, error: 'Patient not found' });
     broadcastEvent('PATIENT_UPDATED', { patientId: updated.id, name: updated.name });
     res.json({ success: true, message: 'Patient record updated', data: updated });

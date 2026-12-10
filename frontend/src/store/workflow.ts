@@ -326,6 +326,9 @@ export function adjustBill(billId: string, kind: 'AMOUNT' | 'PERCENT' | 'FOC', a
   if (!['admin', 'administrator', 'reception', 'receptionist', 'doctor'].includes((user.role || '').toLowerCase())) {
     throw new Error('Only authorized clinic staff can apply billing adjustments.');
   }
+  if (kind === 'FOC' && (user.role || '').toLowerCase() !== 'doctor') {
+    throw new Error('FOC can only be selected from the Doctor panel.');
+  }
   if (!reason.trim()) throw new Error('An authorization reason is required.');
   const state = useBillingStore.getState(); const bill = state.bills.find(b => b.id === billId);
   if (!bill || bill.lifecycle === 'FINALIZED') throw new Error('Select an editable draft bill.');

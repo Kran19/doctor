@@ -69,7 +69,7 @@ export default function BillingPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [tenders, setTenders] = useState<Tender[]>([{ mode: 'CASH', amount: 0 }]);
-  const [kind, setKind] = useState<'AMOUNT' | 'PERCENT' | 'FOC'>('AMOUNT');
+  const [kind, setKind] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
   const [amount, setAmount] = useState(0);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1864,7 +1864,7 @@ export default function BillingPage() {
                             : 'Confirm Payment & Close Request'}
                       </button>
 
-                      {/* Collapsible Discount / FOC */}
+                      {/* Collapsible Discount (FOC can only be selected in Doctor panel) */}
                       {bill.encounterId && (
                         <div style={{ paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
                           <button
@@ -1873,7 +1873,7 @@ export default function BillingPage() {
                             style={{ background: 'none', border: 'none', color: '#64748B', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, padding: 0 }}
                           >
                             <ShieldCheck size={14} color="#475569" />
-                            {showDiscountBox ? 'Hide Discount / FOC' : 'Apply Discount or FOC'}
+                            {showDiscountBox ? 'Hide Discount' : 'Apply Discount'}
                           </button>
 
                           {showDiscountBox && (
@@ -1888,7 +1888,6 @@ export default function BillingPage() {
                                 >
                                   <option value="AMOUNT">Amount (₹)</option>
                                   <option value="PERCENT">Percent (%)</option>
-                                  <option value="FOC">FOC (Free)</option>
                                 </select>
                                 <input
                                   aria-label="Adjustment amount"
@@ -1899,7 +1898,6 @@ export default function BillingPage() {
                                   className="form-input"
                                   style={{ height: 34, fontSize: 12 }}
                                   placeholder="Value"
-                                  disabled={kind === 'FOC'}
                                 />
                               </div>
                               <input
@@ -1916,7 +1914,7 @@ export default function BillingPage() {
                                 onClick={() => act(() => adjustBill(bill.id, kind, amount, reason))}
                                 style={{ fontWeight: 700 }}
                               >
-                                Apply Adjustment
+                                Apply Discount
                               </button>
                             </div>
                           )}
