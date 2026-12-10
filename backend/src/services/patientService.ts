@@ -172,15 +172,16 @@ export class PatientService {
 
   static async update(id: string, updates: Partial<Patient>): Promise<Patient | null> {
     const now = new Date().toISOString();
-    const requestedFoc = Boolean(updates.is_foc || updates.isFoc);
+    const hasExplicitFoc = updates.is_foc !== undefined || updates.isFoc !== undefined;
+    const explicitFocValue = Boolean(updates.is_foc ?? updates.isFoc);
     if (isPostgresAvailable()) {
       try {
         await this.ensureFocColumn();
         const existing = await this.getById(id);
         if (!existing) return null;
-        // Once a patient is declared FOC, keep is_foc permanently true
-        const permanentFoc = Boolean(existing.is_foc || requestedFoc);
-        const merged = { ...existing, ...updates, is_foc: permanentFoc, updated_at: now };
+        // Persist permanent FOC status unless explicitly toggled ON/OFF by Doctor
+        const nextFoc = hasExplicitFoc ? explicitFocValue : Boolean(existing.is_foc);
+        const merged = { ...existing, ...updates, is_foc: nextFoc, updated_at: now };
         const sql = `
           UPDATE patients SET
             first_name = $1, last_name = $2, name = $3, age = $4, gender = $5,
@@ -198,7 +199,7 @@ export class PatientService {
           merged.emergency_contact_phone, merged.emergency_contact_relation,
           JSON.stringify(merged.allergies || []), JSON.stringify(merged.chronic_conditions || []),
           merged.medical_history || '', JSON.stringify(merged.special_notes || []),
-          permanentFoc, now, id
+          nextFoc, now, id
         ];
         const res = await query(sql, values);
         return res.rows[0];
@@ -210,8 +211,10 @@ export class PatientService {
     const store = getFallbackStore();
     const idx = (store.patients || []).findIndex((p: any) => p.id === id);
     if (idx === -1) return null;
-    const permanentFoc = Boolean(store.patients[idx].is_foc || store.patients[idx].isFoc || requestedFoc);
-    store.patients[idx] = { ...store.patients[idx], ...updates, is_foc: permanentFoc, updated_at: now };
+    const nextFoc = hasExplicitFoc
+      ? explicitFocValue
+      : Boolean(store.patients[idx].is_foc || store.patients[idx].isFoc);
+    store.patients[idx] = { ...store.patients[idx], ...updates, is_foc: nextFoc, updated_at: now };
     saveFallbackStore(store);
     return store.patients[idx];
   }

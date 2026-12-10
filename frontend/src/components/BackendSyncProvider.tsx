@@ -87,7 +87,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
             const lastName = p.lastName ?? p.last_name ?? (parts.length > 1 ? parts.slice(1).join(' ') : '');
             if (p.id && fullName) patientNameById.set(p.id, fullName);
             const remoteFoc = Boolean(p.isFoc || p.is_foc);
-            if (p.id && remoteFoc) patientFocById.set(p.id, true);
+            if (p.id) patientFocById.set(p.id, remoteFoc);
             return {
               id: p.id,
               mrdNumber: p.mrdNumber || p.mrd_number || `MRD-${p.id}`,
@@ -130,9 +130,9 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
                   address: remote.address || localP.address,
                   emergencyContact: remote.emergencyContact || localP.emergencyContact,
                   tags: (remote.tags && remote.tags.length > 0) ? remote.tags : localP.tags,
-                  isFoc: Boolean(remote.isFoc || localP.isFoc),
+                  isFoc: Boolean(remote.isFoc),
                 });
-                if (remote.isFoc || localP.isFoc) patientFocById.set(localP.id, true);
+                patientFocById.set(localP.id, Boolean(remote.isFoc));
               }
             }
             const merged = Array.from(byId.values());
@@ -325,7 +325,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
                   : (existing?.billingStatus === 'PAID'
                       ? 'PAID'
                       : (item.billingStatus || item.billing_status || existing?.billingStatus || 'PENDING')),
-                isFoc: Boolean(patientFocById.get(pid) || item.isFoc || existing?.isFoc),
+                isFoc: patientFocById.has(pid) ? Boolean(patientFocById.get(pid)) : Boolean(item.isFoc || existing?.isFoc),
                 status: nextStatus,
                 bookingChannel: item.bookingChannel || existing?.bookingChannel || 'WALK_IN',
                 arrivalStatus: item.arrivalStatus || existing?.arrivalStatus || 'ARRIVED',
@@ -395,7 +395,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               if (
                 b.lifecycle !== 'FINALIZED' &&
                 b.encounterId &&
-                (reqByCase.has(b.encounterId.toLowerCase()) || (b.patientId && patientFocById.get(b.patientId)))
+                (reqByCase.has(b.encounterId.toLowerCase()) || (b.patientId && patientFocById.has(b.patientId)))
               ) {
                 try {
                   generateBill(b.encounterId);

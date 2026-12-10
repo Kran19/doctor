@@ -44,20 +44,23 @@ const PHARMACY_SOURCE_TYPES = new Set(['PHARMACY', 'TOPICAL', 'SUPPLY', 'PROCEDU
 export function isPatientFoc(patientId?: string, encounterId?: string): boolean {
   if (patientId) {
     const p = usePatientStore.getState().getPatientById(patientId);
-    if (p?.isFoc || (Array.isArray(p?.tags) && p.tags.includes('FOC'))) return true;
+    if (p) {
+      if (p.isFoc !== undefined) return Boolean(p.isFoc);
+      if (Array.isArray(p.tags) && p.tags.includes('FOC')) return true;
+    }
   }
   if (encounterId) {
+    const q = useQueueStore.getState().queue.find(entry => entry.caseNumber === encounterId);
+    if (q?.patientId) {
+      const qp = usePatientStore.getState().getPatientById(q.patientId);
+      if (qp && qp.isFoc !== undefined) return Boolean(qp.isFoc);
+    }
     const consultState = useConsultationStore.getState();
     const sess =
       consultState.sessions[encounterId] ||
       (consultState.activeSession?.caseId === encounterId ? consultState.activeSession : undefined);
     if (sess?.billing?.isFoc) return true;
-    const q = useQueueStore.getState().queue.find(entry => entry.caseNumber === encounterId);
     if (q?.isFoc) return true;
-    if (q?.patientId) {
-      const qp = usePatientStore.getState().getPatientById(q.patientId);
-      if (qp?.isFoc) return true;
-    }
   }
   return false;
 }
@@ -110,9 +113,9 @@ export function generateBill(encounterId: string): BillRecord {
   const focWaived = isPatientFoc(targetPatientId, encounterId);
   const standardFee =
     (existingConsultItem?.unitPrice && existingConsultItem.unitPrice > 0 ? existingConsultItem.unitPrice : undefined) ??
-    q?.consultationFee ??
-    session?.billing?.consultationFee ??
-    adminState.settings?.consultationFee ??
+    (q?.consultationFee && q.consultationFee > 0 ? q.consultationFee : undefined) ??
+    (session?.billing?.consultationFee && session.billing.consultationFee > 0 ? session.billing.consultationFee : undefined) ??
+    (adminState.settings?.consultationFee && adminState.settings.consultationFee > 0 ? adminState.settings.consultationFee : undefined) ??
     500;
   const fee = focWaived ? 0 : standardFee;
   const consultLabel = focWaived

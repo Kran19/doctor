@@ -937,6 +937,8 @@ export default function BillingPage() {
           bill.lifecycle === 'FINALIZED' ||
           (total.outstanding === 0 && (bill.dischargedAt || matchedQ?.status === 'COMPLETED'))
         );
+        const patientFocActive = isPatientFoc(bill.patientId, bill.encounterId);
+        const waivedConsultFee = Number(encounterDetails?.consultant?.fee || 500);
         const primaryTender = tenders[0] || { mode: 'CASH' as PaymentMode, amount: total.outstanding };
         const tenderTotal = tenders.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
         const billPayments = payments.filter(p => p.billId === bill.id);
@@ -1284,9 +1286,18 @@ export default function BillingPage() {
                                       {i.quantity}
                                     </td>
                                     <td style={{ padding: '12px 12px', textAlign: 'right', color: '#64748B' }}>
-                                      ₹{i.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                      {i.sourceType === 'CONSULTATION' && i.total === 0 && (patientFocActive || /FOC/i.test(i.name)) ? (
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                          <span style={{ textDecoration: 'line-through', color: '#94A3B8', fontSize: 11.5 }}>
+                                            ₹{waivedConsultFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                          </span>
+                                          <span style={{ color: '#059669', fontWeight: 700 }}>₹0.00</span>
+                                        </span>
+                                      ) : (
+                                        <>₹{i.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</>
+                                      )}
                                     </td>
-                                    <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
+                                    <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: (i.sourceType === 'CONSULTATION' && i.total === 0 && (patientFocActive || /FOC/i.test(i.name))) ? '#059669' : '#0F172A' }}>
                                       ₹{i.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                     </td>
                                   </tr>
@@ -1309,6 +1320,15 @@ export default function BillingPage() {
                               <span>Subtotal</span>
                               <span style={{ fontWeight: 700, color: '#0F172A' }}>₹{total.gross.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                             </div>
+                            {patientFocActive && (
+                              <div
+                                data-testid="billing-foc-waiver-summary"
+                                style={{ display: 'flex', justifyContent: 'space-between', color: '#B45309' }}
+                              >
+                                <span>Consultation Fee (FOC)</span>
+                                <span style={{ fontWeight: 800 }}>Waived (-₹{waivedConsultFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })})</span>
+                              </div>
+                            )}
                             {(total.discount + total.foc) > 0 && (
                               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#B45309' }}>
                                 <span>Discount / FOC</span>
@@ -1624,7 +1644,7 @@ export default function BillingPage() {
                     background: isClosed ? '#ECFDF5' : '#0F172A',
                     color: isClosed ? '#065F46' : '#FFFFFF'
                   }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <span style={{
                         fontSize: 11,
                         fontWeight: 700,
@@ -1634,11 +1654,27 @@ export default function BillingPage() {
                       }}>
                         {isClosed ? 'Payment Settled' : 'Amount To Collect'}
                       </span>
-                      {!isClosed && (total.discount + total.foc) > 0 && (
-                        <span style={{ fontSize: 11, fontWeight: 700, background: 'rgba(245,158,11,0.2)', color: '#FDE68A', padding: '2px 8px', borderRadius: 999 }}>
-                          Disc -₹{(total.discount + total.foc).toFixed(0)}
-                        </span>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {patientFocActive && (
+                          <span style={{
+                            fontSize: 10.5,
+                            fontWeight: 900,
+                            letterSpacing: '0.04em',
+                            background: isClosed ? '#FEF3C7' : 'rgba(245,158,11,0.22)',
+                            color: isClosed ? '#B45309' : '#FDE68A',
+                            border: isClosed ? '1px solid #F59E0B' : '1px solid rgba(251,191,36,0.45)',
+                            padding: '2px 8px',
+                            borderRadius: 999
+                          }}>
+                            FOC PATIENT
+                          </span>
+                        )}
+                        {!isClosed && (total.discount + total.foc) > 0 && (
+                          <span style={{ fontSize: 11, fontWeight: 700, background: 'rgba(245,158,11,0.2)', color: '#FDE68A', padding: '2px 8px', borderRadius: 999 }}>
+                            Disc -₹{(total.discount + total.foc).toFixed(0)}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div style={{
                       fontSize: 32,
@@ -1861,7 +1897,9 @@ export default function BillingPage() {
                           ? 'Processing...'
                           : tenderTotal > 0
                             ? `Confirm Payment (₹${tenderTotal.toLocaleString('en-IN')}) & Close Request`
-                            : 'Confirm Payment & Close Request'}
+                            : patientFocActive && total.outstanding === 0
+                              ? 'Confirm FOC (₹0) & Close Request'
+                              : 'Confirm Payment & Close Request'}
                       </button>
 
                       {/* Collapsible Discount (FOC can only be selected in Doctor panel) */}

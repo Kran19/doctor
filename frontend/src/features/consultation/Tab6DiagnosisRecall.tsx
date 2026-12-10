@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Calendar, Check, CheckCircle2,
-  Copy, ExternalLink, Phone, Save, Search, Send, Star, Stethoscope
+  Copy, ExternalLink, Phone, Save, Search, Send, ShieldCheck, Star, Stethoscope, X
 } from 'lucide-react';
 import { formatToDDMMYYYY, type MasterDiagnosisItem } from '@/features/consultation/consultationConstants';
 import type { ConsultationSession, Patient } from '@/store';
@@ -43,6 +43,9 @@ export interface Tab6DiagnosisRecallProps {
   templatesCatalog: MasterDiagnosisItem[];
   toggleDiagnosisSectionVisibility: any;
   updateDiagnosis: any;
+  isFocPatient?: boolean;
+  consultationFeeAmount?: number;
+  onTogglePatientFoc?: (nextFoc: boolean) => void;
 }
 
 export default function Tab6DiagnosisRecall({
@@ -66,10 +69,15 @@ export default function Tab6DiagnosisRecall({
   syncFollowUpToCallList,
   templatesCatalog,
   updateDiagnosis,
+  isFocPatient = false,
+  consultationFeeAmount = 500,
+  onTogglePatientFoc,
 }: Tab6DiagnosisRecallProps) {
   const holidayWarning = checkFollowUpHolidayOrSunday(activeSession?.diagnosis.followUpDate);
   const [reviewMobile, setReviewMobile] = useState<string>(patient?.mobile || '');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [focConfirmTarget, setFocConfirmTarget] = useState<boolean | null>(null);
+  const [focResultAlert, setFocResultAlert] = useState<{ enabled: boolean } | null>(null);
 
   // Sync registered mobile number from patient record or backend API if not yet in local state
   useEffect(() => {
@@ -316,6 +324,109 @@ export default function Tab6DiagnosisRecall({
                 style={{ fontSize: 12.5, lineHeight: 1.5, borderRadius: 8 }}
               />
             </div>
+          </div>
+        </div>
+
+        {/* CARD 1B: FOC Consultation Fee Checklist (Doctor Only, Permanent until Deselected) */}
+        <div
+          data-testid="tab6-foc-card"
+          style={{
+            background: isFocPatient ? '#FFFBEB' : '#FFFFFF',
+            borderRadius: 10,
+            border: isFocPatient ? '1.5px solid #F59E0B' : '1px solid #E2E8F0',
+            padding: '16px 18px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12
+          }}>
+            <label
+              data-testid="tab6-foc-checklist"
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 12,
+                cursor: 'pointer',
+                flex: '1 1 320px',
+                userSelect: 'none'
+              }}
+            >
+              <input
+                type="checkbox"
+                data-testid="tab6-foc-checkbox"
+                checked={isFocPatient}
+                onChange={(e) => {
+                  e.preventDefault();
+                  setFocConfirmTarget(!isFocPatient);
+                }}
+                style={{
+                  width: 19,
+                  height: 19,
+                  marginTop: 2,
+                  accentColor: '#D97706',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>
+                    Consider Patient as FOC (Free of Charge)
+                  </span>
+                  {isFocPatient ? (
+                    <span style={{
+                      fontSize: 10.5, fontWeight: 900, letterSpacing: '0.04em',
+                      background: '#FEF3C7', color: '#B45309', border: '1px solid #F59E0B',
+                      padding: '2px 9px', borderRadius: 999
+                    }}>
+                      FOC ACTIVE · PERMANENT
+                    </span>
+                  ) : (
+                    <span style={{
+                      fontSize: 10.5, fontWeight: 700,
+                      background: '#F1F5F9', color: '#475569', border: '1px solid #CBD5E1',
+                      padding: '2px 8px', borderRadius: 999
+                    }}>
+                      Standard Consultation (₹{consultationFeeAmount})
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 12, color: isFocPatient ? '#92400E' : '#64748B', marginTop: 4, lineHeight: 1.45 }}>
+                  {isFocPatient
+                    ? `Doctor consultation fee (₹${consultationFeeAmount}) is deducted from Receptionist billing permanently for ${patientFullName}. Uncheck to remove FOC and add back consultation fees.`
+                    : `Check to permanently mark ${patientFullName} as FOC and deduct the ₹${consultationFeeAmount} doctor consultation fee from Receptionist billing.`}
+                </div>
+              </div>
+            </label>
+
+            <button
+              type="button"
+              data-testid="tab6-foc-toggle-btn"
+              onClick={() => setFocConfirmTarget(!isFocPatient)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 8,
+                border: isFocPatient ? '1px solid #D97706' : '1px solid #0F172A',
+                background: isFocPatient ? '#FFFFFF' : '#0F172A',
+                color: isFocPatient ? '#B45309' : '#FFFFFF',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <ShieldCheck size={14} />
+              {isFocPatient ? 'Remove FOC' : 'Mark as FOC'}
+            </button>
           </div>
         </div>
 
@@ -750,6 +861,221 @@ export default function Tab6DiagnosisRecall({
         </div>
 
       </div>
+
+      {/* SweetAlert-Style Confirmation Modal for FOC Selection / Deselection */}
+      {focConfirmTarget !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="foc-sweetalert-modal"
+          onClick={() => setFocConfirmTarget(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10050,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 430,
+              background: '#FFFFFF',
+              borderRadius: 20,
+              padding: '28px 24px 22px',
+              textAlign: 'center',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.28)',
+              border: '1px solid #E2E8F0',
+              position: 'relative'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setFocConfirmTarget(null)}
+              aria-label="Close confirmation"
+              style={{ position: 'absolute', top: 14, right: 14, background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer', padding: 4 }}
+            >
+              <X size={17} />
+            </button>
+
+            <div style={{
+              width: 72,
+              height: 72,
+              borderRadius: '50%',
+              background: focConfirmTarget ? '#FFFBEB' : '#FEF2F2',
+              border: `4px solid ${focConfirmTarget ? '#FDE68A' : '#FECACA'}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              {focConfirmTarget
+                ? <ShieldCheck size={36} color="#D97706" strokeWidth={2.2} />
+                : <AlertTriangle size={34} color="#DC2626" strokeWidth={2.2} />}
+            </div>
+
+            <div style={{
+              display: 'inline-block',
+              fontSize: 10.5,
+              fontWeight: 800,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: focConfirmTarget ? '#B45309' : '#B91C1C',
+              background: focConfirmTarget ? '#FEF3C7' : '#FEE2E2',
+              border: `1px solid ${focConfirmTarget ? '#F59E0B' : '#FCA5A5'}`,
+              padding: '3px 10px',
+              borderRadius: 999,
+              marginBottom: 10
+            }}>
+              {focConfirmTarget ? 'Permanent FOC Waiver' : 'Remove Permanent FOC'}
+            </div>
+
+            <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 900, color: '#0F172A' }}>
+              {focConfirmTarget ? 'Mark Patient as Permanent FOC?' : 'Remove FOC Status?'}
+            </h3>
+
+            <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.55 }}>
+              {focConfirmTarget ? (
+                <>
+                  <strong style={{ color: '#0F172A' }}>{patientFullName}</strong> will be permanently marked as{' '}
+                  <strong style={{ color: '#B45309' }}>FOC</strong>. Doctor Consultation Fee{' '}
+                  (<strong style={{ color: '#059669' }}>-₹{consultationFeeAmount}</strong>) will be deducted from Receptionist Billing.
+                </>
+              ) : (
+                <>
+                  <strong style={{ color: '#0F172A' }}>{patientFullName}</strong> will no longer be marked as FOC. Doctor Consultation Fee{' '}
+                  (<strong style={{ color: '#DC2626' }}>+₹{consultationFeeAmount}</strong>) will be added back to Receptionist Billing.
+                </>
+              )}
+            </p>
+
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setFocConfirmTarget(null)}
+                className="btn btn-outline"
+                style={{ flex: 1, fontWeight: 700, fontSize: 13, borderRadius: 10 }}
+              >
+                {focConfirmTarget ? 'Cancel' : 'Keep FOC'}
+              </button>
+              <button
+                type="button"
+                data-testid="foc-sweetalert-confirm-btn"
+                onClick={() => {
+                  const target = focConfirmTarget;
+                  setFocConfirmTarget(null);
+                  onTogglePatientFoc?.(target);
+                  setFocResultAlert({ enabled: target });
+                }}
+                className="btn btn-primary"
+                style={{
+                  flex: 1,
+                  background: focConfirmTarget ? '#D97706' : '#DC2626',
+                  borderColor: focConfirmTarget ? '#D97706' : '#DC2626',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  borderRadius: 10
+                }}
+              >
+                {focConfirmTarget ? 'Yes, Mark as FOC ✓' : 'Yes, Remove FOC'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SweetAlert-Style Success Feedback Modal */}
+      {focResultAlert && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="foc-sweetalert-result"
+          onClick={() => setFocResultAlert(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10060,
+            background: 'rgba(15, 23, 42, 0.5)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 400,
+              background: '#FFFFFF',
+              borderRadius: 20,
+              padding: '28px 24px 22px',
+              textAlign: 'center',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+              border: '1px solid #E2E8F0'
+            }}
+          >
+            <div style={{
+              width: 70,
+              height: 70,
+              borderRadius: '50%',
+              background: '#ECFDF5',
+              border: '4px solid #A7F3D0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 14px'
+            }}>
+              <CheckCircle2 size={36} color="#059669" strokeWidth={2.4} />
+            </div>
+
+            <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 900, color: '#0F172A' }}>
+              {focResultAlert.enabled ? 'FOC Applied Permanently!' : 'FOC Removed!'}
+            </h3>
+
+            <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
+              {focResultAlert.enabled ? (
+                <>
+                  <strong style={{ color: '#0F172A' }}>{patientFullName}</strong> is now permanently marked as <strong style={{ color: '#B45309' }}>FOC</strong>.
+                  Doctor consultation fee (<strong>₹{consultationFeeAmount}</strong>) has been deducted and synced to Receptionist Billing.
+                </>
+              ) : (
+                <>
+                  FOC status removed for <strong style={{ color: '#0F172A' }}>{patientFullName}</strong>.
+                  Doctor consultation fee (<strong>₹{consultationFeeAmount}</strong>) has been added back to Receptionist Billing.
+                </>
+              )}
+            </p>
+
+            <button
+              type="button"
+              data-testid="foc-sweetalert-ok-btn"
+              onClick={() => setFocResultAlert(null)}
+              className="btn btn-primary"
+              style={{
+                width: '100%',
+                background: '#059669',
+                borderColor: '#059669',
+                color: '#FFFFFF',
+                fontWeight: 800,
+                fontSize: 13.5,
+                borderRadius: 10,
+                padding: '10px 16px'
+              }}
+            >
+              OK, Got it
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
