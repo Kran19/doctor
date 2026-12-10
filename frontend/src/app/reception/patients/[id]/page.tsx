@@ -3484,49 +3484,70 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {/* Official GST Tax Invoice Modal */}
-      {showTaxInvoiceModal && createdInvoiceData && (
-        <div className="modal-overlay" onClick={() => setShowTaxInvoiceModal(false)}>
-          <div className="modal modal-lg" onClick={e => e.stopPropagation()} style={{ maxWidth: 680, width: '95vw', padding: 0, overflow: 'hidden' }}>
-            <div className="modal-header" style={{ borderBottom: '1px solid var(--border)', padding: '14px 20px', background: '#F8FAFC' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Printer size={18} color="var(--primary)" />
-                <span className="modal-title" style={{ fontSize: 16, fontWeight: 700 }}>
+      {showTaxInvoiceModal && createdInvoiceData && (() => {
+        const isInvoiceFoc = createdInvoiceData.status === 'FOC';
+        const invoiceGross = createdInvoiceData.items.reduce((s, it) => s + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0);
+        const invoiceDiscount = Math.max(
+          Number(createdInvoiceData.discountAmount || 0),
+          createdInvoiceData.items.reduce((s, it) => s + Number(it.discount || 0), 0),
+          Math.max(0, invoiceGross - Number(createdInvoiceData.netAmount || 0))
+        );
+        return (
+        <div className="modal-overlay" data-testid="tax-invoice-modal-overlay" onClick={() => setShowTaxInvoiceModal(false)}>
+          <div
+            className="modal modal-lg"
+            data-testid="tax-invoice-modal"
+            onClick={e => e.stopPropagation()}
+            style={{
+              maxWidth: 720,
+              width: '100%',
+              maxHeight: 'min(92vh, 92dvh)',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: 0,
+              overflow: 'hidden'
+            }}
+          >
+            <div className="modal-header" style={{ flexShrink: 0, borderBottom: '1px solid var(--border)', padding: '14px 20px', background: '#F8FAFC', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <Printer size={18} color="var(--primary)" style={{ flexShrink: 0 }} />
+                <span className="modal-title" style={{ fontSize: 15.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   GST Tax Invoice &amp; Settlement Receipt
                 </span>
               </div>
-              <button className="btn btn-ghost btn-icon" onClick={() => setShowTaxInvoiceModal(false)}>
+              <button type="button" className="btn btn-ghost btn-icon" onClick={() => setShowTaxInvoiceModal(false)} style={{ flexShrink: 0 }}>
                 <X size={16} />
               </button>
             </div>
 
-            <div className="modal-body" style={{ maxHeight: '78vh', overflowY: 'auto', padding: 24, background: '#FFFFFF' }}>
-              <div id="tax-invoice-receipt" style={{ border: '2px solid #E2E8F0', borderRadius: 8, padding: 24, background: '#FFFFFF', color: '#0F172A', fontFamily: 'inherit' }}>
+            <div className="modal-body" style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: 'clamp(12px, 2.5vw, 22px)', background: '#FFFFFF' }}>
+              <div id="tax-invoice-receipt" style={{ border: '1.5px solid #E2E8F0', borderRadius: 10, padding: 'clamp(14px, 2.5vw, 22px)', background: '#FFFFFF', color: '#0F172A', fontFamily: 'inherit' }}>
                 {/* Clinic Header (Dynamic from Clinic Settings) */}
-                <div style={{ textAlign: 'center', borderBottom: '2px solid #036d92', paddingBottom: 14, marginBottom: 16 }}>
-                  <div style={{ fontSize: 20, fontWeight: 900, color: '#036d92', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+                <div style={{ textAlign: 'center', borderBottom: '2px solid #036d92', paddingBottom: 12, marginBottom: 14 }}>
+                  <div style={{ fontSize: 'clamp(15px, 2.4vw, 20px)', fontWeight: 900, color: '#036d92', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
                     {clinicSettings?.name || 'MEDFLOW MULTISPECIALITY CLINIC'}
                   </div>
                   <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
                     {[clinicSettings?.address, clinicSettings?.phone ? `Ph: ${clinicSettings.phone}` : ''].filter(Boolean).join(' • ') || 'OPD Clinical Counter'}
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: 16, fontSize: 11, fontWeight: 600, color: '#036d92', marginTop: 4, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 12, fontSize: 11, fontWeight: 600, color: '#036d92', marginTop: 4, flexWrap: 'wrap' }}>
                     {clinicSettings?.gstNumber && <span>GSTIN: {clinicSettings.gstNumber}</span>}
                     <span>SAC CODE: 999312</span>
                     {clinicSettings?.regNumber && <span>REG: {clinicSettings.regNumber}</span>}
                   </div>
-                  <div style={{ marginTop: 8, display: 'inline-block', background: '#F1F5F9', padding: '3px 14px', borderRadius: 12, fontSize: 11, fontWeight: 800, letterSpacing: '1px', textTransform: 'uppercase' }}>
+                  <div style={{ marginTop: 8, display: 'inline-block', background: '#F1F5F9', padding: '3px 12px', borderRadius: 12, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.8px', textTransform: 'uppercase' }}>
                     ORIGINAL TAX INVOICE / OPD SETTLEMENT RECEIPT
                   </div>
                 </div>
 
                 {/* Patient & Invoice Meta Grid */}
-                <div className="patient-form-grid-2col" style={{ background: '#F8FAFC', padding: 12, borderRadius: 6, border: '1px solid #E2E8F0', marginBottom: 16, fontSize: 12 }}>
+                <div className="patient-form-grid-2col" style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', marginBottom: 14, fontSize: 12 }}>
                   <div>
-                    <div style={{ color: '#64748B', fontSize: 11 }}>INVOICE NO:</div>
-                    <div style={{ fontWeight: 800, color: '#036d92' }}>{createdInvoiceData.invoiceNumber}</div>
-                    <div style={{ color: '#64748B', fontSize: 11, marginTop: 6 }}>DATE &amp; TIME:</div>
+                    <div style={{ color: '#64748B', fontSize: 10.5, fontWeight: 700 }}>INVOICE NO:</div>
+                    <div style={{ fontWeight: 800, color: '#036d92', wordBreak: 'break-all' }}>{createdInvoiceData.invoiceNumber}</div>
+                    <div style={{ color: '#64748B', fontSize: 10.5, fontWeight: 700, marginTop: 6 }}>DATE &amp; TIME:</div>
                     <div style={{ fontWeight: 600 }}>{createdInvoiceData.date}</div>
-                    <div style={{ color: '#64748B', fontSize: 11, marginTop: 6 }}>PAYMENT STATUS:</div>
+                    <div style={{ color: '#64748B', fontSize: 10.5, fontWeight: 700, marginTop: 6 }}>PAYMENT STATUS:</div>
                     <div>
                       <span className={`badge ${createdInvoiceData.status === 'PAID' ? 'badge-success' : createdInvoiceData.status === 'FOC' ? 'badge-info' : 'badge-warning'}`} style={{ fontWeight: 700, fontSize: 10 }}>
                         {createdInvoiceData.status}
@@ -3534,26 +3555,26 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                     </div>
                   </div>
                   <div>
-                    <div style={{ color: '#64748B', fontSize: 11 }}>PATIENT NAME (MRD):</div>
+                    <div style={{ color: '#64748B', fontSize: 10.5, fontWeight: 700 }}>PATIENT NAME (MRD):</div>
                     <div style={{ fontWeight: 800 }}>{createdInvoiceData.patientName} ({createdInvoiceData.mrdNumber})</div>
-                    <div style={{ color: '#64748B', fontSize: 11, marginTop: 6 }}>MOBILE / CONTACT:</div>
+                    <div style={{ color: '#64748B', fontSize: 10.5, fontWeight: 700, marginTop: 6 }}>MOBILE / CONTACT:</div>
                     <div style={{ fontWeight: 600 }}>{patient?.mobile || 'N/A'}</div>
-                    <div style={{ color: '#64748B', fontSize: 11, marginTop: 6 }}>ATTENDING CONSULTANT:</div>
+                    <div style={{ color: '#64748B', fontSize: 10.5, fontWeight: 700, marginTop: 6 }}>ATTENDING CONSULTANT:</div>
                     <div style={{ fontWeight: 600, color: '#036d92' }}>{createdInvoiceData.doctorName}</div>
                   </div>
                 </div>
 
                 {/* Line Items Table */}
-                <div style={{ overflowX: 'auto', marginBottom: 16 }}>
-                  <table style={{ width: '100%', minWidth: 480, borderCollapse: 'collapse', fontSize: 11.5 }}>
+                <div style={{ overflowX: 'auto', marginBottom: 14, borderRadius: 6, border: '1px solid #E2E8F0' }}>
+                  <table style={{ width: '100%', minWidth: 440, borderCollapse: 'collapse', fontSize: 11.5 }}>
                     <thead>
                       <tr style={{ background: '#036d92', color: '#FFFFFF', textAlign: 'left' }}>
-                        <th style={{ padding: '8px 10px', width: '35px' }}>#</th>
+                        <th style={{ padding: '8px 10px', width: '32px' }}>#</th>
                         <th style={{ padding: '8px 10px' }}>PARTICULARS / CLINICAL SERVICE</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'center', width: '50px' }}>QTY</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'right', width: '70px' }}>RATE</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'right', width: '70px' }}>DISC</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'right', width: '85px' }}>AMOUNT</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'center', width: '48px' }}>QTY</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right', width: '68px' }}>RATE</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right', width: '64px' }}>DISC</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right', width: '80px' }}>AMOUNT</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -3576,22 +3597,13 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                 </div>
 
                 {/* Settlement Breakdown Summary */}
-                <div className="patient-hub-grid-2col" style={{ borderTop: '2px solid #E2E8F0', paddingTop: 14, marginBottom: 16 }}>
+                <div className="patient-hub-grid-2col" style={{ borderTop: '2px solid #E2E8F0', paddingTop: 14, marginBottom: 14 }}>
                   <div style={{ fontSize: 11, color: '#475569', background: '#F8FAFC', padding: 10, borderRadius: 6, border: '1px solid #E2E8F0' }}>
                     <div style={{ fontWeight: 800, color: '#0F172A', marginBottom: 4 }}>PAYMENT &amp; SETTLEMENT DETAILS</div>
-                    <div>Mode: <strong style={{ color: '#036d92' }}>{createdInvoiceData.paymentMode || 'CASH'}</strong></div>
-                    {paymentSplits && paymentSplits.length > 0 && !isFoc && (
-                      <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        {paymentSplits.filter(p => p.amount > 0).map((p, idx) => (
-                          <div key={idx} style={{ fontSize: 10.5 }}>
-                            • Split {idx + 1}: <strong>{p.mode}</strong> — ₹{p.amount} {p.txnId ? `(Txn: ${p.txnId})` : ''}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {isFoc && (
+                    <div>Mode: <strong style={{ color: '#036d92' }}>{isInvoiceFoc ? 'FOC' : (createdInvoiceData.paymentMode || 'CASH')}</strong></div>
+                    {isInvoiceFoc && (
                       <div style={{ marginTop: 4, color: '#036d92', fontWeight: 700, fontSize: 11 }}>
-                        • Waived under 100% Free of Charge (FOC) approval. Reason: {focReason || 'Management Discretion'}
+                        • Waived under Free of Charge (FOC) doctor approval.
                       </div>
                     )}
                     <div style={{ marginTop: 8, fontSize: 10, color: '#64748B' }}>
@@ -3602,23 +3614,19 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#64748B' }}>Gross Total:</span>
-                      <strong>₹{createdInvoiceData.items.reduce((s, it) => s + (it.unitPrice * it.quantity), 0)}</strong>
+                      <strong>₹{invoiceGross}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#DC2626' }}>
-                      <span>Discount:</span>
-                      <strong>-₹{createdInvoiceData.items.reduce((s, it) => s + it.discount, 0)}</strong>
+                      <span>Discount / Waiver:</span>
+                      <strong>-₹{invoiceDiscount}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #CBD5E1', paddingTop: 4 }}>
                       <span>Net Bill Value:</span>
                       <strong style={{ color: '#036d92' }}>₹{createdInvoiceData.netAmount}</strong>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669' }}>
-                      <span>Advance Collected:</span>
-                      <strong>-₹{previouslyPaidAdvance}</strong>
-                    </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', background: '#F1F5F9', padding: '4px 6px', borderRadius: 4, fontWeight: 800 }}>
-                      <span>Paid at Checkout:</span>
-                      <strong style={{ color: '#036d92' }}>₹{createdInvoiceData.collectedAmount - previouslyPaidAdvance > 0 ? createdInvoiceData.collectedAmount - previouslyPaidAdvance : createdInvoiceData.collectedAmount}</strong>
+                      <span>Total Paid:</span>
+                      <strong style={{ color: '#036d92' }}>₹{createdInvoiceData.collectedAmount}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: createdInvoiceData.balance > 0 ? '#DC2626' : '#059669' }}>
                       <span>Balance Outstanding:</span>
@@ -3628,14 +3636,14 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                 </div>
 
                 {/* Signatures */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, borderTop: '1px solid #E2E8F0', paddingTop: 20, marginTop: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, borderTop: '1px solid #E2E8F0', paddingTop: 16, marginTop: 8 }}>
                   <div style={{ fontSize: 10, color: '#64748B', maxWidth: 320 }}>
                     1. This is a computer generated original tax invoice.
                     <br />2. Fees paid are non-refundable. Valid for 7 days follow-up.
                     <br />3. Medicines &amp; consumables subject to return only with original seal.
                   </div>
                   <div style={{ textAlign: 'center', minWidth: 150 }}>
-                    <div style={{ height: 28 }} />
+                    <div style={{ height: 24 }} />
                     <div style={{ borderTop: '1px solid #0F172A', paddingTop: 4, fontSize: 11, fontWeight: 700 }}>
                       Authorized Front-Desk Signatory
                     </div>
@@ -3645,13 +3653,28 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
               </div>
             </div>
 
-            <div className="modal-footer" style={{ borderTop: '1px solid var(--border)', background: '#F8FAFC', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <button className="btn btn-ghost" onClick={() => setShowTaxInvoiceModal(false)}>
+            <div
+              className="modal-footer"
+              data-testid="tax-invoice-modal-footer"
+              style={{
+                flexShrink: 0,
+                borderTop: '1px solid var(--border)',
+                background: '#F8FAFC',
+                padding: '12px 18px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8
+              }}
+            >
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowTaxInvoiceModal(false)}>
                 Close
               </button>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <button
-                  className="btn btn-outline"
+                  type="button"
+                  className="btn btn-outline btn-sm"
                   onClick={() => {
                     addNotification({
                       type: 'info',
@@ -3662,16 +3685,18 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                   <Send size={14} /> Send SMS / WhatsApp Copy
                 </button>
                 <button
-                  className="btn btn-primary"
+                  type="button"
+                  className="btn btn-primary btn-sm"
                   onClick={() => printElementA4('tax-invoice-receipt', `MedFlow_Invoice_${createdInvoiceData.invoiceNumber}`)}
                 >
-                  <Printer size={15} /> Print Official Tax Invoice
+                  <Printer size={14} /> Print Official Tax Invoice
                 </button>
               </div>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
