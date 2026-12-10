@@ -208,10 +208,14 @@ export const usePharmacyStore = create<PharmacyState>()(
               byCase.set(key, localReq);
             } else {
               const remote = byCase.get(key)!;
-              const localTs = new Date(localReq.updatedAt || localReq.requestedAt || 0).getTime();
-              const remoteTs = new Date(remote.updatedAt || remote.requestedAt || 0).getTime();
-              if (localTs > remoteTs) {
-                byCase.set(key, { ...remote, ...localReq });
+              if (remote.status === 'COMPLETED' && localReq.status !== 'COMPLETED') {
+                byCase.set(key, remote);
+              } else {
+                const localTs = new Date(localReq.updatedAt || localReq.requestedAt || 0).getTime();
+                const remoteTs = new Date(remote.updatedAt || remote.requestedAt || 0).getTime();
+                if (localTs > remoteTs) {
+                  byCase.set(key, { ...remote, ...localReq });
+                }
               }
             }
           }

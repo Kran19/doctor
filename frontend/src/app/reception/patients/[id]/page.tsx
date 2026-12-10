@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, use, useMemo } from 'react';
+import { useState, useEffect, use, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -10,21 +10,23 @@ import {
   QrCode, Lock, Unlock, Edit3, Trash2, Smartphone, Send,
   HelpCircle, Eye, FileCheck, Check, Wallet, Stethoscope,
   ArrowUp, Layers, Camera, AlertTriangle, FileCode, CheckSquare,
-  Sparkles, RefreshCw, ChevronRight, Download
+  Sparkles, RefreshCw, ChevronRight, Download, Pill, XCircle
 } from 'lucide-react';
 import {
   usePatientStore, useAppointmentStore, useBillingStore,
   useClinicalStore, useLabStore, useQueueStore, useUIStore, useConsultationStore,
-  Patient, BillRecord, BillItem, ClinicalRecord, LabDocument
+  usePharmacyStore, CURRENT_TAB_ID,
+  Patient, BillRecord, BillItem, ClinicalRecord, LabDocument, PharmacyPatientRequest
 } from '@/store';
 import EncounterTimeline from '@/components/EncounterTimeline';
 import ProcedureConsentForm, { TWELVE_CONSENT_TEMPLATES, ConsentPatientInfo, printElementA4 } from '@/components/ProcedureConsentForm';
-import { vitalsApi, consultationApi } from '@/services/apiClient';
+import { vitalsApi, consultationApi, pharmacyApi } from '@/services/apiClient';
 
 import { CONSENT_TEMPLATES, cleanMrd, cleanDoctorName } from '@/features/reception/intakeUtils';
 import Module4VitalsIntake from '@/features/reception/Module4VitalsIntake';
 import Module3ReportsVault from '@/features/reception/Module3ReportsVault';
 import Module5ConsentSection from '@/features/reception/Module5ConsentSection';
+import Module6DrugVisit from '@/features/reception/Module6DrugVisit';
 
 function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -40,7 +42,50 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const { documents, addDocument, deleteDocument } = useLabStore();
   const { queue, updateQueueEntry, completeCheckout } = useQueueStore();
   const { sessions: consultationSessions, initSession, saveSession, getSession } = useConsultationStore();
+  const { pharmacyRequests, prescriptions: pharmacyPrescriptions, mergePharmacyRequests } = usePharmacyStore();
   const { addNotification } = useUIStore();
+  const [isRefreshingDrugVisit, setIsRefreshingDrugVisit] = useState(false);
+
+  const refreshPharmacyRequests = useCallback(async () => {
+    setIsRefreshingDrugVisit(true);
+    try {
+      const res = await pharmacyApi.getRequests();
+      if (res?.success && Array.isArray(res.data)) {
+        mergePharmacyRequests(res.data);
+      }
+    } catch {
+      // Fallback to local synced Zustand store
+    } finally {
+      setIsRefreshingDrugVisit(false);
+    }
+  }, [mergePharmacyRequests]);
+
+  useEffect(() => {
+    refreshPharmacyRequests();
+    if (typeof window === 'undefined') return;
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel('doctor_medflow_sync');
+        bc.onmessage = (event) => {
+          if (event.data?.tabId === CURRENT_TAB_ID) return;
+          if (event.data?.key === 'doctor-pharmacy' || event.data?.key === 'doctor-consultation') {
+            refreshPharmacyRequests();
+          }
+        };
+      }
+    } catch {}
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'doctor-pharmacy') {
+        refreshPharmacyRequests();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      try { bc?.close(); } catch {}
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [refreshPharmacyRequests]);
 
   const rawPatient = patients.find(p => p.id === patientId) || getPatientById(patientId);
   const patient = useMemo(() => {
@@ -84,7 +129,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   }, []);
 
   // Active Tab & View Mode (default to clean single-tab workspace; optional full scroll mode)
-  const [activeTab, setActiveTab] = useState<'profile' | 'history' | 'documents' | 'vitals' | 'consent' | 'billing'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'history' | 'documents' | 'vitals' | 'consent' | 'drug-visit' | 'billing'>('profile');
   const [viewMode, setViewMode] = useState<'all' | 'single'>('single');
 
   // Check URL hash on load and hash change
@@ -92,9 +137,16 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
     const handleHashScroll = () => {
       if (typeof window === 'undefined') return;
       const hash = window.location.hash.replace('#', '');
-      const validTabs = ['profile', 'history', 'documents', 'vitals', 'consent', 'billing', 'clinical', 'timeline'];
+      const validTabs = ['profile', 'history', 'documents', 'vitals', 'consent', 'drug-visit', 'drugvisit', 'pharmacy', 'billing', 'clinical', 'timeline'];
       if (validTabs.includes(hash)) {
-        const mapped = hash === 'clinical' ? 'vitals' : hash === 'timeline' ? 'history' : hash;
+        const mapped =
+          hash === 'clinical'
+            ? 'vitals'
+            : hash === 'timeline'
+              ? 'history'
+              : (hash === 'drugvisit' || hash === 'pharmacy')
+                ? 'drug-visit'
+                : hash;
         setActiveTab(mapped as any);
         const attemptScroll = () => {
           const el = document.getElementById(`section-${mapped}`);
@@ -118,7 +170,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   // Auto-highlight active tab as user scrolls vertically
   useEffect(() => {
     if (viewMode !== 'all') return;
-    const sectionIds = ['profile', 'history', 'documents', 'vitals', 'consent', 'billing'];
+    const sectionIds = ['profile', 'history', 'documents', 'vitals', 'consent', 'drug-visit', 'billing'];
     const handleScroll = () => {
       const scrollPosition = window.scrollY + 200;
       for (let i = sectionIds.length - 1; i >= 0; i--) {
@@ -176,6 +228,72 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const patientBills = bills.filter(b => b.patientId === patient?.id);
   const patientRecords = records.filter(r => r.patientId === patient?.id);
   const patientLabs = documents.filter(d => d.patientId === patient?.id);
+
+  // Unified Drug Visit records for this patient (synced with Pharmacist "Mark Completed ✓")
+  const { allPatientDrugVisits, activeDrugVisitRequest, isDrugVisitApproved, activeDrugVisitItemCount } = useMemo(() => {
+    const byCase = new Map<string, PharmacyPatientRequest>();
+    const activeCaseLower = (activeCaseNumber || '').trim().toLowerCase();
+    const patientMrdLower = patient?.mrdNumber ? cleanMrd(patient.mrdNumber).toLowerCase() : '';
+
+    const belongsToPatient = (itemCaseId?: string, itemPatientId?: string, itemMrd?: string) => {
+      if (activeCaseLower && (itemCaseId || '').trim().toLowerCase() === activeCaseLower) return true;
+      if (patient?.id && itemPatientId && itemPatientId === patient.id) return true;
+      if (patientMrdLower && itemMrd && cleanMrd(itemMrd).toLowerCase() === patientMrdLower) return true;
+      return false;
+    };
+
+    (pharmacyRequests || []).forEach(req => {
+      if (!req?.caseId) return;
+      if (!belongsToPatient(req.caseId, req.patientId, req.mrdNumber)) return;
+      byCase.set(req.caseId.trim().toLowerCase(), req);
+    });
+
+    (pharmacyPrescriptions || []).forEach(prx => {
+      if (!prx?.caseId) return;
+      if (!belongsToPatient(prx.caseId, prx.patientId, prx.mrdNumber)) return;
+      const key = prx.caseId.trim().toLowerCase();
+      if (byCase.has(key)) return;
+      byCase.set(key, {
+        id: prx.id,
+        caseId: prx.caseId,
+        patientId: prx.patientId || patient?.id || '',
+        patientName: prx.patientName || `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() || 'Patient',
+        mrdNumber: prx.mrdNumber || patient?.mrdNumber || '—',
+        doctorName: prx.doctorName || activeDoctorName,
+        medicines: (prx.items || []).map((it, idx) => ({
+          id: it.id || `prx-${idx}`,
+          drugName: it.drugName,
+          dosage: it.dosage,
+          frequency: it.frequency,
+          duration: it.durationDays ? `${it.durationDays}d` : '',
+          quantity: it.prescribedQty || 1,
+          instructions: it.instructions,
+        })),
+        procedureSupplies: [],
+        status: prx.status === 'DISPENSED' ? 'COMPLETED' : prx.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING',
+        requestedAt: prx.consultationDate || new Date().toISOString(),
+        updatedAt: prx.billing?.dispensedAt || prx.consultationDate || new Date().toISOString(),
+      });
+    });
+
+    const sorted = Array.from(byCase.values()).sort(
+      (a, b) => new Date(b.updatedAt || b.requestedAt || 0).getTime() - new Date(a.updatedAt || a.requestedAt || 0).getTime()
+    );
+
+    const exactActive = activeCaseLower ? (byCase.get(activeCaseLower) || null) : null;
+    const resolvedActive = exactActive || (!urlCaseId && !activeSessionEntry ? (sorted[0] || null) : null);
+    const approved = resolvedActive?.status === 'COMPLETED';
+    const itemCount = approved
+      ? ((resolvedActive?.medicines?.length || 0) + (resolvedActive?.procedureSupplies?.length || 0))
+      : 0;
+
+    return {
+      allPatientDrugVisits: sorted,
+      activeDrugVisitRequest: resolvedActive,
+      isDrugVisitApproved: approved,
+      activeDrugVisitItemCount: itemCount,
+    };
+  }, [pharmacyRequests, pharmacyPrescriptions, activeCaseNumber, patient?.id, patient?.mrdNumber, patient?.firstName, patient?.lastName, activeDoctorName, urlCaseId, activeSessionEntry]);
 
   const formatDisplayDate = (raw?: string | null) => {
     if (!raw) return '—';
@@ -1388,11 +1506,11 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
 
-        {/* Slim 4-KPI Clinical Context Bar */}
+        {/* Slim 5-KPI Clinical Context Bar */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
             gap: 12,
             padding: '12px 22px',
             background: '#F8FAFC',
@@ -1460,6 +1578,51 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
               {vitalsSaved ? 'Vitals & Intake Ready ✓' : 'Vitals Pending'}
             </div>
           </div>
+
+          <button
+            type="button"
+            data-testid="header-drug-visit-kpi"
+            onClick={() => scrollToSection('drug-visit')}
+            style={{
+              textAlign: 'left',
+              background: isDrugVisitApproved ? '#ECFDF5' : '#FEF2F2',
+              border: `1px solid ${isDrugVisitApproved ? '#A7F3D0' : '#FECACA'}`,
+              borderRadius: 10,
+              padding: '8px 12px',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease'
+            }}
+            title="Click to open Drug Visit details"
+          >
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Drug Visit
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }}>
+              {isDrugVisitApproved ? (
+                <CheckCircle2 size={15} color="#059669" />
+              ) : (
+                <XCircle size={15} color="#DC2626" />
+              )}
+              <span
+                data-testid="header-drug-visit-answer"
+                style={{
+                  fontSize: 14,
+                  fontWeight: 900,
+                  letterSpacing: '0.04em',
+                  color: isDrugVisitApproved ? '#047857' : '#B91C1C'
+                }}
+              >
+                {isDrugVisitApproved ? 'YES' : 'NO'}
+              </span>
+            </div>
+            <div style={{ fontSize: 11, color: isDrugVisitApproved ? '#047857' : '#991B1B', marginTop: 2, fontWeight: 600 }}>
+              {isDrugVisitApproved
+                ? `Approved · ${activeDrugVisitItemCount} ${activeDrugVisitItemCount === 1 ? 'Item' : 'Items'}`
+                : activeDrugVisitRequest
+                  ? 'Awaiting Mark Completed ✓'
+                  : 'Not Approved'}
+            </div>
+          </button>
         </div>
       </div>
 
@@ -1490,15 +1653,34 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
       >
         <div className="patient-tabs-scroll" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto' }}>
           {[
-            { id: 'profile', label: 'Profile', icon: User, badge: null, dotColor: null },
-            { id: 'history', label: 'Clinical History', icon: Calendar, badge: null, dotColor: null },
-            { id: 'documents', label: 'Reports & Files', icon: Upload, badge: patientLabs.length, dotColor: null },
-            { id: 'vitals', label: 'Complaints & Vitals', icon: Heart, badge: null, dotColor: vitalsSaved ? '#10B981' : '#F59E0B' },
-            { id: 'consent', label: 'Consent Forms', icon: FileSignature, badge: null, dotColor: consentRecorded ? '#10B981' : null },
-            { id: 'billing', label: 'Billing', icon: CreditCard, badge: patientBills.length, dotColor: null },
+            { id: 'profile', label: 'Profile', icon: User, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
+            { id: 'history', label: 'Clinical History', icon: Calendar, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
+            { id: 'documents', label: 'Reports & Files', icon: Upload, badge: patientLabs.length, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
+            { id: 'vitals', label: 'Complaints & Vitals', icon: Heart, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: vitalsSaved ? '#10B981' : '#F59E0B' },
+            { id: 'consent', label: 'Consent Forms', icon: FileSignature, badge: null as string | number | null, badgeTone: null as 'yes' | 'no' | null, dotColor: consentRecorded ? '#10B981' : null },
+            { id: 'drug-visit', label: 'Drug Visit', icon: Pill, badge: isDrugVisitApproved ? 'YES' : 'NO', badgeTone: isDrugVisitApproved ? 'yes' : 'no', dotColor: null as string | null },
+            { id: 'billing', label: 'Billing', icon: CreditCard, badge: patientBills.length, badgeTone: null as 'yes' | 'no' | null, dotColor: null as string | null },
           ].map(t => {
             const Icon = t.icon;
             const active = activeTab === t.id;
+            const badgeBg =
+              t.badgeTone === 'yes'
+                ? (active ? '#10B981' : '#ECFDF5')
+                : t.badgeTone === 'no'
+                  ? (active ? '#EF4444' : '#FEF2F2')
+                  : (active ? 'rgba(255,255,255,0.18)' : '#F1F5F9');
+            const badgeColor =
+              t.badgeTone === 'yes'
+                ? (active ? '#FFFFFF' : '#047857')
+                : t.badgeTone === 'no'
+                  ? (active ? '#FFFFFF' : '#B91C1C')
+                  : (active ? '#FFFFFF' : '#475569');
+            const badgeBorder =
+              t.badgeTone === 'yes'
+                ? (active ? '1px solid #34D399' : '1px solid #A7F3D0')
+                : t.badgeTone === 'no'
+                  ? (active ? '1px solid #F87171' : '1px solid #FECACA')
+                  : 'none';
             return (
               <button
                 key={t.id}
@@ -1527,10 +1709,11 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
                   <span style={{
                     fontSize: 10.5,
                     fontWeight: 800,
-                    padding: '1px 6px',
+                    padding: '1px 7px',
                     borderRadius: 999,
-                    background: active ? 'rgba(255,255,255,0.18)' : '#F1F5F9',
-                    color: active ? '#FFFFFF' : '#475569'
+                    background: badgeBg,
+                    color: badgeColor,
+                    border: badgeBorder
                   }}>
                     {t.badge}
                   </span>
@@ -1935,6 +2118,20 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
               message: `Consent procedure updated to "${updated.procedureName}" (${updated.bodyPart})`
             });
           }}
+        />
+      )}
+
+      {/* ============================================================ */}
+      {/* SECTION 5B: DRUG VISIT (PHARMACY APPROVAL & DISPENSED ITEMS) */}
+      {/* ============================================================ */}
+      {(viewMode === 'all' || activeTab === 'drug-visit') && (
+        <Module6DrugVisit
+          viewMode={viewMode}
+          activeCaseNumber={activeCaseNumber}
+          activeRequest={activeDrugVisitRequest}
+          allPatientRequests={allPatientDrugVisits}
+          isRefreshing={isRefreshingDrugVisit}
+          onRefresh={refreshPharmacyRequests}
         />
       )}
 

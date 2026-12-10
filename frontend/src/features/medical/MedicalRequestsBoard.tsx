@@ -294,7 +294,16 @@ export default function MedicalRequestsBoard() {
       pharmacyApi.upsertRequest(payload).catch(() => {});
     } else {
       updatePharmacyRequestStatus(req.caseId, nextStatus);
-      pharmacyApi.updateRequestStatus(req.caseId, nextStatus).catch(() => {});
+      const fallbackPayload: PharmacyPatientRequest = { ...req, status: nextStatus, updatedAt: new Date().toISOString() };
+      pharmacyApi.updateRequestStatus(req.caseId, nextStatus)
+        .then(res => {
+          if (!res?.data) {
+            pharmacyApi.upsertRequest(fallbackPayload).catch(() => {});
+          }
+        })
+        .catch(() => {
+          pharmacyApi.upsertRequest(fallbackPayload).catch(() => {});
+        });
     }
 
     // Keep legacy prescription status aligned if present
