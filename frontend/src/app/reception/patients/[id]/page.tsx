@@ -58,39 +58,41 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
   const [consentRecorded, setConsentRecorded] = useState(false);
   const [liveCaseBill, setLiveCaseBill] = useState<BillRecord | null>(null);
 
-  const mapBackendPatient = useCallback((p: any): Patient => {
+  const mapBackendPatient = useCallback((p: any, fallback?: Patient | null): Patient => {
     const fullName = (p.name || `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`).trim();
     const parts = fullName.split(/\s+/);
-    const firstName = p.firstName || p.first_name || parts[0] || 'Patient';
-    const lastName = p.lastName ?? p.last_name ?? (parts.length > 1 ? parts.slice(1).join(' ') : '');
+    const firstName = p.firstName || p.first_name || parts[0] || fallback?.firstName || 'Patient';
+    const lastName = p.lastName ?? p.last_name ?? (parts.length > 1 ? parts.slice(1).join(' ') : (fallback?.lastName || ''));
+    const rawAge = p.age !== undefined && p.age !== null && Number(p.age) > 0 ? Number(p.age) : (fallback?.age || 0);
+    const rawGender = (p.gender === 'M' || p.gender === 'F' || p.gender === 'Other') ? p.gender : (fallback?.gender || 'M');
     return {
-      id: p.id,
-      mrdNumber: p.mrdNumber || p.mrd_number || `MRD-${p.id}`,
+      id: p.id || fallback?.id || patientId,
+      mrdNumber: p.mrdNumber || p.mrd_number || fallback?.mrdNumber || `MRD-${p.id || patientId}`,
       firstName,
-      middleName: p.middleName || p.middle_name || '',
+      middleName: p.middleName ?? p.middle_name ?? fallback?.middleName ?? '',
       lastName,
-      mobile: p.mobile || p.phone || '',
-      age: Number(p.age) || 0,
-      ageMonths: Number(p.ageMonths) || 0,
-      ageDays: Number(p.ageDays) || 0,
-      gender: (p.gender === 'M' || p.gender === 'F' || p.gender === 'Other') ? p.gender : 'M',
-      language: (p.language === 'Gujarati' || p.language === 'Hindi' || p.language === 'English') ? p.language : 'English',
-      bloodGroup: p.bloodGroup || p.blood_group || '',
-      maritalStatus: p.maritalStatus || p.marital_status || '',
-      occupation: p.occupation || '',
-      city: p.city || '',
-      state: p.state || '',
-      pincode: p.pincode || '',
-      address: p.address || '',
-      email: p.email || '',
-      emergencyContact: p.emergencyContact || p.emergency_contact_phone || p.emergency_contact_name || '',
-      allergies: Array.isArray(p.allergies) ? p.allergies.join(', ') : (p.allergies || ''),
-      tags: Array.isArray(p.tags) ? p.tags : [],
-      specialNotes: Array.isArray(p.specialNotes) ? p.specialNotes : (Array.isArray(p.special_notes) ? p.special_notes : []),
-      isFoc: Boolean(p.isFoc || p.is_foc),
-      createdAt: p.createdAt || p.created_at || new Date().toISOString(),
+      mobile: p.mobile || p.phone || fallback?.mobile || '',
+      age: rawAge,
+      ageMonths: Number(p.ageMonths ?? fallback?.ageMonths) || 0,
+      ageDays: Number(p.ageDays ?? fallback?.ageDays) || 0,
+      gender: rawGender,
+      language: (p.language === 'Gujarati' || p.language === 'Hindi' || p.language === 'English') ? p.language : (fallback?.language || 'English'),
+      bloodGroup: p.bloodGroup ?? p.blood_group ?? fallback?.bloodGroup ?? '',
+      maritalStatus: p.maritalStatus ?? p.marital_status ?? fallback?.maritalStatus ?? '',
+      occupation: p.occupation ?? fallback?.occupation ?? '',
+      city: p.city ?? fallback?.city ?? '',
+      state: p.state ?? fallback?.state ?? '',
+      pincode: p.pincode ?? fallback?.pincode ?? '',
+      address: p.address ?? fallback?.address ?? '',
+      email: p.email ?? fallback?.email ?? '',
+      emergencyContact: p.emergencyContact ?? p.emergency_contact_phone ?? p.emergency_contact_name ?? fallback?.emergencyContact ?? '',
+      allergies: Array.isArray(p.allergies) ? p.allergies.join(', ') : (p.allergies ?? fallback?.allergies ?? ''),
+      tags: Array.isArray(p.tags) ? p.tags : (fallback?.tags || []),
+      specialNotes: Array.isArray(p.specialNotes) ? p.specialNotes : (Array.isArray(p.special_notes) ? p.special_notes : (fallback?.specialNotes || [])),
+      isFoc: p.isFoc !== undefined || p.is_foc !== undefined ? Boolean(p.isFoc || p.is_foc) : Boolean(fallback?.isFoc),
+      createdAt: p.createdAt || p.created_at || fallback?.createdAt || new Date().toISOString(),
     };
-  }, []);
+  }, [patientId]);
 
   const refreshPharmacyRequests = useCallback(async () => {
     setIsRefreshingDrugVisit(true);
@@ -701,7 +703,7 @@ function PatientHubPage({ params }: { params: Promise<{ id: string }> }) {
         tags: cleanedTags,
       });
 
-      const syncedPatient = apiRes?.success && apiRes.data ? mapBackendPatient(apiRes.data) : null;
+      const syncedPatient = apiRes?.success && apiRes.data ? mapBackendPatient(apiRes.data, patient) : null;
       const localUpdates: Partial<Patient> = syncedPatient || {
         firstName: editFormData.firstName.trim(),
         middleName: editFormData.middleName.trim(),
