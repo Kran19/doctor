@@ -77,7 +77,6 @@ export default function Tab6DiagnosisRecall({
   const [reviewMobile, setReviewMobile] = useState<string>(patient?.mobile || '');
   const [copiedLink, setCopiedLink] = useState(false);
   const [focConfirmTarget, setFocConfirmTarget] = useState<boolean | null>(null);
-  const [focResultAlert, setFocResultAlert] = useState<{ enabled: boolean } | null>(null);
 
   // Sync registered mobile number from patient record or backend API if not yet in local state
   useEffect(() => {
@@ -971,7 +970,6 @@ export default function Tab6DiagnosisRecall({
                   const target = focConfirmTarget;
                   setFocConfirmTarget(null);
                   onTogglePatientFoc?.(target);
-                  setFocResultAlert({ enabled: target });
                 }}
                 className="btn btn-primary"
                 style={{
@@ -987,92 +985,6 @@ export default function Tab6DiagnosisRecall({
                 {focConfirmTarget ? 'Yes, Mark as FOC ✓' : 'Yes, Remove FOC'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* SweetAlert-Style Success Feedback Modal */}
-      {focResultAlert && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="foc-sweetalert-result"
-          onClick={() => setFocResultAlert(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 10060,
-            background: 'rgba(15, 23, 42, 0.5)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 400,
-              background: '#FFFFFF',
-              borderRadius: 20,
-              padding: '28px 24px 22px',
-              textAlign: 'center',
-              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
-              border: '1px solid #E2E8F0'
-            }}
-          >
-            <div style={{
-              width: 70,
-              height: 70,
-              borderRadius: '50%',
-              background: '#ECFDF5',
-              border: '4px solid #A7F3D0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 14px'
-            }}>
-              <CheckCircle2 size={36} color="#059669" strokeWidth={2.4} />
-            </div>
-
-            <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 900, color: '#0F172A' }}>
-              {focResultAlert.enabled ? 'FOC Applied Permanently!' : 'FOC Removed!'}
-            </h3>
-
-            <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-              {focResultAlert.enabled ? (
-                <>
-                  <strong style={{ color: '#0F172A' }}>{patientFullName}</strong> is now permanently marked as <strong style={{ color: '#B45309' }}>FOC</strong>.
-                  Doctor consultation fee (<strong>₹{consultationFeeAmount}</strong>) has been deducted and synced to Receptionist Billing.
-                </>
-              ) : (
-                <>
-                  FOC status removed for <strong style={{ color: '#0F172A' }}>{patientFullName}</strong>.
-                  Doctor consultation fee (<strong>₹{consultationFeeAmount}</strong>) has been added back to Receptionist Billing.
-                </>
-              )}
-            </p>
-
-            <button
-              type="button"
-              data-testid="foc-sweetalert-ok-btn"
-              onClick={() => setFocResultAlert(null)}
-              className="btn btn-primary"
-              style={{
-                width: '100%',
-                background: '#059669',
-                borderColor: '#059669',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: 13.5,
-                borderRadius: 10,
-                padding: '10px 16px'
-              }}
-            >
-              OK, Got it
-            </button>
           </div>
         </div>
       )}
