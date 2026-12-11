@@ -120,12 +120,13 @@ export class PatientService {
     if (profileColumnsEnsured || !isPostgresAvailable()) return;
     try {
       await query(`
-        ALTER TABLE patients ADD COLUMN IF NOT EXISTS is_foc BOOLEAN DEFAULT FALSE;
-        ALTER TABLE patients ADD COLUMN IF NOT EXISTS middle_name VARCHAR(100);
-        ALTER TABLE patients ADD COLUMN IF NOT EXISTS marital_status VARCHAR(50);
-        ALTER TABLE patients ADD COLUMN IF NOT EXISTS occupation VARCHAR(150);
-        ALTER TABLE patients ADD COLUMN IF NOT EXISTS language VARCHAR(50) DEFAULT 'English';
-        ALTER TABLE patients ADD COLUMN IF NOT EXISTS tags JSONB DEFAULT '[]'::jsonb;
+        ALTER TABLE patients
+          ADD COLUMN IF NOT EXISTS is_foc BOOLEAN DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS middle_name VARCHAR(100),
+          ADD COLUMN IF NOT EXISTS marital_status VARCHAR(50),
+          ADD COLUMN IF NOT EXISTS occupation VARCHAR(150),
+          ADD COLUMN IF NOT EXISTS language VARCHAR(50) DEFAULT 'English',
+          ADD COLUMN IF NOT EXISTS tags JSONB DEFAULT '[]'::jsonb
       `);
       profileColumnsEnsured = true;
     } catch (e: any) {

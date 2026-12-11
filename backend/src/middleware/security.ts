@@ -61,7 +61,7 @@ export function createRateLimiter(options: { windowMs?: number; max?: number; ma
   pruneInterval.unref?.();
 
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.path === '/api/health') return next();
+    if (req.method === 'OPTIONS' || req.path === '/api/health') return next();
     const key = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
     const entry = buckets.get(key);

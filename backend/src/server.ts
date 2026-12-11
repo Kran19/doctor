@@ -21,7 +21,9 @@ const PORT = process.env.PORT || 5001;
 app.disable('x-powered-by');
 app.use(securityHeaders);
 app.use(cors(buildCorsOptions()));
-app.use(createRateLimiter({ windowMs: 60_000, max: 300 }));
+// Dedicated brute-force guard for login, plus clinic-LAN friendly ceiling for live multi-desk OPD sync
+app.use('/api/auth/login', createRateLimiter({ windowMs: 60_000, max: 60 }));
+app.use(createRateLimiter({ windowMs: 60_000, max: 1500 }));
 
 // Scoped JSON payload limits: 2mb globally (DoS mitigation), 15mb only for procedure media routes
 app.use('/api/procedures', express.json({ limit: '15mb' }));

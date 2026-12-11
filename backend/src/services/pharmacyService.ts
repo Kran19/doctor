@@ -193,7 +193,7 @@ export class PharmacyService {
         const res = await query(
           `UPDATE pharmacy_requests
            SET status = $1, updated_at = $2
-           WHERE case_id = $3 OR id = $3
+           WHERE LOWER(case_id) = LOWER($3) OR id = $3
            RETURNING *`,
           [safeStatus, now, caseId]
         );

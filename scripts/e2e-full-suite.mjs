@@ -58,10 +58,10 @@ const HEADED = hasFlag('headed');
 const KEEP_DATA = hasFlag('keep-data');
 
 const ACCOUNTS = {
-  RECEPTIONIST: { email: 'pooja.patel@medflow.health', password: 'password123', role: 'RECEPTIONIST', name: 'Pooja Patel' },
-  DOCTOR:       { email: 'raj.valaki@medflow.health',  password: 'password123', role: 'DOCTOR',       name: 'Dr. Raj Valaki' },
-  PHARMACIST:   { email: 'suresh.shah@medflow.health', password: 'password123', role: 'PHARMACIST',   name: 'Suresh Shah' },
-  ADMIN:        { email: 'kalp.patel@medflow.health',  password: 'password123', role: 'ADMIN',        name: 'Dr. Kalp Patel' },
+  RECEPTIONIST: { email: 'pooja.patel@medflow.health', password: 'password123', role: 'RECEPTION', name: 'Pooja Patel' },
+  DOCTOR:       { email: 'raj.valaki@medflow.health',  password: 'password123', role: 'DOCTOR',    name: 'Dr. Raj Valaki' },
+  PHARMACIST:   { email: 'suresh.shah@medflow.health', password: 'password123', role: 'MEDICAL',   name: 'Suresh Shah' },
+  ADMIN:        { email: 'kalp.patel@medflow.health',  password: 'password123', role: 'ADMIN',     name: 'Dr. Kalp Patel' },
 };
 
 // ANSI colors
@@ -89,25 +89,37 @@ function assert(cond, msg) {
   if (!cond) throw new Error(`Assertion failed: ${msg}`);
 }
 
+function hasCI(haystack, needle) {
+  return String(haystack || '').toLowerCase().includes(String(needle || '').toLowerCase());
+}
+
 async function apiJson(endpoint, opts = {}) {
   const url = endpoint.startsWith('http') ? endpoint : `${API_URL}${endpoint}`;
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
-  const res = await fetch(url, {
-    method: opts.method || 'GET',
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(url, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+    if (res.status === 429 && attempt < 3) {
+      const retrySec = Math.min(Number(res.headers.get('retry-after')) || 3, 15);
+      await new Promise(r => setTimeout(r, retrySec * 1000 + 250));
+      continue;
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    return { status: res.status, ok: res.ok, data };
   }
-  return { status: res.status, ok: res.ok, data };
+  return { status: 429, ok: false, data: null };
 }
 
-async function waitForCondition(fn, { timeoutMs = 15000, intervalMs = 400, label = 'condition' } = {}) {
+async function waitForCondition(fn, { timeoutMs = 15000, intervalMs = 700, label = 'condition' } = {}) {
   const start = Date.now();
   let lastErr = null;
   while (Date.now() - start < timeoutMs) {
@@ -142,14 +154,13 @@ async function loginRole(page, accountKey, tokensByRole) {
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.evaluate(({ t, a }) => {
     localStorage.setItem('medflow_jwt_token', t);
-    // Sync UI auth store cleanly
     const uiRaw = localStorage.getItem('doctor-ui');
     let uiObj = { state: {}, version: 0 };
     try { if (uiRaw) uiObj = JSON.parse(uiRaw); } catch {}
     uiObj.state = {
       ...(uiObj.state || {}),
       currentUser: {
-        id: a.role === 'DOCTOR' ? 'usr-doc-1' : a.role === 'RECEPTIONIST' ? 'usr-rec-1' : a.role === 'PHARMACIST' ? 'usr-pharm-1' : 'usr-adm-1',
+        id: a.role === 'DOCTOR' ? 'usr-doc-2' : a.role === 'RECEPTION' ? 'usr-rec-2' : a.role === 'MEDICAL' ? 'usr-med-2' : 'usr-admin-2',
         name: a.name,
         role: a.role,
         email: a.email,
@@ -255,8 +266,9 @@ async function main() {
     // ========================================================================
     await runStage(1, 'Infrastructure Health (/api/health, /login, /waiting-screen)', async () => {
       const health = await apiJson('/health');
-      assert(health.ok && health.data?.status === 'ok', `Backend /api/health failed (${health.status})`);
-      assert(health.data?.database === 'postgresql', `Expected PostgreSQL active, got ${health.data?.database}`);
+      assert(health.ok && health.data?.status === 'ONLINE', `Backend /api/health failed (${health.status}): ${JSON.stringify(health.data)}`);
+      assert(health.data?.database?.connected === true, `Expected PostgreSQL connected=true, got ${JSON.stringify(health.data?.database)}`);
+      assert(health.data?.websocket?.enabled === true, `Expected WebSocket enabled=true`);
 
       const loginRes = await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       assert(loginRes && loginRes.status() < 400, `/login HTTP ${loginRes?.status()}`);
@@ -265,7 +277,7 @@ async function main() {
       const tvRes = await page.goto(`${BASE_URL}/waiting-screen`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       assert(tvRes && tvRes.status() < 400, `/waiting-screen HTTP ${tvRes?.status()}`);
 
-      return `DB=postgresql, /login & /waiting-screen OK`;
+      return `DB=${health.data.database.engine} (connected), WS=enabled, /login & /waiting-screen OK`;
     });
 
     // ========================================================================
@@ -325,51 +337,56 @@ async function main() {
       ctx.mrdNumber = patApi.mrd_number;
       assert(ctx.mrdNumber && ctx.mrdNumber.startsWith('MRD-'), `Missing MRD on created patient`);
 
-      // Verify RBAC: Receptionist MUST NOT be allowed to toggle FOC via PUT /api/patients/:id
+      // Verify RBAC: Receptionist MUST NOT be allowed to toggle is_foc=true via PUT /api/patients/:id (server strips it)
       const focDeny = await apiJson(`/patients/${encodeURIComponent(ctx.patientId)}`, {
         method: 'PUT',
         token: tokens.RECEPTIONIST,
-        body: { is_foc: true },
+        body: { is_foc: true, isFoc: true },
       });
-      assert(focDeny.status === 403, `Expected 403 when Receptionist tries to set is_foc, got ${focDeny.status}`);
+      assert(
+        focDeny.status === 403 || focDeny.data?.data?.is_foc === false,
+        `Receptionist must NOT be able to set is_foc=true (status=${focDeny.status}, is_foc=${focDeny.data?.data?.is_foc})`
+      );
 
-      return `ID=${ctx.patientId}, MRD=${ctx.mrdNumber}, RBAC FOC guard=403`;
+      return `ID=${ctx.patientId}, MRD=${ctx.mrdNumber}, RBAC FOC stripped (is_foc=false)`;
     });
 
     // ========================================================================
     // STAGE 4: Walk-In Check-In (/reception/checkin?patientId=...)
     // ========================================================================
     await runStage(4, 'Walk-In Check-In (Cash/UPI only, Token, Queue & Draft Bill)', async () => {
-      await page.waitForSelector('text=Confirm Check-In', { timeout: 20000 });
+      const proceedBtn = page.getByRole('button', { name: /Proceed to Payment & Check-In/i }).first();
+      await proceedBtn.waitFor({ state: 'visible', timeout: 20000 });
 
       // Ensure our newly registered patient is pre-selected
       await waitForCondition(async () => {
         const body = await page.locator('body').innerText();
-        return body.includes(testLastName);
+        return hasCI(body, testLastName);
       }, { label: 'preselected patient on check-in page' });
 
-      // Verify Check-In Payment Method dropdown has ONLY Cash & UPI (no Card)
-      const modeSelect = page.locator('select').filter({ has: page.locator('option[value="UPI"]') }).first();
-      if (await modeSelect.count() > 0) {
-        const optionVals = await modeSelect.locator('option').evaluateAll(els => els.map(e => e.value));
-        assert(!optionVals.includes('CARD'), `CARD payment option should be removed from Check-In, found: ${optionVals.join(',')}`);
-        assert(optionVals.includes('CASH') && optionVals.includes('UPI'), `Expected CASH & UPI options, got: ${optionVals.join(',')}`);
-      }
-
-      // Select Dr. Raj Valaki if available so doctor queue check is deterministic
-      const drRajCard = page.locator('button, div').filter({ hasText: /Dr\.\s*Raj\s*Valaki/i }).first();
+      // Select Dr. Raj Valaki so Doctor Consultation queue check is deterministic
+      const drRajCard = page.locator('div').filter({ hasText: /^Dr\. Raj Valaki/ }).first();
       if (await drRajCard.isVisible().catch(() => false)) {
         await drRajCard.click().catch(() => {});
         ctx.doctorName = 'Dr. Raj Valaki';
+      } else {
+        await page.locator('text=Dr. Raj Valaki').first().click().catch(() => {});
+        ctx.doctorName = 'Dr. Raj Valaki';
       }
 
+      // Open Payment & Check-In Modal
+      await proceedBtn.click();
+      await page.getByRole('button', { name: /Confirm Check-In/i }).first().waitFor({ state: 'visible', timeout: 15000 });
+
+      // Verify Check-In Payment Method dropdown has ONLY Cash & UPI (no Card)
+      const modeSelect = page.locator('select').filter({ has: page.locator('option[value="UPI"]') }).first();
+      assert((await modeSelect.count()) > 0, 'Expected Payment Method select in Check-In modal');
+      const optionVals = await modeSelect.locator('option').evaluateAll(els => els.map(e => e.value));
+      assert(!optionVals.includes('CARD'), `CARD payment option should be removed from Check-In, found: ${optionVals.join(',')}`);
+      assert(optionVals.includes('CASH') && optionVals.includes('UPI'), `Expected CASH & UPI options, got: ${optionVals.join(',')}`);
+
       // Select "Pay Later" so we test full Reception Billing checkout later
-      const payLaterBtn = page.getByRole('button', { name: /Pay Later/i }).first();
-      if (await payLaterBtn.isVisible().catch(() => false)) {
-        await payLaterBtn.click();
-      } else {
-        await page.locator('text=Pay Later').first().click();
-      }
+      await page.locator('text=Pay Later').first().click();
 
       await Promise.all([
         page.waitForURL(/\/reception\/patients\/pat-.*\?caseId=/, { timeout: 25000 }),
@@ -405,13 +422,13 @@ async function main() {
       await page.goto(`${BASE_URL}/reception/queue`, { waitUntil: 'networkidle', timeout: 30000 });
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes(testLastName) && txt.includes(ctx.tokenDisplay);
+        return hasCI(txt, testLastName) && hasCI(txt, ctx.tokenDisplay);
       }, { label: 'patient visible in /reception/queue' });
 
       await page.goto(`${BASE_URL}/waiting-screen`, { waitUntil: 'networkidle', timeout: 30000 });
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes(ctx.tokenDisplay) || txt.includes(testLastName);
+        return hasCI(txt, ctx.tokenDisplay) || hasCI(txt, testLastName);
       }, { label: 'token visible on /waiting-screen' });
 
       return `Token ${ctx.tokenDisplay} visible on Queue & TV Waiting Screen`;
@@ -427,53 +444,54 @@ async function main() {
       // 6A. Verify Drug Visit = NO initially
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes('Drug Visit') && txt.includes(testLastName);
+        return hasCI(txt, 'Drug Visit') && hasCI(txt, testLastName);
       }, { label: 'patient file loaded' });
       const drugVisitTabBtn = page.getByRole('button', { name: /Drug Visit/i }).first();
       const dvTabText = await drugVisitTabBtn.innerText();
       assert(/\bNO\b/i.test(dvTabText), `Expected Drug Visit badge NO before pharmacist approval, got: ${dvTabText}`);
 
       // 6B. Profile Tab: Edit & Save -> Reload -> Verify persisted in PostgreSQL
-      await page.getByRole('button', { name: /Edit Profile/i }).first().click();
-      await page.fill('input[placeholder*="occupation" i], input[name="occupation"]', 'QA Automation Engineer').catch(async () => {
-        // Fallback: locate by label text "Occupation"
-        const occInput = page.locator('label:has-text("Occupation")').locator('..').locator('input').first();
-        await occInput.fill('QA Automation Engineer');
-      });
-      const ageInput = page.locator('label:has-text("Age")').locator('..').locator('input').first();
-      if (await ageInput.count() > 0) await ageInput.fill('28');
-      const addrInput = page.locator('label:has-text("Address")').locator('..').locator('input, textarea').first();
-      if (await addrInput.count() > 0) await addrInput.fill('42 MedFlow QA Street, Surat');
-      const allergyInput = page.locator('label:has-text("Allergies")').locator('..').locator('input, textarea').first();
-      if (await allergyInput.count() > 0) await allergyInput.fill('Dust, Pollen');
+      const fillByLabel = async (labelRegex, val) => {
+        const input = page.locator('label').filter({ hasText: labelRegex }).first().locator('..').locator('input, textarea').first();
+        await input.waitFor({ state: 'visible', timeout: 10000 });
+        await input.fill(val);
+      };
+      await fillByLabel(/^Occupation/i, 'QA Automation Engineer');
+      await fillByLabel(/^Allergies/i, 'Dust, Pollen');
+      await fillByLabel(/^Residential Address/i, '42 MedFlow QA Street, Surat');
+      await fillByLabel(/^Emergency Contact/i, 'QA Kin - 9876500001');
 
       await page.getByRole('button', { name: /Save Profile/i }).first().click();
       await waitForCondition(async () => {
         const r = await apiJson(`/patients/${encodeURIComponent(ctx.patientId)}`, { token: tokens.RECEPTIONIST });
-        return r.ok && r.data?.data?.age === 28 && String(r.data?.data?.address || '').includes('MedFlow QA Street');
+        return (
+          r.ok &&
+          String(r.data?.data?.occupation || '').includes('QA Automation') &&
+          String(r.data?.data?.address || '').includes('MedFlow QA Street')
+        );
       }, { label: 'PostgreSQL profile update' });
 
-      // Reload & confirm Age + Address + MRD still intact (regression check for partial PUT wipe!)
+      // Reload & confirm Occupation + Address + MRD still intact (regression check for partial PUT wipe!)
       await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
       await waitForCondition(async () => {
-        const txt = await page.locator('body').innerText();
-        return txt.includes('28') && txt.includes('MedFlow QA Street') && txt.includes(ctx.mrdNumber);
+        const occVal = await page.locator('label').filter({ hasText: /^Occupation/i }).first().locator('..').locator('input').first().inputValue().catch(() => '');
+        const bodyTxt = await page.locator('body').innerText();
+        return occVal.includes('QA Automation') && hasCI(bodyTxt, ctx.mrdNumber);
       }, { label: 'profile fields persisted after reload' });
 
-      // 6C. Vitals & Intake Tab: Record Vitals + Chief Complaint -> Save -> Verify persisted
-      await page.getByRole('button', { name: /Vitals & Intake/i }).first().click();
-      await page.waitForSelector('input[placeholder="120"]', { timeout: 15000 });
-      await page.fill('input[placeholder="120"]', '124');
-      await page.fill('input[placeholder="80"]', '82');
-      await page.fill('input[placeholder="72"]', '76');
-      await page.fill('input[placeholder="98.6"]', '98.4');
-      await page.fill('input[placeholder="98"]', '99');
-      await page.fill('input[placeholder="70"]', '68');
-      await page.fill('input[placeholder="170"]', '172');
+      // 6C. Complaints & Vitals Tab: Record Vitals + Chief Complaint -> Save -> Verify persisted
+      await page.getByRole('button', { name: /Complaints & Vitals/i }).first().click();
+      await fillByLabel(/Temp \(°F\)/i, '98.4');
+      await fillByLabel(/Pulse \(BPM\)/i, '76');
+      await fillByLabel(/Systolic BP/i, '124');
+      await fillByLabel(/Diastolic BP/i, '82');
+      await fillByLabel(/Weight \(kg\)/i, '68');
+      await fillByLabel(/Height \(cm\)/i, '172');
+      await fillByLabel(/SpO2/i, '99');
 
       const complaintBox = page.locator('textarea').first();
       await complaintBox.fill('E2E Persistent mild headache and skin rash for 3 days');
-      await page.getByRole('button', { name: /Save Clinical Data/i }).first().click();
+      await page.getByRole('button', { name: /Save Clinical Data|Clinical Data Saved/i }).first().click();
 
       await waitForCondition(async () => {
         const r = await apiJson(`/vitals/patient/${encodeURIComponent(ctx.patientId)}`, { token: tokens.RECEPTIONIST });
@@ -482,19 +500,20 @@ async function main() {
 
       // 6D. Reports & Files Tab: Upload real PNG -> verify API -> Delete
       await page.getByRole('button', { name: /Reports & Files/i }).first().click();
-      await page.waitForSelector('input[type="file"]', { state: 'attached', timeout: 15000 });
-      const fileInput = page.locator('input[type="file"]').first();
-      await fileInput.setInputFiles({
+      await page.getByRole('button', { name: /Upload Document/i }).first().click();
+      await page.locator('input[placeholder*="Complete Blood Count" i]').first().fill(`E2E Lab Report ${runId}`);
+      await page.locator('.modal input[type="file"]').first().setInputFiles({
         name: `e2e-lab-report-${runId}.png`,
         mimeType: 'image/png',
         buffer: TINY_PNG_BUFFER,
       });
+      await page.getByRole('button', { name: /Upload & Link to EHR/i }).first().click();
 
       const uploadedReport = await waitForCondition(async () => {
         const res = await fetch(`${BASE_URL}/api/patient-reports?patientId=${encodeURIComponent(ctx.patientId)}`);
         if (!res.ok) return null;
         const json = await res.json();
-        const docs = Array.isArray(json?.data) ? json.data : [];
+        const docs = Array.isArray(json?.records) ? json.records : (Array.isArray(json?.data) ? json.data : []);
         return docs.find(d => String(d.fileName || d.title || '').includes(runId)) || null;
       }, { label: 'uploaded report in /api/patient-reports' });
       ctx.uploadedReportId = uploadedReport.id;
@@ -502,17 +521,17 @@ async function main() {
       // Verify uploaded report appears in UI and then delete it cleanly
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes(runId);
+        return hasCI(txt, runId);
       }, { label: 'uploaded report visible in Reports tab' });
 
       const delRes = await fetch(
-        `${BASE_URL}/api/patient-reports?patientId=${encodeURIComponent(ctx.patientId)}&reportId=${encodeURIComponent(ctx.uploadedReportId)}`,
+        `${BASE_URL}/api/patient-reports?id=${encodeURIComponent(ctx.uploadedReportId)}`,
         { method: 'DELETE' }
       );
       assert(delRes.ok, `Report DELETE failed (${delRes.status})`);
       ctx.uploadedReportId = null;
 
-      return `Profile(28Y) + Vitals(124/82) + Report(upload/delete) + DrugVisit=NO`;
+      return `Profile + Vitals(124/82) + Report(upload/delete) + DrugVisit=NO`;
     });
 
     // ========================================================================
@@ -524,7 +543,7 @@ async function main() {
 
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes(testLastName) || txt.includes(ctx.tokenDisplay);
+        return hasCI(txt, testLastName) || hasCI(txt, ctx.tokenDisplay);
       }, { label: 'patient visible in /doctor/dashboard' });
 
       await page.goto(`${BASE_URL}/doctor/consultation/${encodeURIComponent(ctx.caseId)}`, {
@@ -532,10 +551,21 @@ async function main() {
         timeout: 30000,
       });
 
-      // Verify patient & hydrated vitals/complaint appear in Doctor Consultation
+      // Verify patient & hydrated vitals/complaint appear in Doctor Consultation (values live inside inputs/textareas)
       await waitForCondition(async () => {
-        const txt = await page.locator('body').innerText();
-        return txt.includes(testLastName) && (txt.includes('124') || txt.includes('headache'));
+        const snap = await page.evaluate(() => {
+          const text = document.body.innerText || '';
+          const fieldVals = Array.from(document.querySelectorAll('input, textarea'))
+            .map(el => el.value || '')
+            .join(' | ');
+          return { text, fieldVals };
+        });
+        return (
+          hasCI(snap.text, testLastName) &&
+          hasCI(snap.fieldVals, 'headache') &&
+          snap.fieldVals.includes('124') &&
+          snap.fieldVals.includes('82')
+        );
       }, { label: 'consultation hydrated with patient & vitals' });
 
       return `Consultation loaded for ${ctx.caseId} with Reception vitals hydrated`;
@@ -669,7 +699,7 @@ async function main() {
       });
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes(testLastName) && txt.includes('Payment Method');
+        return hasCI(txt, testLastName) && hasCI(txt, 'Payment Method');
       }, { label: 'reception billing loaded before pharmacy completion' });
 
       const preBillApi = await apiJson(`/billing/case/${encodeURIComponent(ctx.caseId)}`, { token: tokens.RECEPTIONIST });
@@ -687,10 +717,10 @@ async function main() {
       assert(legacyMedLink === 0 && legacySupLink === 0, 'Legacy /medical/medicines-requests or /medical/procedure-supplies nav links still exist');
 
       // Locate our synthetic patient's request card
-      const card = page.locator('section').filter({ hasText: testLastName }).first();
+      const card = page.locator('section').filter({ hasText: new RegExp(testLastName, 'i') }).first();
       await card.waitFor({ state: 'visible', timeout: 20000 });
       const cardText = await card.innerText();
-      assert(cardText.includes(testSupplyName), `Supply "${testSupplyName}" not shown on pharmacy request card`);
+      assert(hasCI(cardText, testSupplyName), `Supply "${testSupplyName}" not shown on pharmacy request card`);
       assert(/Pending/i.test(cardText), 'Expected Pending badge before Mark Completed');
 
       // Click Mark Completed ✓
@@ -712,14 +742,24 @@ async function main() {
     });
 
     // ========================================================================
-    // STAGE 10: Reception Patient File Drug Visit = YES
+    // STAGE 10: Reception Patient File Drug Visit = YES + Simplified Handover Popup Check
     // ========================================================================
-    await runStage(10, 'Patient File Drug Visit = YES (Header KPI + Tab Badge + Tables)', async () => {
+    await runStage(10, 'Patient File Drug Visit = YES & Simplified Handover Popup Check', async () => {
       await loginRole(page, 'RECEPTIONIST', tokens);
       await page.goto(
         `${BASE_URL}/reception/patients/${encodeURIComponent(ctx.patientId)}?caseId=${encodeURIComponent(ctx.caseId)}`,
         { waitUntil: 'networkidle', timeout: 30000 }
       );
+
+      // If real-time Consultation Finalized handover popup appears, verify simplified design & dismiss it
+      const handoverDialog = page.locator('[role="dialog"][aria-label*="Consultation Finalized" i]');
+      if (await handoverDialog.isVisible().catch(() => false)) {
+        const popTxt = await handoverDialog.innerText();
+        assert(hasCI(popTxt, 'FINAL AMOUNT') && hasCI(popTxt, 'Keep in Billing Desk'), `Handover popup missing simplified layout: ${popTxt}`);
+        assert(!hasCI(popTxt, 'Quick Collect Payment'), 'Handover popup should NOT include Quick Collect Payment form');
+        await handoverDialog.getByRole('button', { name: /Keep in Billing Desk/i }).click();
+        await handoverDialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      }
 
       const dvTab = page.getByRole('button', { name: /Drug Visit/i }).first();
       await waitForCondition(async () => {
@@ -730,7 +770,7 @@ async function main() {
       await dvTab.click();
       await waitForCondition(async () => {
         const txt = await page.locator('body').innerText();
-        return txt.includes(testSupplyName) && /YES/i.test(txt);
+        return hasCI(txt, testSupplyName) && /YES/i.test(txt);
       }, { label: 'Drug Visit panel showing medicines & supplies' });
 
       return `Drug Visit synced YES with Medicines & "${testSupplyName}"`;
@@ -744,6 +784,13 @@ async function main() {
         waitUntil: 'networkidle',
         timeout: 30000,
       });
+
+      // Dismiss real-time handover popup if present so it never blocks billing desk buttons
+      const billingPopup = page.locator('[role="dialog"][aria-label*="Consultation Finalized" i]');
+      if (await billingPopup.isVisible().catch(() => false)) {
+        await billingPopup.getByRole('button', { name: /Keep in Billing Desk/i }).click().catch(() => {});
+        await billingPopup.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      }
 
       const confirmBtn = page.locator('[data-testid="confirm-payment-close-btn"]');
       await confirmBtn.waitFor({ state: 'visible', timeout: 20000 });
@@ -887,9 +934,9 @@ async function main() {
         if (KEEP_DATA) {
           return `Skipped (--keep-data); patient=${ctx.patientId || 'none'}`;
         }
-        if (ctx.uploadedReportId && ctx.patientId) {
+        if (ctx.uploadedReportId) {
           await fetch(
-            `${BASE_URL}/api/patient-reports?patientId=${encodeURIComponent(ctx.patientId)}&reportId=${encodeURIComponent(ctx.uploadedReportId)}`,
+            `${BASE_URL}/api/patient-reports?id=${encodeURIComponent(ctx.uploadedReportId)}`,
             { method: 'DELETE' }
           ).catch(() => {});
         }

@@ -99,9 +99,11 @@ export function isPostgresAvailable(): boolean {
 
 export async function query(text: string, params: any[] = []): Promise<{ rows: any[]; rowCount: number }> {
   try {
-    const res = await pool.query(text, params);
+    const raw: any = await pool.query(text, params);
+    const res = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+    const rows = Array.isArray(res?.rows) ? res.rows : [];
     isPgConnected = true;
-    return { rows: res.rows, rowCount: res.rowCount ?? res.rows.length };
+    return { rows, rowCount: res?.rowCount ?? rows.length };
   } catch (err: any) {
     if (!hasCheckedPg || !isPgConnected) {
       console.warn(`[Database] PostgreSQL query bypassed (${err.message}). Using local store handler.`);
