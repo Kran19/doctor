@@ -36,7 +36,8 @@ export class QueueService {
               'age', p.age,
               'gender', p.gender,
               'phone', p.phone,
-              'allergies', p.allergies
+              'allergies', p.allergies,
+              'is_foc', p.is_foc
             ) as patient
           FROM opd_queue q
           LEFT JOIN patients p ON q.patient_id = p.id
@@ -78,17 +79,27 @@ export class QueueService {
   }
 
   static async getNextToken(): Promise<string> {
-    let count = 1;
+    let maxNum = 0;
     if (isPostgresAvailable()) {
       try {
-        const res = await query("SELECT COUNT(*) FROM opd_queue WHERE created_at >= CURRENT_DATE");
-        count = parseInt(res.rows[0].count, 10) + 1;
+        const res = await query(
+          `SELECT COALESCE(MAX(CAST(SUBSTRING(token_number FROM '([0-9]+)$') AS INTEGER)), 0) AS max_num
+           FROM opd_queue
+           WHERE created_at >= CURRENT_DATE`
+        );
+        maxNum = parseInt(res.rows[0]?.max_num, 10) || 0;
       } catch (e) {}
     } else {
       const store = getFallbackStore();
-      count = (store.opd_queue || []).length + 1;
+      for (const q of store.opd_queue || []) {
+        const m = String(q.token_number || '').match(/(\d+)$/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      }
     }
-    return `C${String(count).padStart(3, '0')}`;
+    return `C${String(maxNum + 1).padStart(3, '0')}`;
   }
 
   static async checkIn(data: Partial<QueueItem>): Promise<QueueItem> {

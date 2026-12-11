@@ -16,11 +16,12 @@ function RegisterContent() {
   const searchParams = useSearchParams();
   const returnTo = searchParams.get('returnTo');
 
-  const { nextMrd, addPatient } = usePatientStore();
+  const { nextMrd, addPatientAsync } = usePatientStore();
   const { addNotification } = useUIStore();
   const { doctors, addToQueue, queue } = useQueueStore();
 
   const [tab, setTab] = useState<'patient' | 'mr'>('patient');
+  const [isSavingPatient, setIsSavingPatient] = useState(false);
   const [successToast, setSuccessToast] = useState<{ message: string; patientId?: string; caseNumber?: string } | null>(null);
 
   // Patient Form State
@@ -72,14 +73,16 @@ function RegisterContent() {
     setSelectedTags([]);
   };
 
-  const savePatient = (afterAction: 'profile' | 'book' | 'checkin' = 'profile') => {
+  const savePatient = async (afterAction: 'profile' | 'book' | 'checkin' = 'profile') => {
+    if (isSavingPatient) return;
     if (!firstName.trim() || !lastName.trim() || !mobile.trim()) {
       alert('Please enter First Name, Last Name, and Mobile Number.');
       return;
     }
 
+    setIsSavingPatient(true);
     try {
-      const created = addPatient({
+      const created = await addPatientAsync({
         firstName: firstName.trim(),
         middleName: middleName.trim() || undefined,
         lastName: lastName.trim(),
@@ -116,6 +119,8 @@ function RegisterContent() {
       }
     } catch (err: any) {
       alert(err instanceof Error ? err.message : 'Registration failed.');
+    } finally {
+      setIsSavingPatient(false);
     }
   };
 
@@ -382,19 +387,21 @@ function RegisterContent() {
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
+                    disabled={isSavingPatient}
                     onClick={() => savePatient('profile')}
                     className="btn btn-outline"
                     style={{ fontWeight: 700, borderColor: 'var(--border-hover)', background: '#FFFFFF' }}
                   >
-                    Save &amp; View Profile
+                    {isSavingPatient ? 'Saving...' : 'Save & View Profile'}
                   </button>
                   <button
                     type="button"
+                    disabled={isSavingPatient}
                     onClick={() => savePatient('checkin')}
                     className="btn btn-success"
                     style={{ fontWeight: 700, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 6 }}
                   >
-                    <UserCheck size={15} /> Walk-In Check-In Directly <ArrowRight size={15} />
+                    <UserCheck size={15} /> {isSavingPatient ? 'Registering...' : 'Walk-In Check-In Directly'} <ArrowRight size={15} />
                   </button>
                 </div>
               </div>

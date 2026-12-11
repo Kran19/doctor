@@ -25,7 +25,8 @@
     "deploy:status": "node scripts/deploy-live.mjs status",
     "deploy:logs": "node scripts/deploy-live.mjs logs",
     "test:flow": "npm run test:flow --workspace=backend",
-    "test:e2e": "npm run test:e2e --workspace=frontend"
+    "test:e2e": "npm run test:e2e --workspace=frontend",
+    "test:e2e:full": "node scripts/e2e-full-suite.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

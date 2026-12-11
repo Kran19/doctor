@@ -411,8 +411,37 @@ export function settleAndFinalize(billId: string, tenders: Tender[], requestId: 
 export function checkIn(entry: Omit<QueueEntry, 'id'>, tenders: Tender[] = [], requestId = generateClientId()) {
   return atomic(() => {
     const queue = useQueueStore.getState().addToQueue(entry);
-    const bill = generateBill(queue.caseNumber);
-    if (tenders.length) receivePayment(bill.id, tenders, requestId);
+    let bill = generateBill(queue.caseNumber);
+    if (tenders.length && totals(bill).outstanding > 0) {
+      bill = receivePayment(bill.id, tenders, requestId);
+    }
+    const t = totals(bill);
+    const payStatus =
+      bill.status === 'FOC' || (entry.isFoc && t.net === 0)
+        ? 'FOC'
+        : t.outstanding === 0
+          ? 'PAID'
+          : t.paid > 0
+            ? 'PARTIAL'
+            : 'PENDING';
+    billingApi.create({
+      id: bill.id,
+      invoice_number: bill.invoiceNumber,
+      case_id: queue.caseNumber,
+      patient_id: bill.patientId,
+      patient_name: bill.patientName,
+      doctor_id: entry.doctorId,
+      doctor_name: bill.doctorName,
+      gross_amount: t.gross,
+      discount_amount: t.discount,
+      tax_amount: 0,
+      net_amount: t.net,
+      paid_amount: t.paid,
+      balance_amount: t.outstanding,
+      payment_status: payStatus,
+      payment_mode: tenders[0]?.mode || (payStatus === 'FOC' ? 'FOC' : 'CASH'),
+      items: bill.items || [],
+    }).catch(() => {});
     return queue;
   });
 }

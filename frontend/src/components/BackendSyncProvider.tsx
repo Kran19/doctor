@@ -95,7 +95,7 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               middleName: p.middleName || p.middle_name || '',
               lastName,
               mobile: p.mobile || p.phone || '',
-              age: Number(p.age) || 30,
+              age: p.age !== undefined && p.age !== null && Number.isFinite(Number(p.age)) ? Number(p.age) : 0,
               ageMonths: Number(p.ageMonths) || 0,
               ageDays: Number(p.ageDays) || 0,
               gender: (p.gender === 'M' || p.gender === 'F' || p.gender === 'Other') ? p.gender : 'M',
@@ -136,10 +136,20 @@ export function BackendSyncProvider({ children }: { children: React.ReactNode })
               }
             }
             const merged = Array.from(byId.values());
+            let maxSeq = 0;
+            for (const pt of merged) {
+              const parts = String(pt.mrdNumber || '').split('-');
+              if (parts.length >= 3) {
+                const seq = parseInt(parts[2], 10);
+                if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+              }
+            }
+            const year = new Date().getFullYear();
             return {
               ...state,
               patients: merged,
               searchResults: merged,
+              nextMrd: `MRD-${year}-${String(maxSeq + 1).padStart(4, '0')}`,
             };
           });
         }

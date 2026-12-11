@@ -58,4 +58,15 @@ router.put(
   })
 );
 
+router.delete(
+  '/:id',
+  requireRoles('ADMIN'),
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const deleted = await PatientService.deleteById(req.params.id);
+    if (!deleted) return res.status(404).json({ success: false, error: 'Patient not found' });
+    broadcastEvent('PATIENT_UPDATED', { patientId: deleted.id, deleted: true });
+    res.json({ success: true, message: 'Patient record deleted', data: deleted });
+  })
+);
+
 export default router;

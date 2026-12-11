@@ -20,6 +20,7 @@ interface PatientState {
   nextMrd: string;
   searchQuery: string;
   addPatient: (patient: Omit<Patient, 'id' | 'mrdNumber' | 'createdAt'>) => Patient;
+  addPatientAsync: (patient: Omit<Patient, 'id' | 'mrdNumber' | 'createdAt'>) => Promise<Patient>;
   updatePatient: (id: string, data: Partial<Patient>) => void;
   setSelectedPatient: (patient: Patient | null) => void;
   searchPatients: (query: string) => void;
@@ -93,6 +94,67 @@ export const usePatientStore = create<PatientState>()(
         } catch {}
 
         return newPatient;
+      },
+      addPatientAsync: async (data) => {
+        const existingList = get().patients?.length ? get().patients : PATIENTS;
+        const currentMrd = computeNextMrd(existingList);
+        const optimistic: Patient = {
+          ...data,
+          id: `pat-${Date.now()}`,
+          mrdNumber: currentMrd,
+          createdAt: new Date().toISOString().split('T')[0],
+        };
+
+        let persisted: Patient = optimistic;
+        try {
+          const res: any = await patientApi.create({
+            id: optimistic.id,
+            mrd_number: optimistic.mrdNumber,
+            name: [optimistic.firstName, optimistic.middleName, optimistic.lastName].filter(Boolean).join(' ').trim() || optimistic.firstName || 'Patient',
+            first_name: optimistic.firstName,
+            middle_name: optimistic.middleName || '',
+            last_name: optimistic.lastName,
+            age: optimistic.age,
+            gender: optimistic.gender,
+            language: optimistic.language || 'English',
+            phone: optimistic.mobile || '',
+            email: optimistic.email || '',
+            blood_group: optimistic.bloodGroup || '',
+            address: optimistic.address || '',
+            city: optimistic.city || 'Surat',
+            state: optimistic.state || 'Gujarat',
+            pincode: optimistic.pincode || '',
+            emergency_contact_name: optimistic.emergencyContact || '',
+            emergency_contact_phone: optimistic.emergencyContact || '',
+            allergies: optimistic.allergies ? [optimistic.allergies] : [],
+            chronic_conditions: [],
+            special_notes: optimistic.specialNotes || [],
+            tags: optimistic.tags || [],
+          });
+          const row = res?.data;
+          if (row?.id) {
+            persisted = {
+              ...optimistic,
+              id: row.id,
+              mrdNumber: row.mrd_number || row.mrdNumber || optimistic.mrdNumber,
+              createdAt: (row.created_at || row.createdAt || optimistic.createdAt).split('T')[0],
+            };
+          }
+        } catch (err: any) {
+          console.warn('[BackendSync] addPatientAsync fallback to local:', err?.message || err);
+        }
+
+        set(s => {
+          const filtered = s.patients.filter(p => p.id !== persisted.id);
+          const updated = [persisted, ...filtered];
+          return {
+            patients: updated,
+            searchResults: updated,
+            nextMrd: computeNextMrd(updated),
+          };
+        });
+        notifyTabSync('doctor-patients');
+        return persisted;
       },
       updatePatient: (id, data) => {
         set(s => ({
@@ -356,6 +418,7 @@ export const useQueueStore = create<QueueState>()(
             status: newEntry.status,
             visit_type: newEntry.visitType,
             vitals_recorded: newEntry.vitalsRecorded || false,
+            triage_notes: newEntry.complaintNotes || '',
           }).catch(err => console.warn('[BackendSync] queue checkIn async push:', err.message));
         } catch {}
 

@@ -61,11 +61,14 @@ export class BillingService {
   static async createInvoice(data: Partial<BillingInvoice>): Promise<BillingInvoice> {
     const id = data.id || `inv-${Date.now()}`;
     const year = new Date().getFullYear();
-    const count = Math.floor(100 + Math.random() * 900);
-    const invoiceNumber = data.invoice_number || `INV-${year}-${String(count).padStart(4, '0')}`;
+    const suffix = `${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 90)}`;
+    const invoiceNumber = data.invoice_number || `INV-${year}-${suffix}`;
     const now = new Date().toISOString();
 
-    const gross = Number(data.gross_amount) || (data.items || []).reduce((acc: number, item: any) => acc + (Number(item.total) || Number(item.unitPrice) * (Number(item.quantity) || 1) || 0), 0);
+    const computedItemsGross = (data.items || []).reduce((acc: number, item: any) => acc + (Number(item.total) || Number(item.unitPrice) * (Number(item.quantity) || 1) || 0), 0);
+    const gross = data.gross_amount !== undefined && Number.isFinite(Number(data.gross_amount))
+      ? Number(data.gross_amount)
+      : computedItemsGross;
     const discount = Number(data.discount_amount) || 0;
     const tax = Number(data.tax_amount) || 0;
     const net = gross - discount + tax;
@@ -146,15 +149,25 @@ export class BillingService {
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
           RETURNING *;
         `;
-        const res = await query(sql, [
-          invoice.id, invoice.invoice_number, invoice.case_id, invoice.patient_id,
-          invoice.patient_name, invoice.doctor_id, invoice.doctor_name,
-          invoice.gross_amount, invoice.discount_amount, invoice.tax_amount,
-          invoice.net_amount, invoice.paid_amount, invoice.balance_amount,
-          invoice.payment_status, invoice.payment_mode, JSON.stringify(invoice.items),
-          invoice.notes, invoice.invoice_date, invoice.created_at, invoice.updated_at
-        ]);
-        return res.rows[0];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await query(sql, [
+              invoice.id, invoice.invoice_number, invoice.case_id, invoice.patient_id,
+              invoice.patient_name, invoice.doctor_id, invoice.doctor_name,
+              invoice.gross_amount, invoice.discount_amount, invoice.tax_amount,
+              invoice.net_amount, invoice.paid_amount, invoice.balance_amount,
+              invoice.payment_status, invoice.payment_mode, JSON.stringify(invoice.items),
+              invoice.notes, invoice.invoice_date, invoice.created_at, invoice.updated_at
+            ]);
+            return res.rows[0];
+          } catch (insertErr: any) {
+            if (insertErr?.code === '23505' && String(insertErr?.detail || insertErr?.message || '').includes('invoice_number') && attempt === 0) {
+              invoice.invoice_number = `INV-${year}-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+              continue;
+            }
+            throw insertErr;
+          }
+        }
       } catch (e: any) {
         console.warn('[BillingService] Postgres createInvoice failed, fallback:', e.message);
       }

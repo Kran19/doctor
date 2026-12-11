@@ -217,20 +217,26 @@ function CheckInContent() {
     lockRef.current = true;
 
     try {
-      const tokenIndex = queue.length + 1;
+      const maxExistingToken = queue.reduce((max, q) => {
+        const m = String(q.tokenDisplay || '').match(/(\d+)/);
+        const n = m ? parseInt(m[1], 10) : 0;
+        return n > max ? n : max;
+      }, queue.length);
+      const tokenIndex = maxExistingToken + 1;
       const tokenCode = `C${String(tokenIndex).padStart(3, '0')}`;
       const dateFormatted = (checkInDate || new Date().toISOString().slice(0, 10)).replaceAll('-', '');
       const caseNumber = `${tokenCode}-001-${dateFormatted}`;
       const checkInTime = format12HourTime(selectedTimeSlot);
 
-      let finalBilling: BillingStatus = 'PENDING';
-      if (billingChoice === 'PAY_NOW' || feeAmount === 0) finalBilling = 'PAID';
+      const effectiveFee = selectedPatient.isFoc ? 0 : feeAmount;
+      let finalBilling: BillingStatus = selectedPatient.isFoc ? 'FOC' : 'PENDING';
+      if (!selectedPatient.isFoc && (billingChoice === 'PAY_NOW' || effectiveFee === 0)) finalBilling = 'PAID';
 
-      const tenders: Tender[] = (billingChoice === 'PAY_NOW' && feeAmount > 0) ? [{
-        amount: feeAmount,
+      const tenders: Tender[] = (!selectedPatient.isFoc && billingChoice === 'PAY_NOW' && effectiveFee > 0) ? [{
+        amount: effectiveFee,
         mode: paymentMode,
         reference: paymentReference || `REC-${Date.now().toString().slice(-6)}`,
-        provider: paymentProvider || (paymentMode === 'UPI' ? 'BHIM-UPI' : paymentMode === 'CARD' ? 'HDFC-POS' : 'Cash Counter')
+        provider: paymentProvider || (paymentMode === 'UPI' ? 'BHIM-UPI' : 'Cash Counter')
       }] : [];
 
       const upperPurpose = (visitPurpose || '').trim().toUpperCase();
@@ -1309,8 +1315,8 @@ function CheckInContent() {
                     {visitPurpose || 'Consultation'} • {selectedDoctor?.room || 'OPD Room'}
                   </div>
                 </div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: '#EA580C', fontFamily: 'Outfit, sans-serif' }}>
-                  ₹{feeAmount}.00
+                <div style={{ fontSize: 22, fontWeight: 900, color: selectedPatient.isFoc ? '#059669' : '#EA580C', fontFamily: 'Outfit, sans-serif' }}>
+                  {selectedPatient.isFoc ? '₹0.00 (FOC)' : `₹${feeAmount}.00`}
                 </div>
               </div>
 
@@ -1370,7 +1376,6 @@ function CheckInContent() {
                     >
                       <option value="CASH">CASH (Physical Currency)</option>
                       <option value="UPI">UPI (QR Code / Dynamic Handshake)</option>
-                      <option value="CARD">CARD (Credit / Debit Terminal)</option>
                     </select>
                   </div>
 

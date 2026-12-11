@@ -179,18 +179,29 @@ export class PatientService {
 
   static async getNextMrd(): Promise<string> {
     const year = new Date().getFullYear();
-    let count = 1;
+    let maxSeq = 0;
     if (isPostgresAvailable()) {
       try {
-        const res = await query("SELECT COUNT(*) FROM patients WHERE mrd_number LIKE $1", [`MRD-${year}-%`]);
-        count = parseInt(res.rows[0].count, 10) + 1;
+        const res = await query(
+          `SELECT COALESCE(MAX(CAST(SUBSTRING(mrd_number FROM '([0-9]+)$') AS INTEGER)), 0) AS max_seq
+           FROM patients
+           WHERE mrd_number LIKE $1`,
+          [`MRD-${year}-%`]
+        );
+        maxSeq = parseInt(res.rows[0]?.max_seq, 10) || 0;
       } catch (e) {}
     } else {
       const store = getFallbackStore();
       const list = store.patients || [];
-      count = list.length + 1;
+      for (const p of list) {
+        const match = String(p.mrd_number || '').match(/(\d+)$/);
+        if (match) {
+          const seq = parseInt(match[1], 10);
+          if (seq > maxSeq) maxSeq = seq;
+        }
+      }
     }
-    return `MRD-${year}-${String(count).padStart(4, '0')}`;
+    return `MRD-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
   }
 
   static async create(rawData: Record<string, any>): Promise<Patient> {
@@ -202,6 +213,7 @@ export class PatientService {
     const lastName = data.last_name ?? (data.name ? data.name.split(' ').slice(1).join(' ') : '');
     const name = data.name || [firstName, middleName, lastName].filter(Boolean).join(' ').trim() || 'Patient';
     const now = new Date().toISOString();
+    const parsedAge = data.age !== undefined && Number.isFinite(Number(data.age)) ? Number(data.age) : 0;
 
     const newPatient: Patient = {
       id,
@@ -210,7 +222,7 @@ export class PatientService {
       middle_name: middleName,
       last_name: lastName,
       name,
-      age: Number(data.age) || 30,
+      age: parsedAge,
       gender: data.gender || 'M',
       phone: data.phone || '',
       email: data.email || '',
@@ -236,35 +248,44 @@ export class PatientService {
     };
 
     if (isPostgresAvailable()) {
-      try {
-        await this.ensureFocColumn();
-        const sql = `
-          INSERT INTO patients (
-            id, mrd_number, first_name, middle_name, last_name, name, age, gender, phone, email,
-            blood_group, marital_status, occupation, language, address, city, state, pincode,
-            emergency_contact_name, emergency_contact_phone, emergency_contact_relation, allergies,
-            chronic_conditions, medical_history, special_notes, tags, is_foc, created_at, updated_at
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-            $11, $12, $13, $14, $15, $16, $17, $18,
-            $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29
-          ) RETURNING *;
-        `;
-        const values = [
-          newPatient.id, newPatient.mrd_number, newPatient.first_name, newPatient.middle_name,
-          newPatient.last_name, newPatient.name, newPatient.age, newPatient.gender, newPatient.phone,
-          newPatient.email, newPatient.blood_group, newPatient.marital_status, newPatient.occupation,
-          newPatient.language, newPatient.address, newPatient.city, newPatient.state, newPatient.pincode,
-          newPatient.emergency_contact_name, newPatient.emergency_contact_phone,
-          newPatient.emergency_contact_relation, JSON.stringify(newPatient.allergies),
-          JSON.stringify(newPatient.chronic_conditions), newPatient.medical_history,
-          JSON.stringify(newPatient.special_notes), JSON.stringify(newPatient.tags),
-          Boolean(newPatient.is_foc), newPatient.created_at, newPatient.updated_at
-        ];
-        const res = await query(sql, values);
-        return res.rows[0];
-      } catch (e: any) {
-        console.warn('[PatientService] Postgres insert failed, writing to fallback store:', e.message);
+      await this.ensureFocColumn();
+      const sql = `
+        INSERT INTO patients (
+          id, mrd_number, first_name, middle_name, last_name, name, age, gender, phone, email,
+          blood_group, marital_status, occupation, language, address, city, state, pincode,
+          emergency_contact_name, emergency_contact_phone, emergency_contact_relation, allergies,
+          chronic_conditions, medical_history, special_notes, tags, is_foc, created_at, updated_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+          $11, $12, $13, $14, $15, $16, $17, $18,
+          $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29
+        ) RETURNING *;
+      `;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const values = [
+            newPatient.id, newPatient.mrd_number, newPatient.first_name, newPatient.middle_name,
+            newPatient.last_name, newPatient.name, newPatient.age, newPatient.gender, newPatient.phone,
+            newPatient.email, newPatient.blood_group, newPatient.marital_status, newPatient.occupation,
+            newPatient.language, newPatient.address, newPatient.city, newPatient.state, newPatient.pincode,
+            newPatient.emergency_contact_name, newPatient.emergency_contact_phone,
+            newPatient.emergency_contact_relation, JSON.stringify(newPatient.allergies),
+            JSON.stringify(newPatient.chronic_conditions), newPatient.medical_history,
+            JSON.stringify(newPatient.special_notes), JSON.stringify(newPatient.tags),
+            Boolean(newPatient.is_foc), newPatient.created_at, newPatient.updated_at
+          ];
+          const res = await query(sql, values);
+          return res.rows[0];
+        } catch (e: any) {
+          // Handle MRD uniqueness collision cleanly by generating the next live sequence number
+          if (e?.code === '23505' && String(e?.detail || e?.message || '').includes('mrd_number') && attempt < 2) {
+            newPatient.mrd_number = await this.getNextMrd();
+            continue;
+          }
+          console.warn('[PatientService] Postgres insert failed, writing to fallback store:', e.message);
+          break;
+        }
       }
     }
 
@@ -335,5 +356,37 @@ export class PatientService {
     store.patients[idx] = merged;
     saveFallbackStore(store);
     return store.patients[idx];
+  }
+
+  static async deleteById(id: string): Promise<{ id: string; mrd_number?: string; name?: string } | null> {
+    const cleanId = String(id || '').trim();
+    if (!cleanId) return null;
+
+    if (isPostgresAvailable()) {
+      try {
+        await query('DELETE FROM pharmacy_requests WHERE patient_id = $1', [cleanId]).catch(() => {});
+        const res = await query(
+          'DELETE FROM patients WHERE id = $1 RETURNING id, mrd_number, name',
+          [cleanId]
+        );
+        if (res.rows.length > 0) return res.rows[0];
+        return null;
+      } catch (e: any) {
+        console.warn('[PatientService] Postgres deleteById failed, checking fallback store:', e.message);
+      }
+    }
+
+    const store = getFallbackStore();
+    const list: any[] = store.patients || [];
+    const target = list.find((p: any) => p.id === cleanId);
+    if (!target) return null;
+    store.patients = list.filter((p: any) => p.id !== cleanId);
+    if (Array.isArray(store.opd_queue)) store.opd_queue = store.opd_queue.filter((q: any) => q.patient_id !== cleanId);
+    if (Array.isArray(store.billing_invoices)) store.billing_invoices = store.billing_invoices.filter((b: any) => b.patient_id !== cleanId);
+    if (Array.isArray(store.consultations)) store.consultations = store.consultations.filter((c: any) => c.patient_id !== cleanId);
+    if (Array.isArray(store.vitals)) store.vitals = store.vitals.filter((v: any) => v.patient_id !== cleanId);
+    if (Array.isArray(store.pharmacy_requests)) store.pharmacy_requests = store.pharmacy_requests.filter((r: any) => (r.patientId || r.patient_id) !== cleanId);
+    saveFallbackStore(store);
+    return { id: target.id, mrd_number: target.mrd_number, name: target.name };
   }
 }
